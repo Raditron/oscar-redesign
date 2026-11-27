@@ -19,8 +19,12 @@
 <header class="ad-hdr">
   <svg class="ad-mark" viewBox="0 0 240 124" role="img" aria-label="Oscar Club"><g fill="none" stroke="currentColor" stroke-width="11"><circle cx="64" cy="62" r="52"/><path d="M215.5 95.4A52 52 0 1 1 215.5 28.6"/></g></svg>
   <p class="ad-hdr-name">Админ</p>
+  <!-- one link per section, to its id; admin.js shows the section the address names and marks its link -->
   <nav class="ad-nav" aria-label="Раздели" data-signed-in hidden>
-    <a href="#events" aria-current="page">Събития</a>
+    <a href="#events">Събития</a>
+    <a href="#venue">Заведение</a>
+    <a href="#categories">Категории</a>
+    <a href="#cocktails">Коктейли</a>
   </nav>
   <button class="ad-quiet ad-out" type="button" data-sign-out data-signed-in hidden>Изход</button>
 </header>
@@ -41,7 +45,9 @@
   </form>
 </section>
 
-<section class="ad-sec" id="events" aria-labelledby="events-h" data-signed-in hidden>
+<!-- The sections: [data-section], one shown at a time while signed in (admin.js). Each later section fills only its
+     own slot below. -->
+<section class="ad-sec" id="events" aria-labelledby="events-h" data-section hidden>
   <h1 class="ad-h1" id="events-h">Събития</h1>
   <p class="ad-voice">Предстоящите се показват на началната страница: най-близките три.</p>
 
@@ -90,6 +96,24 @@
     <p class="ad-actions" id="events-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
   </div>
 </section>
+
+<!-- [#39 venue] -->
+<section class="ad-sec" id="venue" aria-labelledby="venue-h" data-section hidden>
+  <h1 class="ad-h1" id="venue-h">Заведение</h1>
+</section>
+<!-- [/#39 venue] -->
+
+<!-- [#40 categories] -->
+<section class="ad-sec" id="categories" aria-labelledby="categories-h" data-section hidden>
+  <h1 class="ad-h1" id="categories-h">Категории</h1>
+</section>
+<!-- [/#40 categories] -->
+
+<!-- [#41 cocktails] -->
+<section class="ad-sec" id="cocktails" aria-labelledby="cocktails-h" data-section hidden>
+  <h1 class="ad-h1" id="cocktails-h">Коктейли</h1>
+</section>
+<!-- [/#41 cocktails] -->
 
 </main>
 </div>

@@ -86,6 +86,13 @@ const STOP_LIMIT = 10_000;
  *   url                 its base URL, for H.openPage(page, path, { backend: url })
  *   password            the test-only admin password it accepts (backend/tests/support/valid-env.ts)
  *   logIn()             a session token, from POST /auth/login, for an Authorization: Bearer header
+ *   callAsAdmin({ method, path, body })
+ *                       any admin call, signed in, as the admin panel makes it: resolves to the answer's body (null
+ *                       when it has none). method is 'GET' unless given; body is sent as JSON. E.g.
+ *                         callAsAdmin({ method: 'PUT', path: `/admin/events/${id}`, body })
+ *                       An answer other than 2xx throws an Error that carries it, as `status` and `body` (parsed), so
+ *                       a test about a refusal reads them:
+ *                         await expect(callAsAdmin({ … })).rejects.toMatchObject({ status: 400, body: { code: 'VALIDATION_FAILED' } })
  *   addEvents(...e)     adds Events through POST /admin/events, as the admin panel does: { date, title: { bg, en }, entryFee }
  *   advanceClock(ms)    moves its clock on (a session expiring, a ServiceNight ending), and resolves once it has
  *   stop()              ends it, and resolves once its database's folder is gone
@@ -112,18 +119,27 @@ async function startBackend({ startupLimit = STARTUP_LIMIT } = {}) {
   const send = async (route, init = {}) => {
     const res = await fetch(url + route, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`${init.method || 'GET'} ${route} answered ${res.status}: ${JSON.stringify(body)}`);
+    if (!res.ok) {
+      const refused = new Error(`${init.method || 'GET'} ${route} answered ${res.status}: ${JSON.stringify(body)}`);
+      throw Object.assign(refused, { status: res.status, body });
+    }
     return body;
   };
   const logIn = async () => (await send('/auth/login', { method: 'POST', body: JSON.stringify({ password: ADMIN_PASSWORD }) })).token;
+  // signed in afresh for every call, so a clock moved on past a session's end never leaves a test with a stale token
+  const callAsAdmin = async ({ method = 'GET', path: route, body }) => send(route, {
+    method,
+    headers: { Authorization: `Bearer ${await logIn()}` },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
 
   return {
     url,
     password: ADMIN_PASSWORD,
     logIn,
+    callAsAdmin,
     async addEvents(...events) {
-      const headers = { Authorization: `Bearer ${await logIn()}` };
-      for (const event of events) await send('/admin/events', { method: 'POST', headers, body: JSON.stringify(event) });
+      for (const body of events) await callAsAdmin({ method: 'POST', path: '/admin/events', body });
     },
     advanceClock(ms) {
       return new Promise(resolve => {

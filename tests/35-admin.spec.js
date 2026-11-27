@@ -17,12 +17,6 @@ const openAdmin = (page, backend) => H.openPage(page, ADMIN, { backend });
 
 const signInForm = page => page.getByRole('form', { name: 'Вход' });
 
-/** Sign in from the sign-in screen. */
-async function signIn(page, password) {
-  await signInForm(page).getByLabel('Парола').fill(password);
-  await signInForm(page).getByRole('button', { name: 'Влез' }).click();
-}
-
 const eventsSection = page => page.getByRole('region', { name: 'Събития' });
 const eventForm = page => page.getByRole('form', { name: /събитие/ });
 
@@ -46,15 +40,15 @@ test.describe('signing in', () => {
   test('a wrong password says so; after five wrong tries in a row the panel says to wait 15 minutes', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
     const form = signInForm(page);
-    await signIn(page, 'not the password');
+    await H.signIn({ page, password: 'not the password' });
     await expect(form.getByRole('alert')).toHaveText('Грешна парола. Опитай пак.');
     await expect(form.getByLabel('Парола')).toHaveAccessibleDescription('Грешна парола. Опитай пак.');
     for (let tries = 2; tries <= 5; tries++) {
-      await signIn(page, `wrong ${tries}`);
+      await H.signIn({ page, password: `wrong ${tries}` });
       await expect(form.getByRole('alert')).toHaveText('Грешна парола. Опитай пак.');
     }
     // the sixth try is refused before the password is checked, even the right one
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(form.getByRole('alert')).toHaveText('Твърде много грешни опити. Опитай пак след 15 минути.');
     await expect(eventsSection(page)).toBeHidden();
   });
@@ -63,11 +57,11 @@ test.describe('signing in', () => {
     await openAdmin(page, privateBackend.url);
     const form = signInForm(page);
     for (let tries = 1; tries <= 5; tries++) {
-      await signIn(page, `wrong ${tries}`);
+      await H.signIn({ page, password: `wrong ${tries}` });
       await expect(form.getByRole('alert')).toHaveText('Грешна парола. Опитай пак.');
     }
     await privateBackend.advanceClock(5 * 60_000 + 1000);   // 9 min 59 s of the 15-minute window left
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(form.getByRole('alert')).toHaveText('Твърде много грешни опити. Опитай пак след 10 минути.');
   });
 });
@@ -75,7 +69,7 @@ test.describe('signing in', () => {
 test.describe('adding an event', () => {
   test('signed in, an admin adds an event and it is on the public home page on the next load, in both languages', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     // the line the panel answers in is there before its first answer: a screen reader only hears a change to a live
     // region it already knew of
     await expect(eventsSection(page).getByRole('status')).toHaveText('');
@@ -95,7 +89,7 @@ test.describe('adding an event', () => {
 test.describe('what the form refuses', () => {
   test('a missing English title: the error stands next to that field, and nothing is saved', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await fillEvent(page, { date: '2026-12-05', bg: 'Винилова вечер', en: '   ', fee: '' });
     await eventForm(page).getByRole('button', { name: 'Добави събитие' }).click();
 
@@ -113,7 +107,7 @@ test.describe('what the form refuses', () => {
 
   test('everything missing or wrong is marked in one go, the first of it gets the focus, and nothing is sent', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     const sent = [];
     page.on('request', req => { if (req.method() === 'POST' && req.url().endsWith('/admin/events')) sent.push(req.url()); });
     await fillEvent(page, { date: '', bg: '  ', en: '', fee: 'abc' });
@@ -135,7 +129,7 @@ test.describe('what the form refuses', () => {
       ? route.fulfill({ status: 400, headers: { 'Access-Control-Allow-Origin': '*' }, json: refused })
       : route.continue()));
     await openAdmin(page);
-    await signIn(page, ADMIN_PASSWORD);
+    await H.signIn({ page, password: ADMIN_PASSWORD });
     await fillEvent(page, { date: '2026-12-05', bg: 'Винилова вечер', en: 'Vinyl night', fee: '' });
     await eventForm(page).getByRole('button', { name: 'Добави събитие' }).click();
 
@@ -149,7 +143,7 @@ test.describe('what the form refuses', () => {
 test.describe('when the session has run out', () => {
   test('saving asks for the password again; once signed in, the save goes through with what was typed', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(eventsSection(page)).toBeVisible();
     // the shift is over: a session lasts 8 hours
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
@@ -179,7 +173,7 @@ test.describe('when the session has run out', () => {
 
   test('closing the question without signing in saves nothing and keeps what was typed', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(eventsSection(page)).toBeVisible();
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
     await fillEvent(page, { date: '2026-12-12', bg: 'Суинг с Бо', en: 'Swing with Bo', fee: '12,50' });
@@ -207,7 +201,7 @@ test.describe('the list of events', () => {
   test('upcoming first, soonest first; then the past ones, latest first, marked as not on the site', async ({ page, privateBackend }) => {
     await privateBackend.addEvents(...UPCOMING);
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(upcomingList(page).getByRole('listitem')).toHaveText([
       reads('28.11.2026 събота', 'Диско събота · DJ Иво', 'Disco Saturday · DJ Ivo', 'вход 15 €'),
       reads('05.12.2026 събота', 'Винилова вечер', 'Vinyl night', 'свободен вход'),
@@ -227,7 +221,7 @@ test.describe('the list of events', () => {
   test('an event is changed in the same form: what it holds comes in, the change is saved, and the site shows it', async ({ page, privateBackend }) => {
     await privateBackend.addEvents(...UPCOMING);
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await row(upcomingList(page), 'Диско събота').getByRole('button', { name: 'Промени' }).click();
 
     const form = page.getByRole('form', { name: 'Промяна на събитие' });
@@ -253,7 +247,7 @@ test.describe('the list of events', () => {
   test('a change can be dropped: the form goes back to a new event and the event stays as it was', async ({ page, privateBackend }) => {
     await privateBackend.addEvents(UPCOMING[2]);
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await row(upcomingList(page), 'Винилова вечер').getByRole('button', { name: 'Промени' }).click();
     const form = page.getByRole('form', { name: 'Промяна на събитие' });
     await expect(form.getByLabel(/^Вход/)).toHaveValue('');
@@ -267,7 +261,7 @@ test.describe('the list of events', () => {
   test('deleting asks first; "Откажи" keeps the event, "Изтрий" removes it', async ({ page, privateBackend }) => {
     await privateBackend.addEvents(...UPCOMING);
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     const ask = page.getByRole('dialog', { name: 'Изтриване' });
 
     await row(upcomingList(page), 'Винилова вечер').getByRole('button', { name: 'Изтрий' }).click();
@@ -291,7 +285,7 @@ test.describe('the list of events', () => {
 test.describe('the entry fee', () => {
   test('is typed in euros, with a comma or a point; anything else is refused next to the box before anything is sent', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     const form = eventForm(page);
     const fee = form.getByLabel(/^Вход/);
     await expect(fee).toHaveAccessibleDescription('Например 15 или 12,50. Празно: свободен вход.');
@@ -317,7 +311,7 @@ test.describe('the session', () => {
   // the shared backend: these only sign in and read
   test('lasts while the tab is open: a reload keeps the admin signed in, a new tab asks for the password', async ({ page, context }) => {
     await openAdmin(page);
-    await signIn(page, ADMIN_PASSWORD);
+    await H.signIn({ page, password: ADMIN_PASSWORD });
     await expect(eventsSection(page)).toBeVisible();
     await page.reload();
     await expect(eventsSection(page)).toBeVisible();
@@ -331,7 +325,7 @@ test.describe('the session', () => {
 
   test('"Изход" signs out: the sign-in screen is back, and a reload doesn\'t sign in again', async ({ page }) => {
     await openAdmin(page);
-    await signIn(page, ADMIN_PASSWORD);
+    await H.signIn({ page, password: ADMIN_PASSWORD });
     await expect(eventsSection(page)).toBeVisible();
     await page.getByRole('button', { name: 'Изход' }).click();
     await expect(signInForm(page)).toBeVisible();
@@ -367,7 +361,7 @@ test.describe('kept out of sight', () => {
 test.describe('accessible and usable at phone width', () => {
   test('the sign-in screen passes the axe scan', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, 'not the password');
+    await H.signIn({ page, password: 'not the password' });
     await expect(signInForm(page).getByRole('alert')).toHaveText('Грешна парола. Опитай пак.');
     await H.expectNoSeriousA11yViolations(page);
   });
@@ -376,7 +370,7 @@ test.describe('accessible and usable at phone width', () => {
     await privateBackend.addEvents(...UPCOMING);
     await page.setViewportSize({ width: 375, height: 812 });
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(upcomingList(page).getByRole('listitem')).toHaveCount(3);
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     expect(await fits(), 'no sideways scroll').toBe(true);
@@ -422,21 +416,21 @@ test.describe('when the backend can\'t be reached', () => {
     await page.route('**/js/config.js', route => route.fulfill({ contentType: 'text/javascript', body: committed }));
     await H.openPage(page, ADMIN, { backend: null });
     await expect(signInForm(page).getByRole('alert')).toHaveText('Панелът не знае адреса на сървъра: той се записва в js/config.js.');
-    await signIn(page, 'anything');
+    await H.signIn({ page, password: 'anything' });
     await expect(signInForm(page).getByRole('alert')).toHaveText('Панелът не знае адреса на сървъра: той се записва в js/config.js.');
     expect(fetched, 'requests sent').toEqual([]);
   });
 
   test('a backend that is down: signing in says there is no connection', async ({ page }) => {
     await openAdmin(page, await closedBackendUrl());
-    await signIn(page, ADMIN_PASSWORD);
+    await H.signIn({ page, password: ADMIN_PASSWORD });
     await expect(signInForm(page).getByRole('alert')).toHaveText('Не влезе: няма връзка със сървъра. Провери интернета и опитай пак.');
   });
 
   test('a save with no answer in time: the panel can\'t tell if it was saved, so it shows the list as it is now and keeps what was typed', async ({ page, privateBackend }) => {
     await page.clock.install();
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     // the backend saves it, but its answer never comes back
     let saved;
     const savedOnTheBackend = new Promise(resolve => { saved = resolve; });
@@ -462,7 +456,7 @@ test.describe('when the backend can\'t be reached', () => {
       ? route.fulfill({ status: 500, headers: { 'Access-Control-Allow-Origin': '*' }, json: { code: 'INTERNAL_ERROR', message: 'Something went wrong on our side.' } })
       : route.continue()));
     await openAdmin(page);
-    await signIn(page, ADMIN_PASSWORD);
+    await H.signIn({ page, password: ADMIN_PASSWORD });
     await expect(eventsSection(page).getByRole('alert').filter({ hasText: 'Събитията' })).toHaveText('Събитията не се заредиха: сървърът отказа. Опитай пак след малко.');
     await eventsSection(page).getByRole('button', { name: 'Опитай пак' }).click();
     await expect(pastList(page).getByRole('listitem')).toHaveCount(2);
@@ -474,7 +468,7 @@ test.describe('when the backend can\'t be reached', () => {
 test.describe('when something changed behind the panel\'s back', () => {
   test('a session that ran out while the panel was closed: on the next load the list asks for the password, then shows', async ({ page, privateBackend }) => {
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await expect(pastList(page).getByRole('listitem')).toHaveCount(2);
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
     await page.reload();
@@ -488,7 +482,7 @@ test.describe('when something changed behind the panel\'s back', () => {
   test('an event deleted elsewhere while it was being changed: saving says so, and what was typed can be added as new', async ({ page, privateBackend }) => {
     await privateBackend.addEvents(UPCOMING[2]);
     await openAdmin(page, privateBackend.url);
-    await signIn(page, privateBackend.password);
+    await H.signIn({ page, password: privateBackend.password });
     await row(upcomingList(page), 'Винилова вечер').getByRole('button', { name: 'Промени' }).click();
     await page.getByRole('form', { name: 'Промяна на събитие' }).getByLabel(/^Вход/).fill('5');
 

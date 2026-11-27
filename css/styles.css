@@ -790,3 +790,12 @@ body{margin:0;background:#000}
 .v2 .v2-hh-lg .v2-hh-off{font-size:clamp(44px,9cqi + 16px,72px)}   /* beside the words on a phone, near the title on a desktop */
 .v2-hh-lg .v2-hh-txt{font-size:15px}
 /* [/#24 happy hour] */
+
+/* [#39 venue] the venue settings from the backend: hours, happy hour, contacts */
+/* [/#39 venue] */
+
+/* [#40 categories] shots, sets and spirits from the backend */
+/* [/#40 categories] */
+
+/* [#41 cocktails] the signature cocktails from the backend */
+/* [/#41 cocktails] */

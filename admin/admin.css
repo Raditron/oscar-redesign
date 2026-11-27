@@ -52,7 +52,7 @@ html{background:var(--bg);-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ivory);font:400 17px/1.55 var(--f-body);-webkit-font-smoothing:antialiased}
 :where(h1,h2,p,ul){margin:0}
 ul{padding:0;list-style:none}
-button,input{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--brass-hi);outline-offset:3px}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -64,7 +64,9 @@ button,input{font:inherit;color:inherit}
 .ad-hdr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;min-height:64px;border-bottom:1px solid var(--hair)}
 .ad-mark{width:56px;height:auto;color:var(--tube);filter:drop-shadow(0 0 1px var(--tube)) drop-shadow(0 0 5px color-mix(in srgb,var(--gas) 75%,transparent)) drop-shadow(0 0 14px color-mix(in srgb,var(--gas-2) 40%,transparent))}
 .ad-hdr-name{font:400 15px/1 var(--f-disp);text-transform:uppercase;letter-spacing:.18em;color:var(--ivory-2)}
-.ad-nav{display:flex;gap:20px;margin-left:auto}
+.ad-nav{display:flex;flex-wrap:wrap;gap:0 20px;margin-left:auto}
+/* on a phone the sections take a line of their own, spread across it */
+@media (max-width:599px){.ad-nav{flex-basis:100%;justify-content:space-between;gap:0 12px;margin-left:0}}
 .ad-nav a{font:500 15px/1 var(--f-body);color:var(--ivory-2);text-decoration:none;padding-block:14px}
 .ad-nav a[aria-current="page"]{color:var(--ivory);box-shadow:inset 0 -1px var(--ivory)}
 .ad-out{margin-left:auto}
@@ -77,18 +79,23 @@ button,input{font:inherit;color:inherit}
 .ad-h2-note{display:block;margin-top:4px;font:400 15px/1.4 var(--f-body);text-transform:none;letter-spacing:0;color:var(--ivory-3)}
 .ad-voice{margin-top:10px;font:italic 500 21px/1.35 var(--f-voice);color:var(--ivory-2);max-width:40ch}
 
-/* forms: a label above a line to write on. No boxes */
+/* forms: a label above a line to write on (a text, date or time box, a select, or a text area for a few lines, which
+   the admin can make taller). No boxes */
 .ad-form{margin-top:32px;display:grid;gap:20px;max-width:720px}
 .ad-sign-in .ad-form{max-width:360px}
 .ad-grid{display:grid;gap:20px 32px}
 @media (min-width:600px){.ad-grid{grid-template-columns:1fr 1fr}}
 .ad-field{display:grid;gap:6px;align-content:start}
 .ad-field label{font:500 15px/1.3 var(--f-body);color:var(--ivory-2)}
-.ad-field input{width:100%;min-height:48px;padding:10px 0;background:transparent;border:0;border-bottom:1px solid var(--hair-2);border-radius:0;font-size:18px;color:var(--ivory)}
-.ad-field input:hover{border-bottom-color:var(--ivory-2)}
-.ad-field input:focus-visible{outline:0;border-bottom-color:var(--brass-hi);box-shadow:inset 0 -1px var(--brass-hi)}
-.ad-field input[aria-invalid="true"]{border-bottom-color:var(--closed)}
+.ad-field input,.ad-field select,.ad-field textarea{width:100%;min-height:48px;padding:10px 0;background:transparent;border:0;border-bottom:1px solid var(--hair-2);border-radius:0;font-size:18px;color:var(--ivory)}
+.ad-field input:hover,.ad-field select:hover,.ad-field textarea:hover{border-bottom-color:var(--ivory-2)}
+.ad-field input:focus-visible,.ad-field select:focus-visible,.ad-field textarea:focus-visible{outline:0;border-bottom-color:var(--brass-hi);box-shadow:inset 0 -1px var(--brass-hi)}
+.ad-field input[aria-invalid="true"],.ad-field select[aria-invalid="true"],.ad-field textarea[aria-invalid="true"]{border-bottom-color:var(--closed)}
 .ad-field input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(.9)}
+.ad-field input[type="time"]{font-variant-numeric:tabular-nums}
+.ad-field select{cursor:pointer}
+.ad-field option{background:var(--bg-2);color:var(--ivory)}
+.ad-field textarea{display:block;min-height:96px;line-height:1.45;resize:vertical}
 .ad-hint{font-size:14px;line-height:1.4;color:var(--ivory-3)}
 .ad-err{font-size:15px;line-height:1.4;color:var(--closed)}
 .ad-err:empty{display:none}
@@ -122,10 +129,37 @@ button,input{font:inherit;color:inherit}
 .is-past li{color:var(--ivory-2)}
 .is-past .ad-ev-date,.is-past .ad-ev-en,.is-past .ad-ev-fee,.is-past .ad-ev-day{color:var(--ivory-3);font-weight:400}
 
+/* controls the sections share, beside the boxes, selects and text areas above. Each in the markup it expects:
+   a checkbox     a box with its words beside it, in a label of its own (not a line to write on):
+                    <label class="ad-check"><input type="checkbox" name="hidden"> Скрит от сайта</label>
+   move up/down   a pair of quiet arrows that move a row within its list. Each says what it moves, for screen readers;
+                  the first row's up and the last row's down are disabled:
+                    <span class="ad-moves"><button class="ad-move is-up" type="button"><span class="vh">По-нагоре: „Tarator“</span></button><button class="ad-move is-down" type="button"><span class="vh">По-надолу: „Tarator“</span></button></span> */
+.ad-check{display:flex;align-items:center;gap:12px;width:fit-content;min-height:44px;font:500 16px/1.3 var(--f-body);color:var(--ivory);cursor:pointer}
+.ad-check input[type="checkbox"]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--ivory);cursor:pointer}
+.ad-check input[type="checkbox"]:focus-visible{outline:2px solid var(--brass-hi);outline-offset:3px;box-shadow:none}
+.ad-moves{display:inline-flex;gap:4px}
+.ad-move{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:var(--ivory-2);cursor:pointer}
+.ad-move::before{content:"";width:10px;height:10px;border:solid currentColor;border-width:1.5px 0 0 1.5px;transform:translateY(25%) rotate(45deg)}
+.ad-move.is-down::before{transform:translateY(-25%) rotate(-135deg)}
+.ad-move:hover{color:var(--ivory)}
+.ad-move:disabled{color:var(--ivory-3);opacity:.4;cursor:default}
+
 /* dialogs: the back room, no frame; the page behind goes dark. The one filled surface in the panel, on purpose: a
    dialog sits over the page, and without a ground of its own its words would read against what is behind it */
 .ad-dialog{width:min(480px,calc(100vw - 32px));padding:28px var(--g) 32px;border:0;background:var(--bg-2);color:var(--ivory)}
 .ad-dialog::backdrop{background:rgba(0,0,0,.75)}
 .ad-dialog .ad-form{margin-top:0}
+
+/* ---------- the later sections: each edits only between its own markers ---------- */
+
+/* [#39 venue] */
+/* [/#39 venue] */
+
+/* [#40 categories] */
+/* [/#40 categories] */
+
+/* [#41 cocktails] */
+/* [/#41 cocktails] */
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

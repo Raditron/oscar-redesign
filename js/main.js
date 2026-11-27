@@ -25,11 +25,19 @@
      OC.backend               the backend's base URL: OC_BACKEND from js/config.js, or the override below. '' for none
      OC.load(path)            GET one of the backend's public reads, e.g. OC.load('/public/events'): a Promise of its
                               JSON. It fails when there is no backend, it can't be reached, it answers anything but 2xx,
-                              or it hasn't answered in full within 10 seconds
+                              or it hasn't answered in full within 10 seconds. A path is asked for once per page load:
+                              every later call, during the request or after, shares its answer (or its failure), and
+                              each caller gets a whole copy of its own, free to sort, trim or rework
      OC.fill(box, path, render)  show a part of the page from the backend, with its loading and "unavailable" states
-                              (see "content from the backend" below)
+                              (see "content from the backend" below). Several parts that need the same path each call it
+                              with their own box and render(): one request fills them all, e.g. the venue settings
+                                OC.fill(header, '/public/venue-settings', v => …);
+                                OC.fill(footer, '/public/venue-settings', v => …);
      OC.euros(cents)          Money (whole cents, as the backend sends it) written for the current language:
                               1500 → '15 €' / '€15', 1250 → '12,50 €' / '€12.50'
+   Content that arrives after start-up needs nothing more: the language switch and the category bar look up the page's
+   parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). A link
+   straight to a category (#whisky) opens its accordion once it has arrived.
 
    Clock override (tests and demos): the time is read as Sofia local time and frozen.
      ?now=2026-11-20T01:30        in the page URL
@@ -155,27 +163,35 @@ if (!override) setInterval(OC.renderAllStatus, 60 * 1000);
    the one data value the HTML keeps on purpose, so a guest can always reach the bar. It shows without JS too (the
    <noscript> style in each page's head):
      <p class="v2-lede v2-unavail">Програмата не е достъпна в момента. Маса запазваш на <a href="tel:+359899666633">…</a>.</p>
-   Once the box is marked, OC.fill sends an 'oc:filled' event on window: what sits below may have moved. */
+   Once the box is marked, OC.fill sends an 'oc:filled' event on window: what sits below may have moved, and new parts
+   may be there (the link to a part of a page, the language switch and the category bar listen for it). */
 // The admin panel's admin.js copies the address and LOAD_LIMIT, as it loads no other script: keep them in step.
 // (a slash typed at the end of the address would double the one each path starts with)
 OC.backend = (typeof window.OC_API === 'string' ? window.OC_API : window.OC_BACKEND || '').replace(/\/+$/, '');
 // a backend that takes the request and then hangs must not leave the part waiting for good
 const LOAD_LIMIT = 10 * 1000;
-OC.load = path => {
+const fetchText = path => {
   if (!OC.backend) return Promise.reject(new Error('no backend address in js/config.js'));
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), LOAD_LIMIT);
   return fetch(OC.backend + path, { signal: stop.signal }).then(res => {
     if (!res.ok) throw new Error(`${path} answered ${res.status}`);
-    return res.json();
+    return res.text();
   }).finally(() => clearTimeout(timer));
+};
+// One request per path per page load, however many parts need it, whenever they ask; a failed one isn't sent again.
+// Each caller gets its own copy of the JSON, so a render that sorts or trims what it got changes nothing for another
+const requestsByPath = new Map();
+OC.load = path => {
+  if (!requestsByPath.has(path)) requestsByPath.set(path, fetchText(path));
+  return requestsByPath.get(path).then(JSON.parse);
 };
 OC.fill = (box, path, render) => {
   box.setAttribute('aria-busy', 'true');
   return OC.load(path).then(render).then(() => 'ready', () => 'unavailable').then(state => {
     box.dataset.ocState = state;
     box.removeAttribute('aria-busy');
-    dispatchEvent(new Event('oc:filled'));   // heard by "a link to a part of a page", below
+    dispatchEvent(new Event('oc:filled'));   // heard below: a link to a part of a page, the language switch, the catbar
   });
 };
 // The admin panel's euros() writes amounts the way the Bulgarian pages do: keep the two in step
@@ -223,19 +239,20 @@ if (location.hash.length > 1) {
    The BG / EN links go to the top of the other page (that is all they do without script). Here they also carry the id
    of the part of the page you are reading: the last section, open accordion or cocktail card whose top has passed a
    third of the way down the screen. The ids are the same in both languages, so the other page opens at the same part.
-   At the very top of the page the link stays as it is. */
+   At the very top of the page the link stays as it is. The parts are looked up afresh each time, so accordions and
+   cards that arrive from the backend after start-up count as well. */
 {
   const others = [...document.querySelectorAll('.v2-lang a[hreflang]:not([aria-current])')];
   if (others.length) {
     const bare = others.map(a => a.getAttribute('href').split('#')[0]);
-    const spots = [...document.querySelectorAll('main section[id], main details[id], main article[id]')];
+    const findSpots = () => document.querySelectorAll('main section[id], main details[id], main article[id]');
     let queued = false;
     const update = () => {
       queued = false;
       let id = '';
       if (scrollY > 0) {
         const line = innerHeight / 3;
-        for (const el of spots) {
+        for (const el of findSpots()) {
           if (!el.getClientRects().length) continue;                       // hidden (a filtered-out card)
           if (el.tagName === 'DETAILS' && !el.open) continue;               // a folded accordion: keep its section
           if (el.getBoundingClientRect().top <= line) id = el.id;
@@ -246,6 +263,7 @@ if (location.hash.length > 1) {
     const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
     addEventListener('scroll', queue, { passive: true });
     addEventListener('resize', queue);
+    addEventListener('oc:filled', queue);   // content has landed: what is above the line may have changed
     document.addEventListener('toggle', queue, true);
     others.forEach(a => { a.addEventListener('focus', update); a.addEventListener('pointerdown', update); a.addEventListener('click', update); });
     update();
@@ -488,14 +506,22 @@ if (location.hash.length > 1) {
 // [/#12 menu-head]
 
 // [#12 catbar] the category bar follows the scroll
+// (#44 added the re-scan for content that arrives after start-up: findLinks(), awaited, and the oc:filled listener)
 {
   const bar = document.querySelector('.catnav');
   const row = bar && bar.querySelector('nav');
   if (row) {
-    const links = [...row.querySelectorAll('a[href^="#"]')];
+    // looked up afresh each time: chips for categories from the backend arrive after start-up
+    const findLinks = () => [...row.querySelectorAll('a[href^="#"]')];
     const id = a => decodeURIComponent(a.hash.slice(1));
-    // a category that is an accordion (<details>, #13) opens when you jump to it
-    const openTarget = name => { const el = name && document.getElementById(name); if (el && el.tagName === 'DETAILS') el.open = true; };
+    // a category that is an accordion (<details>, #13) opens when you jump to it; one not on the page yet (it comes
+    // from the backend) opens once it has arrived
+    let awaited = '';
+    const openTarget = name => {
+      const el = name && document.getElementById(name);
+      awaited = el ? '' : name;
+      if (el && el.tagName === 'DETAILS') el.open = true;
+    };
     row.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a) openTarget(id(a)); });
     addEventListener('hashchange', () => openTarget(decodeURIComponent(location.hash.slice(1))));
     openTarget(decodeURIComponent(location.hash.slice(1)));
@@ -505,7 +531,7 @@ if (location.hash.length > 1) {
     const mark = a => {
       if (a === current) return;
       current = a;
-      links.forEach(x => { if (x === a) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+      findLinks().forEach(x => { if (x === a) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
       // on a phone the row scrolls sideways: bring the marked chip to the middle
       if (a && row.scrollWidth > row.clientWidth) {
         const r = row.getBoundingClientRect(), c = a.getBoundingClientRect();
@@ -515,17 +541,20 @@ if (location.hash.length > 1) {
     const spy = () => {
       queued = false;
       const line = bar.getBoundingClientRect().bottom + 32;
+      const all = findLinks();
       let on = null;
-      for (const a of links) {
+      for (const a of all) {
         const el = document.getElementById(id(a));
         if (el && el.getBoundingClientRect().top <= line) on = a;
       }
-      mark(on || links[0]);
+      mark(on || all[0]);
     };
     const queue = () => { if (!queued) { queued = true; requestAnimationFrame(spy); } };
     addEventListener('scroll', queue, { passive: true });
     addEventListener('resize', queue);
     document.addEventListener('toggle', queue, true);   // an accordion opening moves everything below it
+    // content from the backend has landed: the category awaited may be there now, and what sits where has moved
+    addEventListener('oc:filled', () => { if (awaited) openTarget(awaited); queue(); });
     spy();
   }
 }
@@ -575,5 +604,20 @@ if (location.hash.length > 1) {
 {
 }
 // [/#13 nx0]
+
+// [#39 venue] the venue settings (hours, happy hour, contacts) wherever the page shows them, from the backend
+{
+}
+// [/#39 venue]
+
+// [#40 categories] shots, sets and spirits on the menu, from the backend
+{
+}
+// [/#40 categories]
+
+// [#41 cocktails] the signature cocktails on the menu and the home page, from the backend
+{
+}
+// [/#41 cocktails]
 
 })();

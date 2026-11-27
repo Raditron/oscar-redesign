@@ -79,6 +79,40 @@ async function openPage(pw, path, { now, query, backend = sharedBackendUrl() } =
   return res;
 }
 
+/**
+ * Wait until content from the backend has landed, before reading it. `target` is one part's box (a Locator for the
+ * element OC.fill marks: the section the part belongs to), or the page, for every part on it. Each must end in `state`:
+ * 'ready' (the default), or 'unavailable' for a test about the backend failing.
+ *   await H.waitUntilFilled(page);                                    every part of the page
+ *   await H.waitUntilFilled(page.getByRole('region', { name: … }));   one part
+ * The page is done once it has at least one part, none still loading, and every one in `state`, and is still so two
+ * frames later: so it holds when asked before the page's script has started its parts, and for a part that what has
+ * landed starts. A part the test starts later (a click, a fill of its own) is waited for by its own box.
+ */
+async function waitUntilFilled(target, { state = 'ready' } = {}) {
+  if (typeof target.goto !== 'function') {
+    await expect(target, 'the part, once its content has landed').toHaveAttribute('data-oc-state', state);
+    return;
+  }
+  // what is left: each part still loading or ended other than `state`, read once the page has had two frames
+  const left = () => target.evaluate(async wanted => {
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const parts = [...document.querySelectorAll('[data-oc-state], [aria-busy="true"]')];
+    if (!parts.length) return ['no part of the page has started loading'];
+    const now = el => (el.getAttribute('aria-busy') === 'true' ? 'loading' : el.dataset.ocState);
+    return parts.filter(el => now(el) !== wanted).map(el => `#${el.id}: ${now(el)}`);
+  }, state);
+  await expect.poll(left, { message: `every part of the page ${state}` }).toEqual([]);
+  expect(await left(), `every part of the page still ${state} two frames on`).toEqual([]);
+}
+
+/** Sign in to the admin panel (/admin/) from its sign-in screen: `password` typed in, «Влез» pressed. */
+async function signIn({ page: pw, password }) {
+  const form = pw.getByRole('form', { name: 'Вход' });
+  await form.getByLabel('Парола').fill(password);
+  await form.getByRole('button', { name: 'Влез' }).click();
+}
+
 /** The open-now line in the header. */
 const headerStatus = pw => pw.getByRole('banner').getByRole('status');
 
@@ -199,6 +233,6 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
-  openPage, pointAtBackend, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough, expectLocalReferencesResolve,
-  expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
+  openPage, pointAtBackend, waitUntilFilled, signIn, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };
