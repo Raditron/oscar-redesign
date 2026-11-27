@@ -17,7 +17,11 @@ export type ErrorCode =
   | 'VENUE_SETTINGS_NOT_FOUND'
   | 'CATEGORY_NOT_FOUND'
   | 'COCKTAIL_NOT_FOUND'
-  | 'DUPLICATE_SLUG';
+  | 'DUPLICATE_SLUG'
+  | 'PHOTO_NOT_FOUND'
+  | 'PHOTO_TOO_LARGE'
+  | 'UNSUPPORTED_PHOTO'
+  | 'FEATURED_WITHOUT_PHOTO';
 
 /** One problem with one field of a request, e.g. { field: 'title.en', message: 'Enter the English title' }. */
 export interface FieldError {

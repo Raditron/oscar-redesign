@@ -5,12 +5,14 @@ import type { Server } from 'node:http';
 import type { Express } from 'express';
 import { MongoClient } from 'mongodb';
 import { composeApp } from './composition-root.ts';
-import { ConfigError, loadConfig } from './config.ts';
+import { checkPhotosDir, ConfigError, loadConfig } from './config.ts';
 import { SystemClock } from './infrastructure/clock/system-clock.ts';
 
 async function main(): Promise<void> {
-  // First, before anything is opened: a bad environment variable stops the process here.
+  // First, before anything is opened: a bad environment variable stops the process here, and so does a photos
+  // folder it can't write to.
   const config = loadConfig(process.env);
+  await checkPhotosDir(config);
 
   // Connecting now, not on the first request, makes an unreachable database fail the deploy, not a guest.
   const client = await new MongoClient(config.mongoUri).connect();

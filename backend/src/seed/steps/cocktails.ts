@@ -1,4 +1,5 @@
-import type { LocalizedTextJson } from '../admin-api.ts';
+import { readFile } from 'node:fs/promises';
+import type { AdminApi, LocalizedTextJson } from '../admin-api.ts';
 import { collectionStep, sameSlug } from '../collection-step.ts';
 
 interface SiteCocktail {
@@ -9,6 +10,7 @@ interface SiteCocktail {
   /** The slide's second line (`.v2-lede`), where it says more than the ingredients; otherwise it is them. */
   readonly description?: LocalizedTextJson;
   readonly ingredients: LocalizedTextJson;
+  /** Its photo's file, in the seed's photos folder: the one the menu card shows today. */
   readonly photo: string;
   readonly baseSpirit: string;
   readonly volumeMl: number;
@@ -180,27 +182,70 @@ const SITE_COCKTAILS: readonly SiteCocktail[] = [
   },
 ];
 
+const PATH = '/admin/cocktails';
+
+/**
+ * The folder the site's cocktail photos were copied into from its assets/img/cocktails/, as they are there, so the
+ * seed uploads the photos guests see today. (The site keeps blue.webp too: it is also the home page's hero glass.)
+ */
+const PHOTOS = new URL('../photos/', import.meta.url);
+
+/** One of the site's cocktails as the seed loads it: what the admin form sends, and the photo it then uploads. */
+interface SeedCocktail {
+  readonly slug: string;
+  /** The body of POST and PUT /admin/cocktails. */
+  readonly details: { readonly slug: string; readonly featured: boolean } & Record<string, unknown>;
+  /** The photo's file in PHOTOS, and its alt text. */
+  readonly photo: { readonly file: string; readonly alt: LocalizedTextJson };
+}
+
 /**
  * A cocktail as the admin API takes it. Twelve of the carousel's slides describe their cocktail by its ingredients,
  * so the description is those unless the slide says more (only Tarator's does). Its photo's alt text is the one the
- * pages give it, which is always its name and its ingredients ("Tarator: водка, Скинос, лимон, битер"), and the
- * image path is from the site's root, so it reads the same from any page. The menu's order is its position.
+ * pages give it, which is always its name and its ingredients ("Tarator: водка, Скинос, лимон, битер"). The menu's
+ * order is its position.
  */
-function cocktailBody({ photo, description, ...cocktail }: SiteCocktail, index: number) {
+function seedCocktail({ photo, description, ...cocktail }: SiteCocktail, index: number): SeedCocktail {
   return {
-    ...cocktail,
-    description: description ?? cocktail.ingredients,
-    imageAlt: { bg: `${cocktail.name}: ${cocktail.ingredients.bg}`, en: `${cocktail.name}: ${cocktail.ingredients.en}` },
-    imagePath: `assets/img/cocktails/${photo}`,
-    featured: true,
-    hidden: false,
-    position: index + 1,
+    slug: cocktail.slug,
+    details: {
+      ...cocktail,
+      description: description ?? cocktail.ingredients,
+      featured: true,
+      hidden: false,
+      position: index + 1,
+    },
+    photo: {
+      file: photo,
+      alt: { bg: `${cocktail.name}: ${cocktail.ingredients.bg}`, en: `${cocktail.name}: ${cocktail.ingredients.en}` },
+    },
   };
+}
+
+/**
+ * Adds one the way the admin panel does: a Cocktail can only be featured once it has a photo, so it is added not
+ * featured, given its photo, and then featured.
+ */
+async function addWithPhoto(api: AdminApi, { details, photo }: SeedCocktail): Promise<void> {
+  const added = (await api.post(PATH, { ...details, featured: false })) as { readonly id: string };
+  await api.putForm(`${PATH}/${added.id}/photo`, await photoUpload(photo));
+  if (details.featured) await api.put(`${PATH}/${added.id}`, details);
+}
+
+/** The upload form of PUT /admin/cocktails/:id/photo: the file, and its alt text in both languages. */
+async function photoUpload({ file, alt }: SeedCocktail['photo']): Promise<FormData> {
+  const bytes = new Uint8Array(await readFile(new URL(file, PHOTOS)));
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: 'image/webp' }), file);
+  form.append('alt.bg', alt.bg);
+  form.append('alt.en', alt.en);
+  return form;
 }
 
 export const cocktailsStep = collectionStep({
   name: 'cocktails',
-  path: '/admin/cocktails',
-  content: SITE_COCKTAILS.map(cocktailBody),
+  path: PATH,
+  content: SITE_COCKTAILS.map(seedCocktail),
   isSame: sameSlug,
+  add: addWithPhoto,
 });

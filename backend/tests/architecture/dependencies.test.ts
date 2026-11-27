@@ -2,7 +2,7 @@
 // its table says what each layer may import: which layers, and which packages. The domain at the centre imports
 // nothing but other domain code: never Express, MongoDB, zod or any other package. A wrong import compiles and runs,
 // so nothing else would notice it; this test reads every import in the four layers' folders, and in seed/, which may
-// import only its own files.
+// import only its own files, and node:fs/promises to read the photos it uploads.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,12 +17,14 @@ type Layer = (typeof LAYERS)[number];
 const MAY_IMPORT: Record<Layer, { readonly layers: readonly Layer[]; readonly packages: readonly string[] }> = {
   domain: { layers: ['domain'], packages: [] },
   application: { layers: ['domain', 'application'], packages: [] },
-  // The libraries it adapts: MongoDB, bcrypt, JWT, and Node's crypto (for the password hash's fingerprint).
+  // The libraries it adapts: MongoDB, bcrypt, JWT, sharp, and Node's crypto (for the password hash's fingerprint and
+  // photos' names), file system and paths (for the photos folder).
   infrastructure: {
     layers: ['domain', 'application', 'infrastructure'],
-    packages: ['mongodb', 'bcryptjs', 'jsonwebtoken', 'node:crypto'],
+    packages: ['mongodb', 'bcryptjs', 'jsonwebtoken', 'sharp', 'node:crypto', 'node:fs', 'node:path'],
   },
-  interface: { layers: ['domain', 'application', 'interface'], packages: ['express', 'zod'] },
+  // Express, zod for request bodies, and multer for the one form upload (a photo).
+  interface: { layers: ['domain', 'application', 'interface'], packages: ['express', 'zod', 'multer'] },
 };
 
 interface Import {
@@ -73,10 +75,15 @@ describe('the layers', () => {
 describe('the seed', () => {
   // Not the layers, and not the outer shell either: through composition-root.ts or config.ts it could reach the
   // database or every layer at once.
-  it('stays a client of the admin API: it imports only its own files, so it can only load what an Admin could', () => {
+  it('stays a client of the admin API: it imports only its own files, and node:fs/promises to read its photos, so it can only load what an Admin could', () => {
     const seed = join(SRC, 'seed');
+    // The one package it may use, and only by this exact name: reading its photos from its own folder, as an Admin
+    // picks a file to upload. Nothing in it reaches the backend's code or its database.
+    const readsItsPhotos = (entry: Import) => entry.module === 'node:fs/promises';
     const outsideSeed = (entry: Import) =>
-      entry.reaches === 'a package' || relative(seed, resolve(SRC, dirname(entry.file), entry.module)).startsWith('..');
+      entry.reaches === 'a package'
+        ? !readsItsPhotos(entry)
+        : relative(seed, resolve(SRC, dirname(entry.file), entry.module)).startsWith('..');
     expect(importsIn('seed').filter(outsideSeed)).toEqual([]);
   });
 });

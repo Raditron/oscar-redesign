@@ -12,9 +12,13 @@
 //
 // MongoDB keeps its data in --db-path <empty folder> when given, else in a temp folder of its own. Stopping removes
 // that folder. A process that is killed can't, so the suite gives each backend a folder and removes it itself once
-// the process has gone (the repo root's tests/backend.js).
+// the process has gone (the repo root's tests/backend.js). The seeded photos go in a temp folder of the backend's
+// own (oscar-photos-*), which stopping removes too; a killed process leaves it to the system's temp clean-up.
+import { mkdtemp, rm } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -35,6 +39,9 @@ const running: (() => unknown)[] = [];
 if (process.send) process.once('disconnect', () => void stop());
 
 const clock = new FixedClock(now);
+// Cocktails' photos, as the seed uploads them, go in a temp folder of its own, removed when it stops.
+const photosDir = await mkdtemp(join(tmpdir(), 'oscar-photos-'));
+running.push(() => rm(photosDir, { recursive: true, force: true, maxRetries: 10 }));
 const mongo = await MongoMemoryServer.create({ instance: { dbPath: values['db-path'] } });
 // force: the data folder goes too when it is one given with --db-path (mongodb-memory-server keeps those by default)
 running.push(() => mongo.stop({ doCleanup: true, force: true }));
@@ -43,7 +50,7 @@ running.push(() => client.close());
 const app = composeApp({
   // The suite's pages come from its static server on localhost, another origin than this one: allowed, as in
   // development. (The env config's PORT goes unused: this process picks a free port itself.)
-  config: loadConfig({ ...VALID_ENV, CORS_ALLOW_LOCALHOST: 'true' }),
+  config: loadConfig({ ...VALID_ENV, CORS_ALLOW_LOCALHOST: 'true', PHOTOS_DIR: photosDir }),
   db: client.db('oscar'),
   clock,
   logger: console,

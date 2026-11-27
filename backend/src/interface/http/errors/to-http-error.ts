@@ -7,8 +7,10 @@ import {
 import { CategoryNotFoundError } from '../../../application/categories/category-errors.ts';
 import { CocktailNotFoundError } from '../../../application/cocktails/cocktail-errors.ts';
 import { EventNotFoundError } from '../../../application/events/event-errors.ts';
+import { UnsupportedPhotoError } from '../../../application/ports/photo-store.ts';
 import { VenueSettingsNotFoundError } from '../../../application/venue-settings/venue-settings-errors.ts';
 import { UnknownMenuItemError } from '../../../domain/categories/category.ts';
+import { FeaturedWithoutPhotoError, NoPhotoError } from '../../../domain/cocktails/cocktail.ts';
 import { DomainError } from '../../../domain/shared/domain-error.ts';
 import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
 import { HttpError } from './http-error.ts';
@@ -35,6 +37,16 @@ export function toHttpError(error: unknown): HttpError | undefined {
   }
   if (error instanceof CategoryNotFoundError) return new HttpError(404, { code: 'CATEGORY_NOT_FOUND', message: error.message });
   if (error instanceof CocktailNotFoundError) return new HttpError(404, { code: 'COCKTAIL_NOT_FOUND', message: error.message });
+  // The upload was read, but it is the wrong kind of file: a media type the route doesn't take.
+  if (error instanceof UnsupportedPhotoError) return new HttpError(415, { code: 'UNSUPPORTED_PHOTO', message: error.message });
+  // DomainErrors too, so before the backstop below. There is no photo to describe or take away: what was asked for
+  // isn't there, as with an unknown id.
+  if (error instanceof NoPhotoError) return new HttpError(404, { code: 'PHOTO_NOT_FOUND', message: error.message });
+  // Like a duplicate slug, a conflict with what is kept: the same request is fine once the Cocktail has a photo, or
+  // once it is off the carousel.
+  if (error instanceof FeaturedWithoutPhotoError) {
+    return new HttpError(409, { code: 'FEATURED_WITHOUT_PHOTO', message: error.message });
+  }
   // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
   // understood and the values are fine, but they clash with what is already kept, which is a conflict.
   if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });

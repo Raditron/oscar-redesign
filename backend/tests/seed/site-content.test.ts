@@ -18,9 +18,13 @@ interface Sent {
   readonly body: any;
 }
 
-/** An admin API with nothing in it, as an empty backend answers, which keeps everything a step sends it. */
+/**
+ * An admin API with nothing in it, as an empty backend answers, which keeps everything a step sends it. What it adds
+ * it answers with a new id, "added-1", "added-2", …, as the backend does.
+ */
 function emptyBackend(): { api: AdminApi; sent: Sent[] } {
   const sent: Sent[] = [];
+  let added = 0;
   const api = {
     async get(path: string) {
       if (path === '/admin/venue-settings') {
@@ -28,16 +32,21 @@ function emptyBackend(): { api: AdminApi; sent: Sent[] } {
       }
       return [];
     },
-    async post(path: string, body: unknown) {
+    async post(path: string, body: object) {
       sent.push({ method: 'POST', path, body });
-      return body;
+      added += 1;
+      return { id: `added-${added}`, ...body };
     },
     async put(path: string, body: unknown) {
       sent.push({ method: 'PUT', path, body });
       return body;
     },
+    async putForm(path: string, form: FormData) {
+      sent.push({ method: 'PUT form', path, body: form });
+      return {};
+    },
   };
-  // Only the three calls a step makes, so it stands in for the real class.
+  // Only the four calls a step makes, so it stands in for the real class.
   return { api: api as unknown as AdminApi, sent };
 }
 
@@ -175,17 +184,37 @@ describe("the categories step's content", () => {
 });
 
 describe("the cocktails step's content", () => {
+  /**
+   * What the step sent: each Cocktail as it is added (`added`), its photo's upload (`photos`), and the Cocktail as it
+   * is then featured (`cocktails`, its details as they end up).
+   */
   async function loaded() {
     const { api, sent } = emptyBackend();
     const result = await cocktailsStep.load(api);
-    return { result, cocktails: sent.map(({ body }) => body), paths: sent.map(({ method, path }) => `${method} ${path}`) };
+    const bodiesOf = (method: string, path: RegExp) =>
+      sent.filter((request) => request.method === method && path.test(request.path)).map(({ body }) => body);
+    return {
+      result,
+      added: bodiesOf('POST', /^\/admin\/cocktails$/),
+      photos: bodiesOf('PUT form', /\/photo$/) as FormData[],
+      cocktails: bodiesOf('PUT', /^\/admin\/cocktails\/added-\d+$/),
+      paths: sent.map(({ method, path }) => `${method} ${path}`),
+    };
   }
 
-  it("is the menu's thirteen Cocktails, added one by one, in its order", async () => {
+  it("is the menu's thirteen Cocktails, each added, given its photo, then featured, one by one in its order", async () => {
     const { result, cocktails, paths } = await loaded();
 
     expect(result).toEqual({ added: 13, skipped: 0 });
-    expect(new Set(paths)).toEqual(new Set(['POST /admin/cocktails']));
+    expect(paths.slice(0, 6)).toEqual([
+      'POST /admin/cocktails',
+      'PUT form /admin/cocktails/added-1/photo',
+      'PUT /admin/cocktails/added-1',
+      'POST /admin/cocktails',
+      'PUT form /admin/cocktails/added-2/photo',
+      'PUT /admin/cocktails/added-2',
+    ]);
+    expect(paths).toHaveLength(39);
     expect(cocktails.map((cocktail) => [cocktail.slug, cocktail.position])).toEqual([
       ['tarator', 1],
       ['machree', 2],
@@ -206,7 +235,7 @@ describe("the cocktails step's content", () => {
   it('gives Tarator every detail as the menu card shows it', async () => {
     const { cocktails } = await loaded();
 
-    expect(cocktails[0]).toEqual(TARATOR);
+    expect(cocktails[0]).toEqual({ ...TARATOR, featured: true });
   });
 
   it("gives each its name, base spirit, volume, price and the design's drink colour", async () => {
@@ -229,18 +258,20 @@ describe("the cocktails step's content", () => {
     ]);
   });
 
-  it('gives each the photo and alt text the menu card has, in both languages', async () => {
-    const { cocktails } = await loaded();
+  it('uploads for each the photo and alt text the menu card has, in both languages', async () => {
+    const { cocktails, photos } = await loaded();
 
-    expect(cocktails.map((cocktail) => cocktail.imagePath)).toEqual(
+    const files = photos.map((form) => form.get('file') as File);
+    expect(files.map((file) => file.name)).toEqual(
       ['taratorw', 'macr', 'much', 'blue', 'trop', 'better', 'sojuw', 'edenw', 'spraiow', '69', 'kissme', 'cherry', 'fridge'].map(
-        (file) => `assets/img/cocktails/${file}.webp`,
+        (file) => `${file}.webp`,
       ),
     );
-    expect(cocktails[3].imageAlt).toEqual({
-      bg: 'Blue’s’our: ром, блу кюрасао, лимон, битер от лайка',
-      en: 'Blue’s’our: rum, blue curaçao, lemon, chamomile bitters',
-    });
+    expect(files.every((file) => file.type === 'image/webp' && file.size > 0)).toBe(true);
+    expect([photos[3]!.get('alt.bg'), photos[3]!.get('alt.en')]).toEqual([
+      'Blue’s’our: ром, блу кюрасао, лимон, битер от лайка',
+      'Blue’s’our: rum, blue curaçao, lemon, chamomile bitters',
+    ]);
     expect(cocktails[4].ingredients.en).toBe('tequila, kiwi, piña colada mix, lemon, bitters');
   });
 
@@ -287,6 +318,14 @@ describe("the cocktails step's content", () => {
   it('features every one, since all thirteen are in the home page carousel, and hides none', async () => {
     const { cocktails } = await loaded();
 
+    expect(cocktails).toHaveLength(13);
     expect(cocktails.every((cocktail) => cocktail.featured === true && cocktail.hidden === false)).toBe(true);
+  });
+
+  it('adds each one not featured, since a Cocktail with no photo yet cannot be', async () => {
+    const { added } = await loaded();
+
+    expect(added).toHaveLength(13);
+    expect(added.every((cocktail) => cocktail.featured === false)).toBe(true);
   });
 });

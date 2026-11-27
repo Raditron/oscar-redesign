@@ -60,18 +60,24 @@ Category.
 _Avoid_: product, drink, entry
 
 **Cocktail**:
-One of the bar's signature cocktails, shown with its photo, ingredients, base spirit, volume, price and accent
-colour, and, in the home page carousel, its slogan and description.
+One of the bar's signature cocktails, shown with its photo (if it has one), ingredients, base spirit, volume, price
+and accent colour, and, in the home page carousel, its slogan and description. Only a Cocktail with a photo can be
+featured.
 _Avoid_: drink, signature (on its own), recipe
 
 **Volume**:
 How much a Cocktail holds, in whole millilitres: 280.
 _Avoid_: size, serving size (that belongs to a Category), ml (on its own)
 
-**Image path**:
-Where a Cocktail's photo is: the path to one of the site's own images, "assets/img/cocktails/taratorw.webp", never a
-link to another site.
-_Avoid_: image URL, photo link, src
+**Photo**:
+A Cocktail's picture, uploaded by an Admin and kept by the backend as a file in its photos folder: the file's name
+("3f2a9c….webp"), its width and height in pixels, and its alt text. A Cocktail has one or none.
+_Avoid_: image, picture, image path (the site's own images before #42)
+
+**Alt text**:
+What a Photo shows, in both languages, for guests who can't see it: "Tarator: водка, Скинос, лимон, битер". It
+belongs to the Photo: with no photo there is none.
+_Avoid_: caption, description (that is the carousel's line), image alt
 
 **Base spirit**:
 The spirit a Cocktail is built on, from a fixed list (vodka, whiskey, rum, tequila, gin, cognac, soju); guests

@@ -3,6 +3,8 @@ import type { CocktailService } from '../../../application/cocktails/cocktail-se
 import { parseBody } from '../validation.ts';
 import { CocktailBody } from './cocktail-body.ts';
 import { adminCocktailJson, publicCocktailJson } from './cocktail-json.ts';
+import { PhotoAltBody, PhotoUploadBody } from './photo-body.ts';
+import { readPhotoUpload } from './photo-upload.ts';
 
 /**
  * Every route for Cocktails, for guests and for the admin panel. Each handler (a controller) does only HTTP: read the
@@ -39,6 +41,26 @@ export function cocktailsRouter(cocktails: CocktailService): Router {
   router.delete('/admin/cocktails/:id', async (request, response) => {
     await cocktails.delete(request.params.id);
     response.status(204).end();
+  });
+
+  // The photo has routes of its own: it is a file, sent as a form upload, and it comes after the Cocktail exists.
+  // Each answers with the whole Cocktail, as the other admin routes do, so the panel shows what was saved.
+
+  router.put('/admin/cocktails/:id/photo', async (request, response) => {
+    const { file, alt } = parseBody(PhotoUploadBody, await readPhotoUpload(request, response));
+    const changed = await cocktails.setPhoto(request.params.id, file, alt);
+    response.json(adminCocktailJson(changed));
+  });
+
+  router.put('/admin/cocktails/:id/photo/alt', async (request, response) => {
+    const alt = parseBody(PhotoAltBody, request.body);
+    const changed = await cocktails.changePhotoAlt(request.params.id, alt);
+    response.json(adminCocktailJson(changed));
+  });
+
+  router.delete('/admin/cocktails/:id/photo', async (request, response) => {
+    const changed = await cocktails.removePhoto(request.params.id);
+    response.json(adminCocktailJson(changed));
   });
 
   return router;

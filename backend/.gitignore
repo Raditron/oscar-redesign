@@ -4,3 +4,6 @@ dist/
 .env
 .env.*
 !.env.example
+# Photos an Admin uploads on a local run (PHOTOS_DIR=./photos in .env.example). Uploads are data, never committed.
+# Anchored, so the seed's own photos in src/seed/photos/ stay in git.
+/photos/

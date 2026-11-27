@@ -13,7 +13,9 @@ and none of the old site's files are renamed, moved or overwritten except the tw
 - **The backend** (`backend/`): a Node + TypeScript API on MongoDB, on a host of its own. Its database is the single
   source of truth for everything at the bar that changes: the menu, the events, the opening hours and the contacts.
   The pages fetch that content from the backend's public reads as they load and render it into their markup; the
-  admin panel, where the bar's staff edit it, writes it. See [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+  admin panel, where the bar's staff edit it, writes it. Cocktail photos are uploaded in the admin panel too, and the
+  backend keeps them as files in a folder on its own disk and serves them. See
+  [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 The content moves to the backend one part at a time. Today the Saturday gig list on the home page comes from it; the
 menu, the hours and the contacts are still written in the HTML until their turn (see #29).
@@ -32,8 +34,8 @@ pages. Its page, stylesheet and script are in `admin/`, apart from the public pa
 
 ### What a guest's browser asks for
 
-The site's own files (the fonts are self-hosted too) and the content from the site's own backend. Nothing from anyone
-else: no CDN, no web fonts, no analytics.
+The site's own files (the fonts are self-hosted too) and the content, cocktail photos included, from the site's own
+backend. Nothing from anyone else: no CDN, no web fonts, no analytics.
 
 ### Without JavaScript, or without the backend
 
@@ -181,11 +183,16 @@ Before packaging for the bar, set the backend's address in `js/config.js` (the p
 tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. Shipped empty, the site works, but the gig
 list says it isn't available.
 
+Whoever hosts the backend: its `PHOTOS_DIR` (the cocktail photos) must be on a disk the host keeps across deploys,
+backed up along with the database, which doesn't hold the photos; and only one copy of the backend may run. See
+"Cocktail photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
 Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (source: `docs/handoff.html`) says,
 in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
 overwriting), that `js/config.js` must hold the backend's address, what must not be deleted on the server, three
-checks after the upload, the admin panel's address, and the open items (NX0 partnership terms, founder's name,
-opening hours, rating snapshot, Averna's euro price, any drinks left out of the happy hour).
+checks after the upload, the admin panel's address, where the cocktail photos are kept (on the backend, in a folder
+to keep and back up), and the open items (NX0 partnership terms, founder's name, opening hours, rating snapshot,
+Averna's euro price, any drinks left out of the happy hour).
 
 ## Content still to confirm with the bar
 

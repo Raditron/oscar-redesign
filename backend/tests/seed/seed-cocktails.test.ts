@@ -1,9 +1,9 @@
-// Seam: the seed, called the way a program calls it. Once its step is switched on, it loads the thirteen signature
-// cocktails as the site shows them today into an empty database, through the admin API. Forced, it adds only the
-// Cocktails whose slug isn't there yet.
+// Seam: the seed, called the way a program calls it. It loads the thirteen signature cocktails as the site shows them
+// today into an empty database, through the admin API, each with the photo the menu card shows. Forced, it adds only
+// the Cocktails whose slug isn't there yet.
 import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
-import { addCocktail, adminCocktailList, cocktailAt, TARATOR } from '../support/cocktails.ts';
+import { addCocktail, adminCocktailList, cocktailAt, TARATOR, TARATOR_ALT } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { startTestBackend } from '../support/test-backend.ts';
 import { ADMIN_PASSWORD } from '../support/valid-env.ts';
@@ -19,8 +19,28 @@ describe('seed: the Cocktails', () => {
 
     const cocktails = await adminCocktailList(api);
     expect(cocktails.map((cocktail) => cocktail.slug)).toEqual(SITE_SLUGS);
-    expect(cocktails[0]).toEqual({ id: expect.any(String), ...TARATOR });
+    expect(cocktails[0]).toEqual({
+      id: expect.any(String),
+      ...TARATOR,
+      featured: true,
+      // taratorw.webp is 560 × 566, and a photo is never enlarged.
+      photo: { path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/), width: 560, height: 566, alt: TARATOR_ALT },
+    });
     expect(loaded).toContainEqual({ step: 'cocktails', added: 13, skipped: 0 });
+  });
+
+  it('uploads every one’s photo, and the backend serves each', async () => {
+    const { url, api } = await startTestBackend();
+    await seed({ backendUrl: url, password: ADMIN_PASSWORD });
+
+    const cocktails = await adminCocktailList(api);
+
+    for (const { slug, photo } of cocktails) {
+      expect(photo, `${slug} has a photo`).not.toBeNull();
+      const served = await api.get(`/${photo!.path}`);
+      expectStatus(served, 200);
+      expect(served.headers['content-type']).toBe('image/webp');
+    }
   });
 
   it('gives guests all thirteen, every one featured, from 6 to 12 €, with the filter counts the menu shows', async () => {

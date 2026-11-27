@@ -1,11 +1,16 @@
-// Seam: the environment, as the backend reads it at startup. An environment is either refused, with a message that
-// names every variable to fix, or accepted. The message is the one main.ts prints, so refusals are checked here
-// through loadConfig, without starting a process for every case. What an accepted value then does is checked on the
-// running backend (the CORS tests, the startup test), never by reading the Config that loadConfig returns.
-import { readFileSync } from 'node:fs';
+// Seam: the environment, as the backend reads it at startup, and the photos folder it names. An environment is
+// either refused, with a message that names every variable to fix, or accepted. The message is the one main.ts
+// prints, so refusals are checked here through loadConfig (and checkPhotosDir), without starting a process for every
+// case. What an accepted value then does is checked on the running backend (the CORS tests, the startup test), never
+// by reading the Config that loadConfig returns.
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from '../../src/config.ts';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { checkPhotosDir, ConfigError, loadConfig } from '../../src/config.ts';
+import { freshPhotosFolder } from '../support/test-backend.ts';
 import { VALID_ENV, envWithout } from '../support/valid-env.ts';
 
 const REQUIRED = Object.keys(VALID_ENV);
@@ -99,6 +104,73 @@ describe('loadConfig', () => {
     for (const secret of ['mongo-password-1', 'short-jwt-secret', 'plain-admin-password']) expect(message).not.toContain(secret);
   });
 });
+
+// Root may write anywhere, whatever a folder's permissions say, so no folder is unwritable to it outside Windows.
+const RUNS_AS_ROOT = process.platform !== 'win32' && process.getuid?.() === 0;
+
+describe('checkPhotosDir', () => {
+  // main.ts runs it right after loadConfig and prints its ConfigError as it is, like loadConfig's. Starting a process
+  // on a missing folder is checked in startup.test.ts; the other folders it refuses are checked here, without one.
+
+  /** The message checkPhotosDir refuses PHOTOS_DIR=`path` with. Fails the test if it accepts the folder. */
+  async function photosDirRefusal(path: string): Promise<string> {
+    const outcome = await checkPhotosDir(loadConfig({ ...VALID_ENV, PHOTOS_DIR: path })).then(
+      () => new Error('expected PHOTOS_DIR to be refused, but it was accepted'),
+      (error: unknown) => error,
+    );
+    if (outcome instanceof ConfigError) return outcome.message;
+    throw outcome;
+  }
+
+  it('refuses a path that is a file, not a folder, naming PHOTOS_DIR', async () => {
+    const file = join(freshPhotosFolder(), 'photos');
+    writeFileSync(file, '');
+
+    expect(await photosDirRefusal(file)).toContain(`PHOTOS_DIR has "${file}", which is not a folder the backend can write to`);
+  });
+
+  it.skipIf(RUNS_AS_ROOT)('refuses a folder the backend can’t write to, naming PHOTOS_DIR', async () => {
+    const folder = unwritableFolder();
+
+    expect(await photosDirRefusal(folder)).toContain(`PHOTOS_DIR has "${folder}", which is not a folder the backend can write to`);
+  });
+
+  it('accepts a folder it can write to, and leaves nothing behind in it', async () => {
+    const folder = freshPhotosFolder();
+
+    await checkPhotosDir(loadConfig({ ...VALID_ENV, PHOTOS_DIR: folder }));
+
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});
+
+/**
+ * An empty folder this process can read but not add files to, removed when the test ends. On Windows, a rule on the
+ * folder denies this user writing to it (icacls); elsewhere its write permission is taken away (chmod).
+ */
+function unwritableFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'oscar-photos-unwritable-'));
+  if (process.platform === 'win32') {
+    const system32 = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32');
+    // whoami's CSV line is "domain\user","S-1-5-…": the user's SID, which icacls takes with a leading *.
+    const whoami = execFileSync(join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+    const sid = whoami.trim().split(',')[1]!.replaceAll('"', '');
+    const icacls = (...args: string[]) => execFileSync(join(system32, 'icacls.exe'), [folder, ...args], { stdio: 'ignore' });
+    // WD: create files in it; AD: create folders in it.
+    icacls('/deny', `*${sid}:(WD,AD)`);
+    onTestFinished(() => {
+      icacls('/remove:d', `*${sid}`);
+      rmSync(folder, { recursive: true, force: true });
+    });
+  } else {
+    chmodSync(folder, 0o555);
+    onTestFinished(() => {
+      chmodSync(folder, 0o755);
+      rmSync(folder, { recursive: true, force: true });
+    });
+  }
+  return folder;
+}
 
 describe('.env.example', () => {
   it('lists every environment variable, and its placeholder secrets are refused, so a copy of it can never run as it is', () => {

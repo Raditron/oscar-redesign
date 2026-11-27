@@ -19,6 +19,7 @@ import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-r
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
 import { MongoEventRepository } from './infrastructure/mongo/mongo-event-repository.ts';
 import { MongoVenueSettingsRepository } from './infrastructure/mongo/mongo-venue-settings-repository.ts';
+import { DiskPhotoStore } from './infrastructure/photos/disk-photo-store.ts';
 import { VenueSettingsScheduleProvider } from './infrastructure/schedule/venue-settings-schedule-provider.ts';
 import { loginRouter } from './interface/http/auth/login-router.ts';
 import { requireAdmin } from './interface/http/auth/require-admin.ts';
@@ -28,6 +29,7 @@ import { eventsRouter } from './interface/http/events/events-router.ts';
 import { healthRouter } from './interface/http/health/health-router.ts';
 import { createHttpApp } from './interface/http/http-app.ts';
 import type { Logger } from './interface/http/logger.ts';
+import { photosRouter } from './interface/http/photos/photos-router.ts';
 import { venueSettingsRouter } from './interface/http/venue-settings/venue-settings-router.ts';
 
 /**
@@ -52,6 +54,9 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const venueSettingsRepository = new MongoVenueSettingsRepository(db);
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
+  // Cocktails' photos are files in one folder on this backend's disk, which the photos router below serves. A file it
+  // can't remove is logged, like an unexpected error.
+  const photoStore = new DiskPhotoStore(config.photosDir, logger);
   // The bar's hours are the ones an Admin keeps in the VenueSettings: the one line that tells Events where to look.
   const scheduleProvider = new VenueSettingsScheduleProvider(venueSettingsRepository);
 
@@ -61,7 +66,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const events = new EventService(eventRepository, scheduleProvider, clock);
   const venueSettings = new VenueSettingsService(venueSettingsRepository);
   const categories = new CategoryService(categoryRepository);
-  const cocktails = new CocktailService(cocktailRepository);
+  const cocktails = new CocktailService(cocktailRepository, photoStore);
 
   // interface: HTTP, one router per resource
   return createHttpApp({
@@ -74,6 +79,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       venueSettingsRouter(venueSettings),
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
+      photosRouter(config.photosDir),
     ],
     requireAdmin: requireAdmin(adminAuth),
     logger,

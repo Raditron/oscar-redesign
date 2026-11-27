@@ -1,13 +1,21 @@
 import { parseAccentColour } from '../../domain/cocktails/accent-colour.ts';
 import { parseBaseSpirit } from '../../domain/cocktails/base-spirit.ts';
 import { Cocktail } from '../../domain/cocktails/cocktail.ts';
-import { ImagePath } from '../../domain/cocktails/image-path.ts';
+import { Photo } from '../../domain/cocktails/photo.ts';
 import { Volume } from '../../domain/cocktails/volume.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
 import { Money } from '../../domain/shared/money.ts';
 import { Position } from '../../domain/shared/position.ts';
 import { Slug } from '../../domain/shared/slug.ts';
 import { restoring } from './restoring.ts';
+
+/** A Cocktail's Photo as it is kept, inside the Cocktail's document. The file itself is in the photos folder. */
+export interface PhotoDocument {
+  readonly file: string;
+  readonly width: number;
+  readonly height: number;
+  readonly alt: PlainLocalizedText;
+}
 
 /**
  * How a Cocktail is kept in the `cocktails` collection: plain data that MongoDB can store. As with every document,
@@ -22,8 +30,6 @@ export interface CocktailDocument {
   readonly slogan: PlainLocalizedText;
   readonly description: PlainLocalizedText;
   readonly ingredients: PlainLocalizedText;
-  readonly imageAlt: PlainLocalizedText;
-  readonly imagePath: string;
   readonly baseSpirit: string;
   readonly volumeMl: number;
   readonly priceCents: number;
@@ -31,6 +37,11 @@ export interface CocktailDocument {
   readonly featured: boolean;
   readonly hidden: boolean;
   readonly position: number;
+  /**
+   * null when it has no photo. A document saved before photos were uploaded has `imagePath` and `imageAlt` instead,
+   * and no `photo`: it reads as having none (and, if it is featured, is refused like any document that breaks a rule).
+   */
+  readonly photo?: PhotoDocument | null;
 }
 
 export function toCocktailDocument(cocktail: Cocktail): CocktailDocument {
@@ -41,8 +52,6 @@ export function toCocktailDocument(cocktail: Cocktail): CocktailDocument {
     slogan: cocktail.slogan.toPlain(),
     description: cocktail.description.toPlain(),
     ingredients: cocktail.ingredients.toPlain(),
-    imageAlt: cocktail.imageAlt.toPlain(),
-    imagePath: cocktail.imagePath.toString(),
     baseSpirit: cocktail.baseSpirit,
     volumeMl: cocktail.volume.millilitres,
     priceCents: cocktail.price.cents,
@@ -50,7 +59,12 @@ export function toCocktailDocument(cocktail: Cocktail): CocktailDocument {
     featured: cocktail.featured,
     hidden: cocktail.hidden,
     position: cocktail.position.value,
+    photo: cocktail.photo === null ? null : toPhotoDocument(cocktail.photo),
   };
+}
+
+function toPhotoDocument(photo: Photo): PhotoDocument {
+  return { file: photo.file, width: photo.width, height: photo.height, alt: photo.alt.toPlain() };
 }
 
 /** The way back goes through the domain's own factories (see `restoring`). */
@@ -64,8 +78,6 @@ export function toCocktail(document: CocktailDocument): Cocktail {
         slogan: LocalizedText.of(document.slogan),
         description: LocalizedText.of(document.description),
         ingredients: LocalizedText.of(document.ingredients),
-        imageAlt: LocalizedText.of(document.imageAlt),
-        imagePath: ImagePath.parse(document.imagePath),
         baseSpirit: parseBaseSpirit(document.baseSpirit),
         volume: Volume.ofMillilitres(document.volumeMl),
         price: Money.ofCents(document.priceCents),
@@ -74,6 +86,12 @@ export function toCocktail(document: CocktailDocument): Cocktail {
         hidden: document.hidden,
         position: Position.of(document.position),
       },
+      photo: toPhoto(document.photo ?? null),
     }),
   );
+}
+
+function toPhoto(document: PhotoDocument | null): Photo | null {
+  if (document === null) return null;
+  return Photo.of({ file: document.file, width: document.width, height: document.height, alt: LocalizedText.of(document.alt) });
 }

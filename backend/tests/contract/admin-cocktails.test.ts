@@ -1,10 +1,11 @@
 // Seam: the HTTP API of the fully composed backend. The admin panel lists, adds, edits and deletes Cocktails under
 // /admin/cocktails, with the token from a login. The base spirit and the accent colour come from closed lists, the
 // slug is unique among the Cocktails, the price crosses the API as whole euro cents and the volume as whole
-// millilitres. The photo is a path to one of the site's own images, kept as given. Every Cocktail carries the
-// slogan and description its slide in the home page carousel shows.
+// millilitres. Every Cocktail carries the slogan and description its slide in the home page carousel shows. Its photo
+// isn't among its details: it has routes of its own (admin-cocktail-photos.test.ts), so a new Cocktail has none, and
+// only one with a photo can be featured.
 import { describe, expect, it } from 'vitest';
-import { addCocktail, adminCocktailList, asSent, cocktailAt, TARATOR } from '../support/cocktails.ts';
+import { addCocktail, addFeaturedCocktail, adminCocktailList, asSent, cocktailAt, TARATOR } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
 import { asAdmin } from '../support/test-backend.ts';
@@ -14,13 +15,23 @@ const BASE_SPIRITS = ['vodka', 'whiskey', 'rum', 'tequila', 'gin', 'cognac', 'so
 const ACCENT_COLOURS = ['garden', 'curacao', 'berry', 'hibiscus', 'amber', 'champagne'];
 
 describe('POST /admin/cocktails', () => {
-  it('adds a Cocktail and answers 201 with it: its new id and every detail as sent', async () => {
+  it('adds a Cocktail and answers 201 with it: its new id, every detail as sent, and no photo yet', async () => {
     const { api, authorization } = await asAdmin();
 
     const response = await api.post('/admin/cocktails').set('Authorization', authorization).send(TARATOR);
 
     expectStatus(response, 201);
-    expect(response.body).toEqual({ id: expect.any(String), ...TARATOR });
+    expect(response.body).toEqual({ id: expect.any(String), ...TARATOR, photo: null });
+  });
+
+  it('answers a featured Cocktail with 409 FEATURED_WITHOUT_PHOTO, since a new one has no photo, and keeps nothing', async () => {
+    const { api, authorization } = await asAdmin();
+
+    const response = await api.post('/admin/cocktails').set('Authorization', authorization).send({ ...TARATOR, featured: true });
+
+    expectStatus(response, 409);
+    expect(response.body).toEqual({ code: 'FEATURED_WITHOUT_PHOTO', message: expect.stringContaining('photo') });
+    expect(await adminCocktailList(api)).toEqual([]);
   });
 
   it.each(BASE_SPIRITS)('allows %s as a base spirit', async (baseSpirit) => {
@@ -39,10 +50,10 @@ describe('POST /admin/cocktails', () => {
     expect(added.accentColour).toBe(accentColour);
   });
 
-  it('keeps a hidden Cocktail, and one that is not featured', async () => {
+  it('keeps a hidden Cocktail', async () => {
     const { api } = await asAdmin();
 
-    const added = await addCocktail(api, { ...TARATOR, featured: false, hidden: true });
+    const added = await addCocktail(api, { ...TARATOR, hidden: true });
 
     expect(added).toMatchObject({ featured: false, hidden: true });
   });
@@ -72,10 +83,6 @@ describe('POST /admin/cocktails', () => {
       ['a description with no English', { ...TARATOR, description: { bg: TARATOR.description.bg } }, ['description.en']],
       ['no description, which every Cocktail has for the carousel', { ...TARATOR, description: null }, ['description']],
       ['ingredients with no English', { ...TARATOR, ingredients: { bg: TARATOR.ingredients.bg } }, ['ingredients.en']],
-      ['a blank Bulgarian alt text', { ...TARATOR, imageAlt: { ...TARATOR.imageAlt, bg: '' } }, ['imageAlt.bg']],
-      ['a photo on another site', { ...TARATOR, imagePath: 'https://example.com/tarator.webp' }, ['imagePath']],
-      ['a script as the photo, which the site would put in an <img src>', { ...TARATOR, imagePath: 'javascript:alert(1)' }, ['imagePath']],
-      ['a blank photo path', { ...TARATOR, imagePath: '' }, ['imagePath']],
       ['a base spirit that is not on the list', { ...TARATOR, baseSpirit: 'beer' }, ['baseSpirit']],
       ['a base spirit in capitals', { ...TARATOR, baseSpirit: 'Vodka' }, ['baseSpirit']],
       ['a volume of 0', { ...TARATOR, volumeMl: 0 }, ['volumeMl']],
@@ -99,8 +106,6 @@ describe('POST /admin/cocktails', () => {
           'slogan',
           'description',
           'ingredients',
-          'imageAlt',
-          'imagePath',
           'baseSpirit',
           'volumeMl',
           'price',
@@ -169,7 +174,7 @@ describe('GET /admin/cocktails', () => {
     const { api } = await asAdmin();
     const { id } = await addCocktail(api, TARATOR);
 
-    expect(await adminCocktailList(api)).toEqual([{ id, ...TARATOR }]);
+    expect(await adminCocktailList(api)).toEqual([{ id, ...TARATOR, photo: null }]);
   });
 });
 
@@ -192,7 +197,34 @@ describe('PUT /admin/cocktails/:id', () => {
     const response = await api.put(`/admin/cocktails/${id}`).set('Authorization', authorization).send(edited);
 
     expectStatus(response, 200);
-    expect(response.body).toEqual({ id, ...edited });
+    expect(response.body).toEqual({ id, ...edited, photo: null });
+  });
+
+  it('keeps its photo, which the details say nothing about', async () => {
+    const { api, authorization } = await asAdmin();
+    const featured = await addFeaturedCocktail(api, TARATOR);
+
+    const response = await api
+      .put(`/admin/cocktails/${featured.id}`)
+      .set('Authorization', authorization)
+      .send({ ...asSent(featured), price: 1200 });
+
+    expectStatus(response, 200);
+    expect(response.body).toEqual({ ...featured, price: 1200 });
+  });
+
+  it('answers featuring a Cocktail with no photo with 409 FEATURED_WITHOUT_PHOTO, and leaves it as it was', async () => {
+    const { api, authorization } = await asAdmin();
+    const added = await addCocktail(api, TARATOR);
+
+    const response = await api
+      .put(`/admin/cocktails/${added.id}`)
+      .set('Authorization', authorization)
+      .send({ ...asSent(added), featured: true, price: 1200 });
+
+    expectStatus(response, 409);
+    expect(response.body).toEqual({ code: 'FEATURED_WITHOUT_PHOTO', message: expect.stringContaining('photo') });
+    expect(await adminCocktailList(api)).toEqual([added]);
   });
 
   it('keeps the change: the list shows the Cocktail as edited, once', async () => {
@@ -284,6 +316,9 @@ describe('without a token', () => {
     ['POST', '/admin/cocktails'],
     ['PUT', '/admin/cocktails/some-id'],
     ['DELETE', '/admin/cocktails/some-id'],
+    ['PUT', '/admin/cocktails/some-id/photo'],
+    ['PUT', '/admin/cocktails/some-id/photo/alt'],
+    ['DELETE', '/admin/cocktails/some-id/photo'],
   ] as const)('%s %s answers 401 LOGIN_REQUIRED and changes nothing', async (method, path) => {
     const { api } = await asAdmin();
     const added = await addCocktail(api, TARATOR);
