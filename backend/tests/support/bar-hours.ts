@@ -5,6 +5,7 @@
 import { TimeOfDay } from '../../src/domain/shared/time-of-day.ts';
 import { DayHours, WeeklySchedule } from '../../src/domain/shared/weekly-schedule.ts';
 import type { TestApi } from './test-backend.ts';
+import { saveVenueSettings, SITE_VENUE_SETTINGS } from './venue-settings.ts';
 
 export const open = (opensAt: string, closesAt: string) => DayHours.open(TimeOfDay.parse(opensAt), TimeOfDay.parse(closesAt));
 
@@ -23,10 +24,11 @@ export const BAR_HOURS = WeeklySchedule.of({
  * Gives the backend the bar's hours, for a test whose Events depend on them (Saturday's Event still upcoming at 01:30
  * on Sunday, until 03:00). Every Events test that depends on the hours calls it, and only those.
  *
- * Today it does nothing: the temporary FixedHoursScheduleProvider already answers with these hours. #36 replaces that
- * adapter with the VenueSettings an Admin saves, and a backend with none has no hours at all; #36 then makes this save
- * the bar's hours as VenueSettings through the admin API (saveVenueSettings(api, SITE_VENUE_SETTINGS), from
- * venue-settings.ts), so the Events test files themselves stay unchanged. The owner's tests never call it: they mean
- * to meet a backend with no VenueSettings, or to save hours of their own.
+ * The hours are the ones an Admin keeps in the VenueSettings, and a backend with none has no hours at all, so this
+ * saves the bar's as VenueSettings through the admin API, the way the admin panel does. The Events test files stay
+ * as they were: this is the one place that knows where the hours live. The VenueSettings tests never call it: they
+ * mean to meet a backend with no VenueSettings, or to save hours of their own.
  */
-export async function givenBarHours(_api: TestApi): Promise<void> {}
+export async function givenBarHours(api: TestApi): Promise<void> {
+  await saveVenueSettings(api, SITE_VENUE_SETTINGS);
+}

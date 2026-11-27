@@ -228,4 +228,22 @@ describe('Category', () => {
       expect(category.section).toBe('shots');
     });
   });
+
+  describe('when loaded back', () => {
+    const details = scotch([]);
+    const stored = (id: string, name: string): MenuItem => ({ ...newItem(name), id });
+
+    it('keeps the id it has, and the ids its items have', () => {
+      const category = Category.restore({ id: 'scotch', details, items: [stored('loch', 'Loch Lomond'), stored('jura', 'Jura 10')] });
+
+      expect(category.id).toBe('scotch');
+      expect(idsOf(category.items)).toEqual(['loch', 'jura']);
+    });
+
+    it('refuses the same item twice: a Category that breaks a rule is never loaded', () => {
+      const twice = [stored('jura', 'Jura 10'), stored('jura', 'Jura 10')];
+
+      expectRefusal(() => Category.restore({ id: 'scotch', details, items: twice }), DuplicateMenuItemError);
+    });
+  });
 });

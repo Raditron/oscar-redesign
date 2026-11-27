@@ -1,4 +1,3 @@
-// Switched off: #36 (VenueSettings) switches it on by adding `venueSettingsStep` to SEED_STEPS in src/seed/seed.ts.
 import { AdminApiError, type AdminApi } from '../admin-api.ts';
 import type { SeedStep } from '../seed-step.ts';
 

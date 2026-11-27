@@ -106,16 +106,15 @@ describe('POST /admin/categories', () => {
     });
   });
 
-  it('refuses an item id on a new Category, which has no items yet, with 400 VALIDATION_FAILED', async () => {
+  it('refuses an item id on a new Category, which has no items yet, with 400 VALIDATION_FAILED naming that id', async () => {
     const { api, authorization } = await asAdmin();
 
     const response = await api
       .post('/admin/categories')
       .set('Authorization', authorization)
-      .send({ ...SCOTCH, items: [{ ...newItem('Jura 10'), id: 'an-item-of-another-category' }] });
+      .send({ ...SCOTCH, items: [newItem('Loch Lomond'), { ...newItem('Jura 10'), id: 'an-item-of-another-category' }] });
 
-    expectStatus(response, 400);
-    expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED', message: expect.any(String) });
+    expectValidationFailed(response, ['items.1.id']);
     expect(await adminCategoryList(api)).toEqual([]);
   });
 });
@@ -280,10 +279,11 @@ describe('PUT /admin/categories/:id', () => {
     expect(response.body).toEqual({ code: 'CATEGORY_NOT_FOUND', message: expect.any(String) });
   });
 
+  // The admin panel shows the message next to the item it is about, so the detail names that item's id.
   it.each([
     ['an item id the Category does not have', (category: AdminCategory) => [...category.items, { ...category.items[0]!, id: 'no-such-item' }]],
     ['the same item twice', (category: AdminCategory) => [...category.items, category.items[0]!]],
-  ])('refuses %s with 400 VALIDATION_FAILED, and leaves the Category as it was', async (_case, itemsOf) => {
+  ])('refuses %s with 400 VALIDATION_FAILED naming that id, and leaves the Category as it was', async (_case, itemsOf) => {
     const { api, authorization } = await asAdmin();
     const added = await addCategory(api, SCOTCH);
 
@@ -292,8 +292,7 @@ describe('PUT /admin/categories/:id', () => {
       .set('Authorization', authorization)
       .send({ ...asSent(added), items: itemsOf(added) });
 
-    expectStatus(response, 400);
-    expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED', message: expect.any(String) });
+    expectValidationFailed(response, ['items.3.id']);
     expect(await adminCategoryList(api)).toEqual([added]);
   });
 

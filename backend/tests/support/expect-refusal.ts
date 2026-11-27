@@ -6,8 +6,7 @@ import type { DomainError } from '../../src/domain/shared/domain-error.ts';
  *
  * Why not `expect(act).toThrow(refusal)`: when `act` throws something else, that fails with only "expected error to
  * be instance of InvalidSlugError", without saying what was thrown instead. Here anything else is thrown on as it
- * is, so the test fails naming it: another rule's refusal, a TypeError, or, until the owner writes the rule, the
- * NotImplementedError of its declaration.
+ * is, so the test fails naming it: another rule's refusal, or a TypeError.
  */
 export function expectRefusal(act: () => unknown, refusal: abstract new (...args: never[]) => DomainError): void {
   try {

@@ -1,5 +1,4 @@
 import type { LocalizedText } from '../shared/localized-text.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 import type { EmailAddress } from './email-address.ts';
 import type { InstagramHandle } from './instagram-handle.ts';
 import type { PhoneNumber } from './phone-number.ts';
@@ -29,41 +28,59 @@ export interface ContactsDetails {
  * Like an Event, its rules live in its parts: each is a value object that has already refused what it can't be.
  */
 export class Contacts {
-  private constructor() {}
+  private readonly _reservationPhone: PhoneNumber;
+  private readonly _generalEmail: EmailAddress;
+  private readonly _eventsEmail: EmailAddress;
+  private readonly _eventsPhone: PhoneNumber;
+  private readonly _address: LocalizedText;
+  private readonly _mapsUrl: WebLink;
+  private readonly _instagramHandle: InstagramHandle;
+  private readonly _facebookUrl: WebLink;
 
-  static of(_details: ContactsDetails): Contacts {
-    throw new NotImplementedError('Contacts.of');
+  private constructor(details: ContactsDetails) {
+    this._reservationPhone = details.reservationPhone;
+    this._generalEmail = details.generalEmail;
+    this._eventsEmail = details.eventsEmail;
+    this._eventsPhone = details.eventsPhone;
+    this._address = details.address;
+    this._mapsUrl = details.mapsUrl;
+    this._instagramHandle = details.instagramHandle;
+    this._facebookUrl = details.facebookUrl;
+  }
+
+  static of(details: ContactsDetails): Contacts {
+    return new Contacts(details);
   }
 
   get reservationPhone(): PhoneNumber {
-    throw new NotImplementedError('Contacts.reservationPhone');
+    return this._reservationPhone;
   }
 
   get generalEmail(): EmailAddress {
-    throw new NotImplementedError('Contacts.generalEmail');
+    return this._generalEmail;
   }
 
   get eventsEmail(): EmailAddress {
-    throw new NotImplementedError('Contacts.eventsEmail');
+    return this._eventsEmail;
   }
 
   get eventsPhone(): PhoneNumber {
-    throw new NotImplementedError('Contacts.eventsPhone');
+    return this._eventsPhone;
   }
 
   get address(): LocalizedText {
-    throw new NotImplementedError('Contacts.address');
+    return this._address;
   }
 
   get mapsUrl(): WebLink {
-    throw new NotImplementedError('Contacts.mapsUrl');
+    return this._mapsUrl;
   }
 
   get instagramHandle(): InstagramHandle {
-    throw new NotImplementedError('Contacts.instagramHandle');
+    return this._instagramHandle;
   }
 
   get facebookUrl(): WebLink {
-    throw new NotImplementedError('Contacts.facebookUrl');
+    return this._facebookUrl;
   }
 }

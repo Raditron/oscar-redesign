@@ -6,8 +6,7 @@ import { expect } from 'vitest';
  * "expected 201, got 400 VALIDATION_FAILED: Some fields are missing or invalid. (price: Enter the price …)".
  * A bare `expect(response.status).toBe(201)` says only "expected 400 to be 201" and leaves you to find out why.
  *
- * The owner's tests check every status through it, so until a route is written they fail saying
- * "got 501 NOT_IMPLEMENTED", the one reason they're meant to fail for.
+ * Every contract test checks its statuses through it, so a failure names the code and the fields the backend gave.
  */
 export function expectStatus(response: Response, status: number): void {
   expect(response.status, `expected ${status}, got ${answerOf(response)}`).toBe(status);

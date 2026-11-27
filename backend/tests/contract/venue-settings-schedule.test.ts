@@ -1,8 +1,8 @@
 // Seam: the HTTP API of the fully composed backend. The WeeklySchedule an Admin saves in the VenueSettings is the
 // one that decides the current ServiceNight, and so which Events are upcoming: change a day's closing time, and the
 // Events guests see follow, at once and with no restart. Before any are saved there are no hours, so every day counts
-// as closed. (Until the VenueSettings slice, a temporary adapter answers with fixed hours; these tests are what
-// replacing it must achieve, with the Events code left as it is.)
+// as closed. (Events were built while a temporary adapter answered with fixed hours; these tests are what replacing
+// it with one that reads the VenueSettings had to achieve, with the Events code left as it was.)
 // The test clock stands at Sunday 22 November 2026, 01:30 in Sofia; Saturday the 21st is the night before.
 import { describe, expect, it } from 'vitest';
 import { addEvents, adminEventList, eventOn } from '../support/events.ts';

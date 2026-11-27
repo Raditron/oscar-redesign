@@ -14,8 +14,10 @@ export type ErrorCode =
   | 'LOGIN_REQUIRED'
   | 'TOO_MANY_FAILED_LOGINS'
   | 'EVENT_NOT_FOUND'
-  // Scaffolding: the owner's routes not written yet (pending-routes.ts). Goes once that list is empty.
-  | 'NOT_IMPLEMENTED';
+  | 'VENUE_SETTINGS_NOT_FOUND'
+  | 'CATEGORY_NOT_FOUND'
+  | 'COCKTAIL_NOT_FOUND'
+  | 'DUPLICATE_SLUG';
 
 /** One problem with one field of a request, e.g. { field: 'title.en', message: 'Enter the English title' }. */
 export interface FieldError {

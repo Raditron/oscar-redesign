@@ -1,5 +1,4 @@
 import { DomainError } from '../shared/domain-error.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 
 /** A volume that isn't a whole number of millilitres above 0. */
 export class InvalidVolumeError extends DomainError {
@@ -12,14 +11,21 @@ export class InvalidVolumeError extends DomainError {
 
 /** How much a Cocktail holds, as the menu card shows it: "280 ml". Counted in whole millilitres. */
 export class Volume {
-  private constructor() {}
+  private readonly _millilitres: number;
+
+  // Private: `ofMillilitres` is the one way in, so no Volume skips the check.
+  private constructor(millilitres: number) {
+    this._millilitres = millilitres;
+  }
 
   /** Refuses with InvalidVolumeError a value that isn't a whole number above 0. */
-  static ofMillilitres(_millilitres: number): Volume {
-    throw new NotImplementedError('Volume.ofMillilitres');
+  static ofMillilitres(millilitres: number): Volume {
+    // A safe integer is a whole number that a double holds exactly; that also rules out NaN and Infinity.
+    if (!Number.isSafeInteger(millilitres) || millilitres <= 0) throw new InvalidVolumeError(millilitres);
+    return new Volume(millilitres);
   }
 
   get millilitres(): number {
-    throw new NotImplementedError('Volume.millilitres');
+    return this._millilitres;
   }
 }

@@ -1,7 +1,6 @@
 import { DomainError } from '../shared/domain-error.ts';
 import type { LocalizedText } from '../shared/localized-text.ts';
 import type { Money } from '../shared/money.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 import type { Position } from '../shared/position.ts';
 import type { Slug } from '../shared/slug.ts';
 import type { AccentColour } from './accent-colour.ts';
@@ -17,6 +16,11 @@ export class BlankCocktailNameError extends DomainError {
     super('A cocktail needs a name.');
   }
 }
+
+/** Refuses a name with nothing in it, the same way for a new Cocktail and an edited one. */
+const refuseBlankName = (name: string): void => {
+  if (name.trim() === '') throw new BlankCocktailNameError();
+};
 
 /** What an Admin says about a Cocktail: everything but its identity. */
 export interface CocktailDetails {
@@ -43,6 +47,12 @@ export interface CocktailDetails {
   readonly position: Position;
 }
 
+/** Everything a Cocktail is built from, passed in as one object: its id and its details. */
+export interface CocktailState {
+  readonly id: string;
+  readonly details: CocktailDetails;
+}
+
 /**
  * One of the bar's signature cocktails, shown with its photo, ingredients, base spirit, volume, price and accent
  * colour. Any Cocktail can be featured, so each carries its own slogan and description for the carousel.
@@ -50,78 +60,138 @@ export interface CocktailDetails {
  * Its own aggregate, like an Event: nothing inside it has an identity of its own, and its rules live in its parts
  * (each a value object), but for its name. Its base spirit and accent colour come from closed lists (the menu's
  * filter and the design's colours depend on them). No two Cocktails share a Slug: a rule about many Cocktails at
- * once, which no one Cocktail can answer, so it lives outside this class (where is yours to design).
+ * once, which no one Cocktail can answer, so it lives outside this class (refuseSlugHeldByAnother, which the service
+ * asks).
  */
 export class Cocktail {
-  private constructor() {}
+  private readonly _id: string;
+  private _slug: Slug;
+  private _name: string;
+  private _slogan: LocalizedText;
+  private _description: LocalizedText;
+  private _ingredients: LocalizedText;
+  private _imageAlt: LocalizedText;
+  private _imagePath: ImagePath;
+  private _baseSpirit: BaseSpirit;
+  private _volume: Volume;
+  private _price: Money;
+  private _accentColour: AccentColour;
+  private _featured: boolean;
+  private _hidden: boolean;
+  private _position: Position;
+
+  private constructor({ id, details }: CocktailState) {
+    this._id = id;
+    this._slug = details.slug;
+    this._name = details.name;
+    this._slogan = details.slogan;
+    this._description = details.description;
+    this._ingredients = details.ingredients;
+    this._imageAlt = details.imageAlt;
+    this._imagePath = details.imagePath;
+    this._baseSpirit = details.baseSpirit;
+    this._volume = details.volume;
+    this._price = details.price;
+    this._accentColour = details.accentColour;
+    this._featured = details.featured;
+    this._hidden = details.hidden;
+    this._position = details.position;
+  }
 
   /** A new Cocktail, with an id of its own. Refuses a blank name with BlankCocktailNameError. */
-  static create(_details: CocktailDetails): Cocktail {
-    throw new NotImplementedError('Cocktail.create');
+  static create(details: CocktailDetails): Cocktail {
+    refuseBlankName(details.name);
+    return new Cocktail({ id: crypto.randomUUID(), details });
+  }
+
+  /**
+   * A Cocktail that already exists, as the repository loads it back, with the id it has. Refuses what `create`
+   * refuses: a stored document can break a rule (edited by hand, or kept from before the rule), and it must not load
+   * as a Cocktail that can't exist.
+   */
+  static restore(state: CocktailState): Cocktail {
+    refuseBlankName(state.details.name);
+    return new Cocktail(state);
   }
 
   get id(): string {
-    throw new NotImplementedError('Cocktail.id');
+    return this._id;
   }
 
   get slug(): Slug {
-    throw new NotImplementedError('Cocktail.slug');
+    return this._slug;
   }
 
   get name(): string {
-    throw new NotImplementedError('Cocktail.name');
+    return this._name;
   }
 
   get slogan(): LocalizedText {
-    throw new NotImplementedError('Cocktail.slogan');
+    return this._slogan;
   }
 
   get description(): LocalizedText {
-    throw new NotImplementedError('Cocktail.description');
+    return this._description;
   }
 
   get ingredients(): LocalizedText {
-    throw new NotImplementedError('Cocktail.ingredients');
+    return this._ingredients;
   }
 
   get imageAlt(): LocalizedText {
-    throw new NotImplementedError('Cocktail.imageAlt');
+    return this._imageAlt;
   }
 
   get imagePath(): ImagePath {
-    throw new NotImplementedError('Cocktail.imagePath');
+    return this._imagePath;
   }
 
   get baseSpirit(): BaseSpirit {
-    throw new NotImplementedError('Cocktail.baseSpirit');
+    return this._baseSpirit;
   }
 
   get volume(): Volume {
-    throw new NotImplementedError('Cocktail.volume');
+    return this._volume;
   }
 
   get price(): Money {
-    throw new NotImplementedError('Cocktail.price');
+    return this._price;
   }
 
   get accentColour(): AccentColour {
-    throw new NotImplementedError('Cocktail.accentColour');
+    return this._accentColour;
   }
 
   get featured(): boolean {
-    throw new NotImplementedError('Cocktail.featured');
+    return this._featured;
   }
 
   get hidden(): boolean {
-    throw new NotImplementedError('Cocktail.hidden');
+    return this._hidden;
   }
 
   get position(): Position {
-    throw new NotImplementedError('Cocktail.position');
+    return this._position;
   }
 
   /** Replaces everything an Admin says about it, refusing, and changing nothing, what `create` refuses. */
-  edit(_details: CocktailDetails): void {
-    throw new NotImplementedError('Cocktail.edit');
+  edit(details: CocktailDetails): void {
+    // Everything is checked before anything is assigned, so a refusal changes nothing.
+    refuseBlankName(details.name);
+
+    this._slug = details.slug;
+    this._name = details.name;
+    this._slogan = details.slogan;
+    this._description = details.description;
+    this._ingredients = details.ingredients;
+    this._imageAlt = details.imageAlt;
+    this._imagePath = details.imagePath;
+    this._baseSpirit = details.baseSpirit;
+    this._volume = details.volume;
+    this._price = details.price;
+    this._accentColour = details.accentColour;
+    this._featured = details.featured;
+    this._hidden = details.hidden;
+    this._position = details.position;
   }
 }

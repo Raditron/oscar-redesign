@@ -1,4 +1,3 @@
-// Switched off: #37 (Categories) switches it on by adding `categoriesStep` to SEED_STEPS in src/seed/seed.ts.
 import type { LocalizedTextJson } from '../admin-api.ts';
 import { collectionStep, sameSlug } from '../collection-step.ts';
 

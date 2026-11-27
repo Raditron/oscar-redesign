@@ -1,4 +1,3 @@
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 import type { WeeklySchedule } from '../shared/weekly-schedule.ts';
 import type { Contacts } from './contacts.ts';
 import type { HappyHour } from './happy-hour.ts';
@@ -19,24 +18,33 @@ export interface VenueSettingsDetails {
  *
  * Why `of` rather than an Event's `create`, `restore` and `edit`: those exist to keep an identity across changes, and
  * this has none to keep. Every save is a whole new VenueSettings, built and checked like a value object, that takes
- * the old one's place; nothing is changed in place, so there is no method to change it.
+ * the old one's place; nothing is changed in place, so there is no method to change it. The repository loads one
+ * back through `of` as well.
  */
 export class VenueSettings {
-  private constructor() {}
+  private readonly _weeklySchedule: WeeklySchedule;
+  private readonly _happyHour: HappyHour;
+  private readonly _contacts: Contacts;
 
-  static of(_details: VenueSettingsDetails): VenueSettings {
-    throw new NotImplementedError('VenueSettings.of');
+  private constructor(details: VenueSettingsDetails) {
+    this._weeklySchedule = details.weeklySchedule;
+    this._happyHour = details.happyHour;
+    this._contacts = details.contacts;
+  }
+
+  static of(details: VenueSettingsDetails): VenueSettings {
+    return new VenueSettings(details);
   }
 
   get weeklySchedule(): WeeklySchedule {
-    throw new NotImplementedError('VenueSettings.weeklySchedule');
+    return this._weeklySchedule;
   }
 
   get happyHour(): HappyHour {
-    throw new NotImplementedError('VenueSettings.happyHour');
+    return this._happyHour;
   }
 
   get contacts(): Contacts {
-    throw new NotImplementedError('VenueSettings.contacts');
+    return this._contacts;
   }
 }

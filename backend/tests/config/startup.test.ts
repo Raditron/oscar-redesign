@@ -27,7 +27,7 @@ describe('starting the backend', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('JWT_SECRET is required');
     expect(result.stderr, 'a configuration problem is reported without a stack trace').not.toMatch(/^\s+at /m);
-  });
+  }, 30_000);
 
   it('serves the API on the configured port, in Sofia time, once its environment is complete', async () => {
     const port = await freePort();

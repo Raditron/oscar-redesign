@@ -1,4 +1,3 @@
-// Switched off: #38 (Cocktails) switches it on by adding `cocktailsStep` to SEED_STEPS in src/seed/seed.ts.
 import type { LocalizedTextJson } from '../admin-api.ts';
 import { collectionStep, sameSlug } from '../collection-step.ts';
 

@@ -1,5 +1,4 @@
 import { DomainError } from '../shared/domain-error.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 
 /** Text that isn't a link to a web page. */
 export class InvalidWebLinkError extends DomainError {
@@ -10,6 +9,9 @@ export class InvalidWebLinkError extends DomainError {
   }
 }
 
+/** The scheme, then a host, then anything but whitespace: a link with no host leads nowhere. */
+const WEB_LINK = /^https?:\/\/[^\s/?#]+\S*$/i;
+
 /**
  * A link to a web page the site sends guests to, such as the bar's Facebook page or its directions on Google Maps:
  * "https://www.facebook.com/OscarClub.sf".
@@ -19,15 +21,20 @@ export class InvalidWebLinkError extends DomainError {
  * the Admin's business.
  */
 export class WebLink {
-  private constructor() {}
+  private readonly text: string;
+
+  private constructor(text: string) {
+    this.text = text;
+  }
 
   /** Refuses with InvalidWebLinkError anything that isn't a whole link starting with http:// or https://. */
-  static parse(_text: string): WebLink {
-    throw new NotImplementedError('WebLink.parse');
+  static parse(text: string): WebLink {
+    if (!WEB_LINK.test(text)) throw new InvalidWebLinkError(text);
+    return new WebLink(text);
   }
 
   /** As written. */
   toString(): string {
-    throw new NotImplementedError('WebLink.toString');
+    return this.text;
   }
 }

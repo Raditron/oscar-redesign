@@ -1,6 +1,6 @@
-// Seam: a seed step, as the seed calls it. The VenueSettings, Categories and Cocktails steps are written but not
-// switched on until the owner's slices give them routes to load through; their content can be checked against the
-// site already. Each step is handed an admin API that answers as an empty backend would and records what the step
+// Seam: a seed step, as the seed calls it. The VenueSettings, Categories and Cocktails steps hold the site's content,
+// and it is checked against the pages here, apart from the backend that loads it (tests/seed/seed-*.test.ts check
+// that end to end). Each step is handed an admin API that answers as an empty backend would and records what the step
 // sends it. The expected values are the ones the pages show (mainmenu/index.html, index.html and their English
 // twins), written out here rather than taken from the steps.
 import { describe, expect, it } from 'vitest';

@@ -1,5 +1,4 @@
 import { DomainError } from './domain-error.ts';
-import { NotImplementedError } from './not-implemented-error.ts';
 
 /** A number that can't be a Position: below 1, or not a whole number. */
 export class InvalidPositionError extends DomainError {
@@ -15,14 +14,26 @@ export class InvalidPositionError extends DomainError {
  * order, lowest first. Counted from 1, the way the bar's staff number things.
  */
 export class Position {
-  private constructor() {}
+  private readonly _value: number;
+
+  // Private: `of` is the one way in, so no Position skips the check.
+  private constructor(value: number) {
+    this._value = value;
+  }
 
   /** Refuses with InvalidPositionError a value below 1 or a fraction. */
-  static of(_value: number): Position {
-    throw new NotImplementedError('Position.of');
+  static of(value: number): Position {
+    // A safe integer is a whole number that a double holds exactly; that also rules out NaN and Infinity.
+    if (!Number.isSafeInteger(value) || value < 1) throw new InvalidPositionError(value);
+    return new Position(value);
   }
 
   get value(): number {
-    throw new NotImplementedError('Position.value');
+    return this._value;
+  }
+
+  /** For sorting: negative when `a` comes first, positive when `b` does, 0 when they share a place. */
+  static compare(a: Position, b: Position): number {
+    return a._value - b._value;
   }
 }

@@ -1,7 +1,6 @@
 import { DomainError } from '../shared/domain-error.ts';
 import type { LocalizedText } from '../shared/localized-text.ts';
 import type { Money } from '../shared/money.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 import type { Position } from '../shared/position.ts';
 import type { Slug } from '../shared/slug.ts';
 import type { Section } from './section.ts';
@@ -9,19 +8,38 @@ import type { Section } from './section.ts';
 /** An item named by an id the Category doesn't have. */
 export class UnknownMenuItemError extends DomainError {
   override readonly name = 'UnknownMenuItemError';
+  /** Which item it is: its place in the list given, counted from 0, so a client can point at it. */
+  readonly index: number;
 
-  constructor(id: string) {
+  constructor(id: string, index: number) {
     super(`This category has no item ${id}. It may have been deleted meanwhile: reload and try again.`);
+    this.index = index;
   }
 }
 
 /** The same item listed twice. */
 export class DuplicateMenuItemError extends DomainError {
   override readonly name = 'DuplicateMenuItemError';
+  /** Which item it is: the place of its second listing in the list given, counted from 0. */
+  readonly index: number;
 
-  constructor(id: string) {
+  constructor(id: string, index: number) {
     super(`Item ${id} is listed twice. Each item appears once in its category.`);
+    this.index = index;
   }
+}
+
+/**
+ * Refuses, with DuplicateMenuItemError, an id given to two items: each item appears once in its Category. A null id
+ * is a new item, never the same as another. Exported so a request schema can ask it, and the rule is written once.
+ */
+export function refuseRepeatedItems(ids: readonly (string | null)[]): void {
+  const seen = new Set<string>();
+  ids.forEach((id, index) => {
+    if (id === null) return;
+    if (seen.has(id)) throw new DuplicateMenuItemError(id, index);
+    seen.add(id);
+  });
 }
 
 /** What an Admin says about one MenuItem. */
@@ -70,6 +88,22 @@ export interface MenuItem {
   readonly hidden: boolean;
 }
 
+/** A MenuItem with the given id, and what the Admin said about it. */
+const menuItem = (id: string, details: MenuItemDetails): MenuItem => ({
+  id,
+  name: details.name,
+  note: details.note,
+  price: details.price,
+  hidden: details.hidden,
+});
+
+/** Everything a Category is built from, passed in as one object: its id, its details (without items) and its items. */
+export interface CategoryState {
+  readonly id: string;
+  readonly details: Omit<CategoryDetails, 'items'>;
+  readonly items: readonly MenuItem[];
+}
+
 /**
  * A named group of MenuItems within one Section (shots, sets or spirits), in the bar's chosen order, with an
  * optional serving size.
@@ -79,52 +113,82 @@ export interface MenuItem {
  * its Category, and changed only by an edit of the whole Category. So the item order is the list's order, and a
  * rule about the items, such as "each appears once", holds for every save.
  *
- * Unlike an Event, it also needs a way back from the database that keeps every item's id: the repository that
- * loads it will need a factory like Event.restore.
+ * Unlike an Event, its way back from the database (`restore`) also keeps every item's id.
  */
 export class Category {
-  private constructor() {}
+  private readonly _id: string;
+  private _slug: Slug;
+  private _section: Section;
+  private _name: LocalizedText;
+  private _servingSize: LocalizedText | null;
+  private _position: Position;
+  private _items: readonly MenuItem[];
+
+  private constructor({ id, details, items }: CategoryState) {
+    this._id = id;
+    this._slug = details.slug;
+    this._section = details.section;
+    this._name = details.name;
+    this._servingSize = details.servingSize;
+    this._position = details.position;
+    this._items = items;
+  }
 
   /**
    * A new Category, with an id of its own, and an id of their own for each of its MenuItems. Refuses an item with an
    * id (a new Category has no items to name) with UnknownMenuItemError.
    */
-  static create(_details: CategoryDetails): Category {
-    throw new NotImplementedError('Category.create');
+  static create(details: CategoryDetails): Category {
+    const items = details.items.map((item, index) => {
+      if (item.id !== null) throw new UnknownMenuItemError(item.id, index);
+      return menuItem(crypto.randomUUID(), item);
+    });
+    return new Category({ id: crypto.randomUUID(), details, items });
+  }
+
+  /**
+   * A Category that already exists, as the repository loads it back: with the id it has and the ids its MenuItems
+   * have, which stay the same across loads. Refuses an id given to two items (DuplicateMenuItemError): a stored
+   * document can break a rule (edited by hand, or kept from before the rule), and it must not load as a Category that
+   * can't exist.
+   */
+  static restore(state: CategoryState): Category {
+    refuseRepeatedItems(state.items.map((item) => item.id));
+    return new Category(state);
   }
 
   get id(): string {
-    throw new NotImplementedError('Category.id');
+    return this._id;
   }
 
   get slug(): Slug {
-    throw new NotImplementedError('Category.slug');
+    return this._slug;
   }
 
   get section(): Section {
-    throw new NotImplementedError('Category.section');
+    return this._section;
   }
 
   get name(): LocalizedText {
-    throw new NotImplementedError('Category.name');
+    return this._name;
   }
 
   get servingSize(): LocalizedText | null {
-    throw new NotImplementedError('Category.servingSize');
+    return this._servingSize;
   }
 
   get position(): Position {
-    throw new NotImplementedError('Category.position');
+    return this._position;
   }
 
   /** Every MenuItem, hidden ones included, in the bar's order. */
   get items(): readonly MenuItem[] {
-    throw new NotImplementedError('Category.items');
+    return this._items;
   }
 
   /** What guests see: the MenuItems that aren't hidden, in the bar's order. */
   itemsShownToGuests(): readonly MenuItem[] {
-    throw new NotImplementedError('Category.itemsShownToGuests');
+    return this.items.filter((item) => !item.hidden);
   }
 
   /**
@@ -133,7 +197,21 @@ export class Category {
    * Refuses, changing nothing, an id the Category doesn't have (UnknownMenuItemError) and an id given twice
    * (DuplicateMenuItemError).
    */
-  edit(_details: CategoryDetails): void {
-    throw new NotImplementedError('Category.edit');
+  edit(details: CategoryDetails): void {
+    // Everything is checked and built before anything is assigned, so a refusal changes nothing.
+    refuseRepeatedItems(details.items.map((item) => item.id));
+    const current = new Set(this._items.map((item) => item.id));
+    const items = details.items.map((item, index) => {
+      if (item.id === null) return menuItem(crypto.randomUUID(), item);
+      if (!current.has(item.id)) throw new UnknownMenuItemError(item.id, index);
+      return menuItem(item.id, item);
+    });
+
+    this._slug = details.slug;
+    this._section = details.section;
+    this._name = details.name;
+    this._servingSize = details.servingSize;
+    this._position = details.position;
+    this._items = items;
   }
 }

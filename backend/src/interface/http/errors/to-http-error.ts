@@ -4,8 +4,13 @@ import {
   TooManyFailedLoginsError,
   WrongPasswordError,
 } from '../../../application/auth/auth-errors.ts';
+import { CategoryNotFoundError } from '../../../application/categories/category-errors.ts';
+import { CocktailNotFoundError } from '../../../application/cocktails/cocktail-errors.ts';
 import { EventNotFoundError } from '../../../application/events/event-errors.ts';
+import { VenueSettingsNotFoundError } from '../../../application/venue-settings/venue-settings-errors.ts';
+import { UnknownMenuItemError } from '../../../domain/categories/category.ts';
 import { DomainError } from '../../../domain/shared/domain-error.ts';
+import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
 import { HttpError } from './http-error.ts';
 
 /**
@@ -25,6 +30,20 @@ export function toHttpError(error: unknown): HttpError | undefined {
     return new HttpError(401, { code: 'LOGIN_REQUIRED', message: error.message });
   }
   if (error instanceof EventNotFoundError) return new HttpError(404, { code: 'EVENT_NOT_FOUND', message: error.message });
+  if (error instanceof VenueSettingsNotFoundError) {
+    return new HttpError(404, { code: 'VENUE_SETTINGS_NOT_FOUND', message: error.message });
+  }
+  if (error instanceof CategoryNotFoundError) return new HttpError(404, { code: 'CATEGORY_NOT_FOUND', message: error.message });
+  if (error instanceof CocktailNotFoundError) return new HttpError(404, { code: 'COCKTAIL_NOT_FOUND', message: error.message });
+  // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
+  // understood and the values are fine, but they clash with what is already kept, which is a conflict.
+  if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });
+  // A DomainError too, but one no schema can check: whether the Category has an item depends on the Category as saved.
+  // The error says which item, so it gets the detail a schema would give, on that item's id, for the admin panel.
+  if (error instanceof UnknownMenuItemError) {
+    const details = [{ field: `items.${error.index}.id`, message: error.message }];
+    return new HttpError(400, { code: 'VALIDATION_FAILED', message: error.message, details });
+  }
   // A backstop. Request bodies are checked by their zod schemas first, which name each field; a DomainError only
   // gets here if a schema let through a value the domain refuses. Still the client's value, so still a 400, with
   // the domain's message but no field, since the domain doesn't know the request's field names.

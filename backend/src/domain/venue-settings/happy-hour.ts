@@ -1,5 +1,4 @@
 import { DomainError } from '../shared/domain-error.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 import type { TimeOfDay } from '../shared/time-of-day.ts';
 
 /** A discount that isn't a whole percentage from 1 to 100. */
@@ -37,25 +36,37 @@ export interface HappyHourDetails {
  * never show there.
  */
 export class HappyHour {
-  private constructor() {}
+  private readonly _from: TimeOfDay;
+  private readonly _to: TimeOfDay;
+  private readonly _discountPercent: number;
+
+  private constructor({ from, to, discountPercent }: HappyHourDetails) {
+    this._from = from;
+    this._to = to;
+    this._discountPercent = discountPercent;
+  }
 
   /**
    * Refuses with InvalidDiscountPercentError a discount that isn't a whole number from 1 to 100, and with
    * InvalidHappyHourTimesError a `from` that isn't before `to`.
    */
-  static of(_details: HappyHourDetails): HappyHour {
-    throw new NotImplementedError('HappyHour.of');
+  static of(details: HappyHourDetails): HappyHour {
+    if (!Number.isInteger(details.discountPercent) || details.discountPercent < 1 || details.discountPercent > 100) {
+      throw new InvalidDiscountPercentError(details.discountPercent);
+    }
+    if (!details.from.isBefore(details.to)) throw new InvalidHappyHourTimesError(details.from, details.to);
+    return new HappyHour(details);
   }
 
   get from(): TimeOfDay {
-    throw new NotImplementedError('HappyHour.from');
+    return this._from;
   }
 
   get to(): TimeOfDay {
-    throw new NotImplementedError('HappyHour.to');
+    return this._to;
   }
 
   get discountPercent(): number {
-    throw new NotImplementedError('HappyHour.discountPercent');
+    return this._discountPercent;
   }
 }

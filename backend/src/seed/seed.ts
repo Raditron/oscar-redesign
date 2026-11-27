@@ -8,14 +8,16 @@
 // it's one more client.
 import { AdminApi } from './admin-api.ts';
 import type { SeedStep, StepResult } from './seed-step.ts';
+import { categoriesStep } from './steps/categories.ts';
+import { cocktailsStep } from './steps/cocktails.ts';
 import { eventsStep } from './steps/events.ts';
+import { venueSettingsStep } from './steps/venue-settings.ts';
 
 /**
- * The steps, in the order they load. A step that is written but not switched on yet (because the backend's routes
- * for it don't exist) stays out of this list until they do: venueSettingsStep, categoriesStep and cocktailsStep, in
- * steps/, are added here, in that order, by the owner's slices #36, #37 and #38.
+ * The steps, in the order they load. A step whose backend routes don't exist yet stays out of this list until they
+ * do; every kind of content the site keeps has its step here now.
  */
-const SEED_STEPS: readonly SeedStep[] = [eventsStep];
+const SEED_STEPS: readonly SeedStep[] = [eventsStep, venueSettingsStep, categoriesStep, cocktailsStep];
 
 export interface SeedOptions {
   /** The backend's base URL, e.g. http://localhost:3000. */

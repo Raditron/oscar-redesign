@@ -1,5 +1,4 @@
 import { DomainError } from '../shared/domain-error.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 
 /**
  * The design's drink colours, by the names of their tokens in css/styles.css (`--d-garden` … `--d-champagne`). The
@@ -22,6 +21,8 @@ export class UnknownAccentColourError extends DomainError {
  * The accent colour `text` names; refuses any other text with UnknownAccentColourError. The type already holds the
  * code to the list; this is for text from outside it, such as a stored document read back.
  */
-export function parseAccentColour(_text: string): AccentColour {
-  throw new NotImplementedError('parseAccentColour');
+export function parseAccentColour(text: string): AccentColour {
+  const colour = ACCENT_COLOURS.find((candidate) => candidate === text);
+  if (colour === undefined) throw new UnknownAccentColourError(text);
+  return colour;
 }

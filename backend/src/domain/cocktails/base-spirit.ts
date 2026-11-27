@@ -1,5 +1,4 @@
 import { DomainError } from '../shared/domain-error.ts';
-import { NotImplementedError } from '../shared/not-implemented-error.ts';
 
 /**
  * The spirits a Cocktail can be built on, in the order of the menu's filter chips. Extendable: a new spirit is one
@@ -21,6 +20,8 @@ export class UnknownBaseSpiritError extends DomainError {
  * The base spirit `text` names; refuses any other text with UnknownBaseSpiritError. The type already holds the code
  * to the list; this is for text from outside it, such as a stored document read back.
  */
-export function parseBaseSpirit(_text: string): BaseSpirit {
-  throw new NotImplementedError('parseBaseSpirit');
+export function parseBaseSpirit(text: string): BaseSpirit {
+  const spirit = BASE_SPIRITS.find((candidate) => candidate === text);
+  if (spirit === undefined) throw new UnknownBaseSpiritError(text);
+  return spirit;
 }

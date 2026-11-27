@@ -18,7 +18,6 @@ backend too (`tests/support/browser-backend.ts`), so it needs these dependencies
 ```
 npm ci
 npm test               # every test, on an in-memory MongoDB (the first run downloads a mongod binary, once)
-npm run test:owner     # only the owner's finish line, which fails until the owner's slices are written
 npm run typecheck      # tsc over src/ and tests/, no output
 npm run build          # src/ → dist/
 npm start              # runs dist/main.js, reading .env when there is one
@@ -57,7 +56,7 @@ touching them. `tests/architecture/dependencies.test.ts` reads every import in t
 `seed/`) and holds each layer to the "May import" column below, its layers and its packages alike, since a wrong
 import would otherwise compile and run without anyone noticing. What a test of imports can't see is a global; the
 domain uses two, both part of every JavaScript runtime rather than of Node or a library: `Intl`, to read an instant on
-Sofia's clock, and `crypto.randomUUID()`, to give a new Event its id.
+Sofia's clock, and `crypto.randomUUID()`, to give a new Event, Category, MenuItem or Cocktail its id.
 
 | Layer              | What it holds                                                                                                                                                                                           | May import                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -122,9 +121,16 @@ src/
     events/event.ts            the Event aggregate
     events/event-lists.ts      which Events guests see, and the order Events are listed in
     events/event-repository.ts EventRepository: the interface to every Event
-    shared/slug.ts, shared/position.ts, venue-settings/, categories/, cocktails/
-                               declarations only, for the owner's slices (see "The owner's contract")
-    shared/not-implemented-error.ts   what those declarations throw until they're written
+    shared/slug.ts            Slug: lower-case letters, digits and single hyphens, as the menu's anchors are written
+    shared/position.ts        Position: a whole number from 1, the bar's chosen order
+    shared/by-id.ts           byId(): the order that settles what a list leaves equal (the same on every load), for
+                              Categories and Cocktails; event-lists.ts keeps its own copy, since Events stay as they were
+    shared/duplicate-slug-error.ts   DuplicateSlugError, and the rule "no two share a slug"
+    venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
+                              (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
+    categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
+    cocktails/                Cocktail, its parts (Volume, ImagePath, BaseSpirit, AccentColour), cocktail-lists.ts,
+                              its repository interface
   application/
     ports/clock.ts             Clock: where "now" comes from
     ports/schedule-provider.ts ScheduleProvider: the bar's WeeklySchedule
@@ -133,6 +139,8 @@ src/
     ports/session-tokens.ts    SessionTokens: a session's expiry and password fingerprint, into a signed token and back
     events/event-service.ts    the use cases for Events
     events/event-errors.ts     what they refuse: an unknown id
+    venue-settings/, categories/, cocktails/
+                               each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
     health/health-service.ts   the use case: "can the backend serve requests?"
     auth/admin-auth-service.ts the use cases: log in, check a session
     auth/failed-login-limit.ts the rule: 5 failed logins per address per 15 minutes
@@ -140,9 +148,15 @@ src/
   infrastructure/
     clock/system-clock.ts      production: the machine's clock
     clock/fixed-clock.ts       tests: a clock that stands still until a test moves it on
-    schedule/fixed-hours-schedule-provider.ts   ScheduleProvider, for now: the hours the site shows today
+    schedule/venue-settings-schedule-provider.ts   ScheduleProvider, answered with the hours an Admin keeps in VenueSettings
     mongo/mongo-event-repository.ts             EventRepository on MongoDB's `events` collection
     mongo/event-document.ts                     an Event's document, and the mapper both ways
+    mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts
+                                                the other three repositories, each with its document mapper
+                                                (venue-settings-document.ts, category-document.ts, cocktail-document.ts)
+    mongo/restoring.ts                          the way back from a document: a broken rule is an unexpected error
+                                                (the three mappers above; event-document.ts does the same in its own
+                                                try/catch, since Events stay as they were)
     mongo/mongo-database-probe.ts               DatabaseProbe, answered by MongoDB's ping
     auth/bcrypt-admin-password.ts               AdminPassword, checked against the bcrypt hash in the env config
     auth/jwt-session-tokens.ts                  SessionTokens as JSON Web Tokens signed with JWT_SECRET
@@ -160,7 +174,9 @@ src/
     events/events-router.ts    GET /public/events; GET, POST, PUT, DELETE /admin/events
     events/event-body.ts       the request body for an Event: zod schema → EventDetails
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
-    pending-routes.ts          the owner's routes not written yet: 501 NOT_IMPLEMENTED
+    body-fields.ts             what request bodies are built from, and viaDomain(): a domain refusal as a field's problem
+    venue-settings/, categories/, cocktails/
+                               each: its body (zod → domain values), its JSON answers and its router
   seed/
     seed.ts                    seed(): the steps in order, and the refusal of a database that has content
     seed-step.ts               SeedStep: one kind of content
@@ -168,7 +184,7 @@ src/
     admin-api.ts               the admin API as the seed calls it, over HTTP
     steps/events.ts            the two Events the site used to list
     steps/venue-settings.ts, steps/categories.ts, steps/cocktails.ts
-                               the rest of the site's content, switched off until the owner's slices
+                               the rest of the site's content: the VenueSettings, the menu's Categories, the cocktails
   scripts/
     hash-password.ts           npm run hash-password: the admin password → its bcrypt hash
     seed.ts                    npm run seed: the seed, from the command line
@@ -186,7 +202,7 @@ tests/
 ## The worked example: Events, layer by layer
 
 Events is the reference slice: the first aggregate built end to end, and the pattern VenueSettings, Categories and
-Cocktails follow. An Admin adds, edits and deletes Events; guests see the next three upcoming ones. This section
+Cocktails then followed. An Admin adds, edits and deletes Events; guests see the next three upcoming ones. This section
 goes from the centre outwards, one layer at a time, with the reason for each choice.
 
 ### 1. Domain: the bar's rules, in plain classes
@@ -263,10 +279,10 @@ in a database query. If the list ever grows large, the repository is the place t
 
 **The `ScheduleProvider` port** (`application/ports/schedule-provider.ts`) is "what are the bar's hours?". The service
 needs the WeeklySchedule; where it comes from is not its business. *Why a port:* the hours belong to VenueSettings,
-which an Admin will edit and the database will keep, but that slice isn't built yet. Today a temporary adapter
-answers with the hours the site shows. When VenueSettings arrives, an adapter that reads them from there replaces it
-in one line of the composition root, and neither the service nor its tests change. A port is written against what
-the use case needs, not against what exists today.
+which an Admin edits and the database keeps, and Events was built before that slice existed. It was first answered by
+a temporary adapter with the hours the site shows; when VenueSettings arrived, an adapter that reads them from there
+replaced it in one line of the composition root, and neither the service nor its tests changed. A port is written
+against what the use case needs, not against what exists today.
 
 ### 3. Infrastructure: MongoDB, behind the interface
 
@@ -283,9 +299,11 @@ is refused rather than turned into an Event that can't exist. The mapper rethrow
 error: the bad value came from the database, not from a client, so it must be logged and answered 500, never
 mistaken for a client's invalid input (which a `DomainError` is answered as).
 
-**`FixedHoursScheduleProvider`** (`infrastructure/schedule/`) is the temporary ScheduleProvider: the hours from
-`OC.hours` in `js/main.js` (Mon–Wed and Sun 18:00–23:30, Thu until 02:00, Fri–Sat until 03:00), the same ones the
-site's hours table and JSON-LD show.
+**`VenueSettingsScheduleProvider`** (`infrastructure/schedule/`) is the ScheduleProvider: it reads the
+WeeklySchedule from the VenueSettings the repository keeps, at every call, so the hours an Admin saves decide which
+Events are upcoming at once, with no restart. Before the first save there are no VenueSettings, so no hours: every
+day counts as closed, and an Event is upcoming from its own date in Sofia. (It replaced a temporary adapter that
+answered with the hours from `OC.hours` in `js/main.js`.)
 
 ### 4. Interface: HTTP at the edge
 
@@ -307,8 +325,7 @@ any `DomainError` → 400 (see "Errors").
 
 ### 5. Wiring, seeding, testing
 
-- **The composition root** gains the slice's three steps (the repository, the service, the router), plus the
-  temporary ScheduleProvider.
+- **The composition root** gains the slice's three steps (the repository, the service, the router).
 - **The seed** gains a step, `src/seed/steps/events.ts`, with the two Events the site used to list, loaded through
   `POST /admin/events` like any Admin's. The step also says what makes an Event already there (the same date and
   title), for a forced run.
@@ -317,8 +334,8 @@ any `DomainError` → 400 (see "Errors").
   (`admin-events.test.ts`, `public-events.test.ts`) checks the routes over HTTP against the composed app: what a
   client sends and what it gets back, including the Saturday Event still listed at Sunday 01:30 (the test clock's
   moment) and gone once the clock moves on to 03:00. A test that depends on the bar's hours says so by calling
-  `givenBarHours(api)` (`tests/support/bar-hours.ts`) first; see "The VenueSettings slice replaces the temporary
-  ScheduleProvider".
+  `givenBarHours(api)` (`tests/support/bar-hours.ts`) first, which saves the bar's hours as VenueSettings; see "The
+  hours Events follow".
 
 ### A request through every layer: `PUT /admin/events/:id`
 
@@ -424,36 +441,26 @@ a whole number of cents from 0 up, or `null` for free entry. A fee of 0 stays 0 
 glossary). In both lists, Events on the same date come in the order of their ids: an order that means nothing, but
 is the same on every load.
 
-## The owner's contract: VenueSettings, Categories, Cocktails
+## VenueSettings, Categories and Cocktails: the API
 
-The three remaining aggregates are the owner's to build, by hand, one slice each: VenueSettings (#36), then
-Categories (#37), then Cocktails (#38), following the Events slice above. Their finish line is written already:
-tests that fail now and pass once the slice is done. What exists for them today, and nothing more:
+The other three aggregates follow the Events slice above, layer by layer: VenueSettings (#36), then Categories (#37),
+then Cocktails (#38). Each has its value objects and rules in the domain, a repository interface beside it, a service,
+a MongoDB repository with its document mapper, and its request schemas, JSON answers and router. Its routes and error
+codes are in the tables below, and its seed step is switched on.
 
-- **Domain declarations** (`src/domain/venue-settings/`, `categories/`, `cocktails/`, and `shared/slug.ts`,
-  `shared/position.ts`): the classes, factories, getters, methods and errors the tests use, with the rules each must
-  enforce in its doc comment. Every member throws a `NotImplementedError` until it is written. They pin the
-  vocabulary, not the inside: private fields, helper functions, the `restore` factory and repository interface
-  each aggregate will need, and where "no two share a slug" is checked, are the owner's to design.
-- **The pending routes** (`src/interface/http/pending-routes.ts`): each route below answers 501 `NOT_IMPLEMENTED`
-  until written. Delete a route's entry when you implement it, and the file when the list is empty.
-- **The tests**, named `*.owner.test.ts`, run by `npm run test:owner` and kept out of `npm test` (see `OWNER_TESTS`
-  in `vitest.config.ts`). Each fails now for one reason: a `NotImplementedError`, or a 501 `NOT_IMPLEMENTED`. When a
-  file passes, rename it to `*.test.ts`: it joins `npm test`, and stays green from then on.
-- **The seed steps** (`src/seed/steps/venue-settings.ts`, `categories.ts`, `cocktails.ts`) hold the site's content and
-  stay out of `SEED_STEPS` until their slice switches them on. `tests/seed/site-content.test.ts` checks their content
-  against the pages today.
+Two things differ from Events, on purpose:
 
-No controller, service, repository or mapper exists for them: those are the slices.
-
-**Why a test fails.** Every owner test says so in its failure message, so read that before the test's code:
-
-- `expectStatus` names what the backend answered instead: "expected 200, got 501 NOT_IMPLEMENTED: GET
-  /public/cocktails is part of the API, but not implemented yet." Once the route exists, the same line shows a 400's
-  field details ("got 400 VALIDATION_FAILED: … (slogan.bg: …)") or a 500, whose cause is in the backend's log.
-- `expectValidationFailed` names the fields it looked for and the ones the backend named instead.
-- `expectRefusal` lets anything but the expected refusal through as it is: the `NotImplementedError` of a member not
-  written yet ("Volume.ofMillilitres is not implemented yet."), another rule's DomainError, or a TypeError.
+- **Request schemas ask the domain.** A text the domain parses (a phone, an email, a link, a slug, a time of day, a
+  closed list's word) is checked by a zod transform that calls the value object's own `parse` (`viaDomain` in
+  `interface/http/body-fields.ts`), and the domain's refusal, with its own message, lands on that field. So the rule
+  is written once. What zod alone says is what the domain can't say for a field: which keys are required, and a
+  number's range where the problem must name its own field (`happyHour.discountPercent`).
+- **Uniqueness is a rule about many.** No two Categories share a Slug, and no two Cocktails. The service asks its
+  repository who has the slug and hands the answer to `refuseSlugHeldByAnother` (`domain/shared/duplicate-slug-error.ts`),
+  which refuses with `DuplicateSlugError`, answered 409 `DUPLICATE_SLUG`. A Category or a Cocktail keeps its own slug
+  when it is edited. The check and the save are two steps, so two Admins adding the same slug at the same instant
+  could both pass it: with one shared password and a handful of edits a month, that is accepted for now. A unique
+  index on `slug` would close it.
 
 ### Routes
 
@@ -478,9 +485,9 @@ none as a missing key, null where there is no value.
 | #38   | `DELETE /admin/cocktails/:id`  | none               | 204, no body; 404 `COCKTAIL_NOT_FOUND`                                                         |
 
 **Two public menu reads, by the user's decision.** #29 planned one public "menu" read; the user replaced it with
-`GET /public/cocktails` and `GET /public/categories` (#33's decisions). Each slice then owns its own route and its
-own pending entry, the menu page asks for both at once, and the home page, which shows the Cocktails (carousel,
-index) but not the Categories, asks for only what it shows.
+`GET /public/cocktails` and `GET /public/categories` (#33's decisions). Each slice then owns its own route, the menu
+page asks for both at once, and the home page, which shows the Cocktails (carousel, index) but not the Categories,
+asks for only what it shows.
 
 ### Shapes
 
@@ -510,7 +517,10 @@ public Cocktail     the same without `id`, `hidden` and `position` (the list's o
   are equal, any order, as long as it is the same on every load (an Event's list uses its ids; choose your own).
 - **Items** belong to their Category. In a `PUT`, an item sent with its `id` stays that item, a `null` id makes a new
   one, and an item left out is removed. A `POST` has no items yet to name, so every id in it is null. An id the
-  Category doesn't have, or the same id twice, is 400 `VALIDATION_FAILED`.
+  Category doesn't have, or the same id twice, is 400 `VALIDATION_FAILED` with a detail on that item's id
+  (`items.3.id`), so the admin panel can show it next to the item. The schema asks the Category's rule for an id
+  given twice; an id the Category doesn't have depends on the Category as saved, so no schema can see it, and
+  `toHttpError` puts the Category's refusal (`UnknownMenuItemError`, which says which item) on that id.
 - **An unconfirmed price** is `null`; a price of `0` is a price. A Cocktail's price is never null.
 - **The carousel copy lives on the Cocktail**, by the user's decision: `slogan` and `description` are required, so
   any Cocktail can be featured.
@@ -520,9 +530,9 @@ public Cocktail     the same without `id`, `hidden` and `position` (the list's o
   opens and closes at the same time, a happy hour that doesn't start before it ends) may be reported on the object
   that holds them or on one of its fields.
 
-### The rules, and why each is pinned
+### The rules, and why each is there
 
-The declarations' doc comments say each rule in full. The tests pin only what #29 and the user's decisions ask for,
+The value objects' doc comments say each rule in full. The tests pin only what #29 and the user's decisions ask for,
 or what keeps the site working:
 
 - **#29's model:** a Slug is lower-case Latin letters and digits with single hyphens between them, and unique among
@@ -544,16 +554,17 @@ or what keeps the site working:
 - **An image path has no scheme and no host:** the site writes it into an `<img src>`, where a `javascript:` URL or
   another site's photo must never get. Whether the file exists is the site's business.
 
-What the tests leave to you: the wording of every message, the order of `details` and of equal positions, whether a
-rule across fields is reported on the object or on a field in it, and every internal (where uniqueness is checked,
-how documents look, how the services are split).
+What the tests leave open, and what was chosen: the wording of every message (the domain's own, for what a value
+object refuses); the order of `details` (the schema's field order); equal positions (ordered by id, as Events are);
+a rule across fields (a day that opens and closes at the same time, a happy hour that doesn't start before it ends)
+is reported on the object that holds it. A phone has 7 to 15 digits, which international numbers have; an email's
+domain has a dot; a web link has a host after its scheme.
 
-### The VenueSettings slice replaces the temporary ScheduleProvider
+### The hours Events follow
 
-`tests/contract/venue-settings-schedule.owner.test.ts` is what #36's dependency-inversion exercise must achieve: the
-hours an Admin saves decide which Events are upcoming (Saturday's closing time moved to 23:00, and Saturday's Event
-is gone at 01:30 on Sunday). Only the adapter behind `ScheduleProvider` changes, in the composition root; the Events
-code stays as it is.
+`tests/contract/venue-settings-schedule.test.ts` is the dependency-inversion exercise: the hours an Admin saves decide
+which Events are upcoming (Saturday's closing time moved to 23:00, and Saturday's Event is gone at 01:30 on Sunday).
+Only the adapter behind `ScheduleProvider` changed, in the composition root; the Events code is as it was.
 
 **Before the first save** there are no VenueSettings, and the user decided what that means: the venue reads answer
 404 `VENUE_SETTINGS_NOT_FOUND`, and for Events no schedule means every day counts as closed, so an Event is upcoming
@@ -561,31 +572,19 @@ from its own date in Sofia (at 01:30 on Sunday, Saturday's Event is gone and Sun
 creates VenueSettings, so a seeded backend never meets this.
 
 **The Events tests stay unchanged.** Some of them expect the bar's hours (Saturday's Event still listed at 01:30 on
-Sunday), and once the temporary adapter is gone a backend with no VenueSettings has none. So every Events test that
-depends on the hours calls `givenBarHours(api)` (`tests/support/bar-hours.ts`) before it adds its Events. Today that
-helper does nothing, because the temporary adapter already answers with the bar's hours; #36 makes it save the bar's
-hours as VenueSettings through the admin API, and that helper's body is the only test code #36 changes for Events.
-The owner's tests never call it, so they still meet a backend with no VenueSettings when they mean to (the 404s, the
-calendar-day rule), and a test that saves its own hours (a closed Saturday) is never overwritten by it.
+Sunday), and a backend with no VenueSettings has none. So every Events test that depends on the hours calls
+`givenBarHours(api)` (`tests/support/bar-hours.ts`) before it adds its Events, and that helper saves the bar's hours
+as VenueSettings through the admin API. The VenueSettings tests never call it, so they still meet a backend with no
+VenueSettings when they mean to (the 404s, the calendar-day rule), and a test that saves its own hours (a closed
+Saturday) is never overwritten by it.
 
-### Finishing a slice
+### Adding another aggregate
 
-1. Write the domain behind its declarations, replacing every `throw new NotImplementedError(…)`.
-2. Build the slice through the layers, as "Following the pattern for another aggregate" above lists: its repository
-   interface and `restore`, service, document mapper and repository, request schemas, JSON answers, router, and its
-   error codes in `ErrorCode` and `toHttpError`.
-3. Delete its entries from `pending-routes.ts`, and add its seed step to `SEED_STEPS`. (#36 also replaces the
-   temporary ScheduleProvider in the composition root, and fills in `givenBarHours`, as above.)
-4. Run `npm run test:owner` until its files pass, then rename them to `*.test.ts`; `npm test` must stay green.
-
-| Slice | Needs first | Its tests | Its pending routes | Its seed step |
-| ----- | ----------- | --------- | ------------------ | ------------- |
-| #36   | nothing     | `tests/domain/`: `happy-hour`, `phone-number`, `email-address`, `instagram-handle`, `web-link`, `venue-settings`; `tests/contract/`: `admin-venue-settings`, `public-venue-settings`, `venue-settings-schedule`; `tests/seed/seed-venue-settings` | `GET /public/venue-settings`, `GET` and `PUT /admin/venue-settings` | `venueSettingsStep` |
-| #37   | nothing     | `tests/domain/`: `slug`, `position`, `section`, `category`; `tests/contract/`: `admin-categories`, `public-categories`; `tests/seed/seed-categories` | `GET /public/categories`, `GET` and `POST /admin/categories`, `PUT` and `DELETE /admin/categories/:id` | `categoriesStep` |
-| #38   | #37's Slug and Position | `tests/domain/`: `base-spirit`, `accent-colour`, `volume`, `image-path`, `cocktail`; `tests/contract/`: `admin-cocktails`, `public-cocktails`; `tests/seed/seed-cocktails` | `GET /public/cocktails`, `GET` and `POST /admin/cocktails`, `PUT` and `DELETE /admin/cocktails/:id` | `cocktailsStep` |
-
-(Each name is `<name>.owner.test.ts` until renamed. The Cocktail tests build Slugs and Positions, so they can't pass
-before #37's are written.)
+"Following the pattern for another aggregate" above is the list. Two things these three taught that it doesn't say:
+an aggregate that is loaded back from the database needs a `restore` factory beside `create` (a Category's keeps its
+MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a Category's item listed twice), since
+a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
+the service that asks the repository, never in one instance.
 
 ## Admin access: where auth sits in the layers
 
@@ -708,17 +707,19 @@ Every error response, from every route, has the same JSON body:
 | 401        | a missing, invalid or expired token on an admin route                          | `LOGIN_REQUIRED`                |
 | 404        | no such route                                                                  | `ROUTE_NOT_FOUND`               |
 | 404        | no Event with that id                                                          | `EVENT_NOT_FOUND`               |
+| 404        | no Category with that id                                                       | `CATEGORY_NOT_FOUND`            |
+| 404        | no Cocktail with that id                                                       | `COCKTAIL_NOT_FOUND`            |
+| 404        | no VenueSettings saved yet                                                     | `VENUE_SETTINGS_NOT_FOUND`      |
+| 409        | a slug another Category (or another Cocktail) already has                      | `DUPLICATE_SLUG`                |
 | 413        | a body over 100 kB                                                             | `BODY_TOO_LARGE`                |
 | 400 or 415 | a body the parser can't read otherwise (e.g. 415: not UTF-8), with its status  | `UNREADABLE_BODY`               |
 | 429        | too many failed logins (with `Retry-After`)                                    | `TOO_MANY_FAILED_LOGINS`        |
 | 500        | anything unexpected                                                            | `INTERNAL_ERROR`                |
-| 501        | a route of the owner's slices that isn't written yet                           | `NOT_IMPLEMENTED` (scaffolding) |
 
-Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, and later `CATEGORY_NOT_FOUND` and `COCKTAIL_NOT_FOUND`;
+Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `COCKTAIL_NOT_FOUND`; and
 `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
-message, and never mistakes it for a route that doesn't exist. The owner's slices add these codes to `ErrorCode` as
-they answer them (see "The owner's contract"), with one more: 409 `DUPLICATE_SLUG`, for a slug another of its kind
-already has (#37, then #38).
+message, and never mistakes it for a route that doesn't exist. A slug another already has is a conflict, not a bad
+value: `DuplicateSlugError` is a DomainError, but `toHttpError` answers it 409 before the backstop below can answer 400.
 
 The interface layer throws `HttpError`s, which already carry their status and body. The domain and application
 layers throw their own errors, which know nothing of HTTP; `toHttpError` (`errors/to-http-error.ts`), which the
@@ -734,7 +735,10 @@ lets through a value the domain refuses. That is still the client's value, so st
 since the domain doesn't know the request's field names (and a rule that spans several fields of an aggregate has
 no one field to name). The fix is then to make the schema check it too, and the contract tests are what find it: a
 test that sends the bad value and expects `details` naming its field fails until the schema checks it. (The Events
-schema checks every rule its value objects do, so no Events request reaches the backstop.) A document in
+schema checks every rule its value objects do, so no Events request reaches the backstop.) One rule no schema can
+check gets its `details` anyway: an item id the Category doesn't have depends on the Category as saved, and its
+`UnknownMenuItemError` says which item, so `toHttpError` answers it with a detail on that item's id (`items.3.id`)
+before the backstop. A document in
 the database that breaks a rule (edited by hand, or kept from before a rule was tightened) is not the client's
 fault: its mapper rethrows the DomainError as an unexpected error, so it is logged and answered 500.
 
@@ -768,8 +772,8 @@ machine's clock but `SystemClock`, and no library is left to read it either (see
 
 The bar's hours come from the `ScheduleProvider` port (`src/application/ports/schedule-provider.ts`) as a
 WeeklySchedule. Together with the Clock's instant they give the current ServiceNight, which decides which Events are
-upcoming. For now its adapter, `FixedHoursScheduleProvider`, returns the hours the site shows today; the
-VenueSettings slice replaces it with one that reads the hours an Admin keeps. The site's open-now line follows the
+upcoming. Its adapter, `VenueSettingsScheduleProvider`, returns the hours an Admin keeps in the VenueSettings, or,
+before any are saved, a week with every day closed. The site's open-now line follows the
 same ServiceNight rule in the browser (`OC.nightOf` in `js/main.js`): a copy kept on purpose, so the line can
 change without asking the server. When the rule changes, both copies change. Both are checked against the same
 cases: `tests/support/service-night-cases.ts` holds them as plain data (a moment in Sofia, written the way the site's
@@ -796,9 +800,11 @@ line; a program (the browser suite) imports and calls it.
 - **It is a list of steps, in order** (`SeedStep`, one per kind of content, in `src/seed/steps/`). Each step decides
   what counts as already there, since only it knows what makes two of its kind the same: for an Event, the same date
   and title (the fee isn't compared, so an Admin's correction stays); for a kind with a slug, the same slug. The
-  events step holds the two Events the site used to list (2026's 31 October and 7 November, so both are past). A
-  step that is written but not switched on yet, because its admin routes don't exist, stays out of the list until
-  they do.
+  events step holds the two Events the site used to list (2026's 31 October and 7 November, so both are past). The
+  venue settings step saves them if none are saved (there is one, so "already there" means saved at all); the
+  categories step holds the twelve Categories of the menu (the shots, the sets and ten spirits Categories) and the
+  cocktails step the thirteen cocktails, each skipping the slugs already there. A step whose admin routes don't exist
+  yet stays out of the list until they do.
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 
@@ -825,21 +831,17 @@ domain objects.
   tests check only what the command line adds (its options, its messages, its exit codes); what the seed loads,
   skips and refuses is checked once, in `tests/seed/`, since each process takes a second or more to start.
 - **`tests/seed/`: the seed as a program calls it**, against a backend listening on a local port
-  (`startTestBackend()`). One exception, for now: the steps whose routes the owner hasn't written can't load into
-  a backend yet, so `site-content.test.ts` hands each one an admin API that answers as an empty backend would, and
-  checks what the step sends against the pages. Once a step is switched on, `seed-*.owner.test.ts` checks it end
-  to end as well.
+  (`startTestBackend()`). `site-content.test.ts` hands each step an admin API that answers as an empty backend
+  would, and checks what the step sends against the pages; `seed-*.test.ts` checks each step end to end.
 - **`tests/architecture/`: the imports.** The one test that reads source files: it holds each layer to the "May
   import" column of the table above, layers and packages alike, and keeps the seed a client of the API: it may
   import only its own files.
 
 Helpers in `tests/support/` say what went wrong rather than only that something did, and every aggregate's tests use
-them, the Events tests as much as the owner's: `expectStatus(response, 201)` fails with what the backend answered
-instead ("expected 201, got 400 VALIDATION_FAILED: … (price: …)"); `expectValidationFailed(response, ['price'])`
-expects a 400 with a detail, and a message, on each field named; and `expectRefusal(act, InvalidSlugError)` expects
-one rule's own DomainError and throws anything else on as it is. `asAdmin()` gives a test a backend and an Admin's
-Authorization header for it. A file named `*.owner.test.ts` is the owner's finish line (see "The owner's contract"),
-run by `npm run test:owner` only.
+them: `expectStatus(response, 201)` fails with what the backend answered instead ("expected 201, got 400
+VALIDATION_FAILED: … (price: …)"); `expectValidationFailed(response, ['price'])` expects a 400 with a detail, and a
+message, on each field named; and `expectRefusal(act, InvalidSlugError)` expects one rule's own DomainError and throws
+anything else on as it is. `asAdmin()` gives a test a backend and an Admin's Authorization header for it.
 
 `tests/support/global-setup.ts` starts one in-memory MongoDB per run; `createTestBackend()` gives each test its own
 database on it and drops it when the test ends. No test touches a real database.

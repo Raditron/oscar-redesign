@@ -2,7 +2,7 @@
 // logs in with the admin password and loads the site's current content through the admin API, the way the admin
 // panel would. It fills an empty database only; forced, it adds only what is missing and never deletes anything.
 // These tests are about the events step: each checks its own line of the seed's result, since the result also has
-// a line for every other step once the owner's slices switch theirs on.
+// a line for every other step.
 import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
 import { addEvent, addEvents, adminEventList, eventOn, type AdminEvent } from '../support/events.ts';

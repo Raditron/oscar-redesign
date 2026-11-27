@@ -6,7 +6,7 @@ import type { WeeklySchedule } from '../../domain/shared/weekly-schedule.ts';
  *
  * Why a port: the hours belong to VenueSettings, which an Admin edits and the database keeps. Written against what
  * the use case needs rather than against where the hours are kept, the service stays the same whichever adapter
- * answers (see FixedHoursScheduleProvider for the one in use today).
+ * answers (see VenueSettingsScheduleProvider for the one in use).
  */
 export interface ScheduleProvider {
   weeklySchedule(): Promise<WeeklySchedule>;

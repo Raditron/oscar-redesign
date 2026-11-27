@@ -44,4 +44,9 @@ export class LocalizedText {
     if (en === '') throw new BlankTextError('en');
     return new LocalizedText(bg, en);
   }
+
+  /** The two texts as plain data, `{ bg, en }`: how the outer layers write one down (the API's JSON, a document). */
+  toPlain(): PlainLocalizedText {
+    return { bg: this.bg, en: this.en };
+  }
 }

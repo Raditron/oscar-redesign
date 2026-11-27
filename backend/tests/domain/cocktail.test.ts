@@ -92,4 +92,16 @@ describe('Cocktail', () => {
       expect(cocktail.name).toBe('Tarator');
     });
   });
+
+  describe('when loaded back', () => {
+    it('keeps the id it has, and every detail', () => {
+      const cocktail = Cocktail.restore({ id: 'the-tarator', details: tarator() });
+
+      expect([cocktail.id, cocktail.name, cocktail.price.cents]).toEqual(['the-tarator', 'Tarator', 1000]);
+    });
+
+    it('refuses what it refuses when created: a Cocktail that breaks a rule is never loaded', () => {
+      expectRefusal(() => Cocktail.restore({ id: 'the-tarator', details: tarator({ name: ' ' }) }), BlankCocktailNameError);
+    });
+  });
 });

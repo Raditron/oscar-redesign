@@ -1,5 +1,4 @@
 import { DomainError } from './domain-error.ts';
-import { NotImplementedError } from './not-implemented-error.ts';
 
 /** Text that can't be a Slug: capitals, spaces, Cyrillic, a hyphen at either end. */
 export class InvalidSlugError extends DomainError {
@@ -10,27 +9,35 @@ export class InvalidSlugError extends DomainError {
   }
 }
 
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 /**
  * The short name a Category or a Cocktail goes by in an address: the menu's anchors (`mainmenu/#irish`,
  * `mainmenu/#tarator`) and the home page's links to them. Only lower-case Latin letters, digits and single hyphens
  * between them, so it can be written into a URL and an HTML id as it is.
  *
  * No two of a kind share one (the API answers 409 DUPLICATE_SLUG). That is a rule about many at once, which no one
- * Slug, Category or Cocktail can answer, so it isn't declared here: where it lives is yours to design.
+ * Slug, Category or Cocktail can answer, so it isn't declared here: see refuseSlugHeldByAnother, which the services
+ * ask.
  */
 export class Slug {
-  private constructor() {}
+  private readonly text: string;
 
-  /** Refuses with InvalidSlugError any text that isn't a slug. */
-  static parse(_text: string): Slug {
-    throw new NotImplementedError('Slug.parse');
+  private constructor(text: string) {
+    this.text = text;
   }
 
-  equals(_other: Slug): boolean {
-    throw new NotImplementedError('Slug.equals');
+  /** Refuses with InvalidSlugError any text that isn't a slug. */
+  static parse(text: string): Slug {
+    if (!SLUG.test(text)) throw new InvalidSlugError(text);
+    return new Slug(text);
+  }
+
+  equals(other: Slug): boolean {
+    return this.text === other.text;
   }
 
   toString(): string {
-    throw new NotImplementedError('Slug.toString');
+    return this.text;
   }
 }
