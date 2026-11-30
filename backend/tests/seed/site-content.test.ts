@@ -41,12 +41,8 @@ function emptyBackend(): { api: AdminApi; sent: Sent[] } {
       sent.push({ method: 'PUT', path, body });
       return body;
     },
-    async putForm(path: string, form: FormData) {
-      sent.push({ method: 'PUT form', path, body: form });
-      return {};
-    },
   };
-  // Only the four calls a step makes, so it stands in for the real class.
+  // Only the three calls a step makes, so it stands in for the real class.
   return { api: api as unknown as AdminApi, sent };
 }
 
@@ -185,36 +181,29 @@ describe("the categories step's content", () => {
 
 describe("the cocktails step's content", () => {
   /**
-   * What the step sent: each Cocktail as it is added (`added`), its photo's upload (`photos`), and the Cocktail as it
-   * is then featured (`cocktails`, its details as they end up).
+   * What the step sent: each Cocktail as it is added, a form upload (`photos`: its photo and the photo's alt text), and
+   * the details it is added with (`cocktails`, the form's `details`, JSON text).
    */
   async function loaded() {
     const { api, sent } = emptyBackend();
     const result = await cocktailsStep.load(api);
-    const bodiesOf = (method: string, path: RegExp) =>
-      sent.filter((request) => request.method === method && path.test(request.path)).map(({ body }) => body);
+    const added = sent.filter((request) => request.method === 'POST' && request.path === '/admin/cocktails').map(({ body }) => body);
+    const photos = added.filter((body): body is FormData => body instanceof FormData);
     return {
       result,
-      added: bodiesOf('POST', /^\/admin\/cocktails$/),
-      photos: bodiesOf('PUT form', /\/photo$/) as FormData[],
-      cocktails: bodiesOf('PUT', /^\/admin\/cocktails\/added-\d+$/),
+      added,
+      photos,
+      cocktails: photos.map((form) => JSON.parse(form.get('details') as string)),
       paths: sent.map(({ method, path }) => `${method} ${path}`),
     };
   }
 
-  it("is the menu's thirteen Cocktails, each added, given its photo, then featured, one by one in its order", async () => {
-    const { result, cocktails, paths } = await loaded();
+  it("is the menu's thirteen Cocktails, each added with its photo in one go, one by one in its order", async () => {
+    const { result, added, cocktails, paths } = await loaded();
 
     expect(result).toEqual({ added: 13, skipped: 0 });
-    expect(paths.slice(0, 6)).toEqual([
-      'POST /admin/cocktails',
-      'PUT form /admin/cocktails/added-1/photo',
-      'PUT /admin/cocktails/added-1',
-      'POST /admin/cocktails',
-      'PUT form /admin/cocktails/added-2/photo',
-      'PUT /admin/cocktails/added-2',
-    ]);
-    expect(paths).toHaveLength(39);
+    expect(paths).toEqual(Array(13).fill('POST /admin/cocktails'));
+    expect(added.every((body) => body instanceof FormData)).toBe(true);
     expect(cocktails.map((cocktail) => [cocktail.slug, cocktail.position])).toEqual([
       ['tarator', 1],
       ['machree', 2],
@@ -322,10 +311,9 @@ describe("the cocktails step's content", () => {
     expect(cocktails.every((cocktail) => cocktail.featured === true && cocktail.hidden === false)).toBe(true);
   });
 
-  it('adds each one not featured, since a Cocktail with no photo yet cannot be', async () => {
-    const { added } = await loaded();
+  it('adds every one as a Signature cocktail, and no Classic: the menu has no classics section until staff add one', async () => {
+    const { cocktails } = await loaded();
 
-    expect(added).toHaveLength(13);
-    expect(added.every((cocktail) => cocktail.featured === false)).toBe(true);
+    expect(cocktails.map((cocktail) => cocktail.signature)).toEqual(Array(13).fill(true));
   });
 });

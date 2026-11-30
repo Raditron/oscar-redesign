@@ -200,16 +200,17 @@ interface SeedCocktail {
 }
 
 /**
- * A cocktail as the admin API takes it. Twelve of the carousel's slides describe their cocktail by its ingredients,
- * so the description is those unless the slide says more (only Tarator's does). Its photo's alt text is the one the
- * pages give it, which is always its name and its ingredients ("Tarator: водка, Скинос, лимон, битер"). The menu's
- * order is its position.
+ * A cocktail as the admin API takes it: a Signature one, as every cocktail on the site is today (the seed loads no
+ * Classic cocktails). Twelve of the carousel's slides describe their cocktail by its ingredients, so the description
+ * is those unless the slide says more (only Tarator's does). Its photo's alt text is the one the pages give it, which
+ * is always its name and its ingredients ("Tarator: водка, Скинос, лимон, битер"). The menu's order is its position.
  */
 function seedCocktail({ photo, description, ...cocktail }: SiteCocktail, index: number): SeedCocktail {
   return {
     slug: cocktail.slug,
     details: {
       ...cocktail,
+      signature: true,
       description: description ?? cocktail.ingredients,
       featured: true,
       hidden: false,
@@ -223,19 +224,21 @@ function seedCocktail({ photo, description, ...cocktail }: SiteCocktail, index: 
 }
 
 /**
- * Adds one the way the admin panel does: a Cocktail can only be featured once it has a photo, so it is added not
- * featured, given its photo, and then featured.
+ * Adds one the way the admin panel does: a Signature cocktail always has its photo, so it comes with it, its details
+ * and its photo in one form upload, featured at once.
  */
-async function addWithPhoto(api: AdminApi, { details, photo }: SeedCocktail): Promise<void> {
-  const added = (await api.post(PATH, { ...details, featured: false })) as { readonly id: string };
-  await api.putForm(`${PATH}/${added.id}/photo`, await photoUpload(photo));
-  if (details.featured) await api.put(`${PATH}/${added.id}`, details);
+async function addWithPhoto(api: AdminApi, cocktail: SeedCocktail): Promise<void> {
+  await api.post(PATH, await withPhoto(cocktail));
 }
 
-/** The upload form of PUT /admin/cocktails/:id/photo: the file, and its alt text in both languages. */
-async function photoUpload({ file, alt }: SeedCocktail['photo']): Promise<FormData> {
+/**
+ * The form upload of POST /admin/cocktails with a photo: the details as JSON text, the file, and its alt text in both
+ * languages.
+ */
+async function withPhoto({ details, photo: { file, alt } }: SeedCocktail): Promise<FormData> {
   const bytes = new Uint8Array(await readFile(new URL(file, PHOTOS)));
   const form = new FormData();
+  form.append('details', JSON.stringify(details));
   form.append('file', new Blob([bytes], { type: 'image/webp' }), file);
   form.append('alt.bg', alt.bg);
   form.append('alt.en', alt.en);

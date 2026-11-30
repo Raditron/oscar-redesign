@@ -609,12 +609,14 @@ if (location.hash.length > 1) {
 // [#12 catbar] the category bar follows the scroll
 // (#44 added the re-scan for content that arrives after start-up: findLinks(), awaited, and the oc:filled listener)
 // (#40 added `current = null` in that listener: when content lands, the marked chip is centred again)
+// (#45 added the classic cocktails' chip, hidden while their section is: findLinks() and spy() pass over a hidden one)
 {
   const bar = document.querySelector('.catnav');
   const row = bar && bar.querySelector('nav');
   if (row) {
-    // looked up afresh each time: chips for categories from the backend arrive after start-up
-    const findLinks = () => [...row.querySelectorAll('a[href^="#"]')];
+    // looked up afresh each time: chips for categories from the backend arrive after start-up, and the classic
+    // cocktails' chip shows and hides with their section
+    const findLinks = () => [...row.querySelectorAll('a[href^="#"]:not([hidden])')];
     const id = a => decodeURIComponent(a.hash.slice(1));
     // a category that is an accordion (<details>, #13) opens when you jump to it; one not on the page yet (it comes
     // from the backend) opens once it has arrived
@@ -647,7 +649,8 @@ if (location.hash.length > 1) {
       let on = null;
       for (const a of all) {
         const el = document.getElementById(id(a));
-        if (el && el.getBoundingClientRect().top <= line) on = a;
+        // a section that is hidden has no place on the page, and is never the current one
+        if (el && el.getClientRects().length && el.getBoundingClientRect().top <= line) on = a;
       }
       mark(on || all[0]);
     };
@@ -666,15 +669,28 @@ if (location.hash.length > 1) {
 // [#12 cocktails] base-spirit filter
 {
   // The filter is hidden in the HTML (it can't work without script); [#41 cocktails] shows it, with each chip's count,
-  // once the cards are in from the backend. Here it works.
+  // once the cocktails are in from the backend. Here it works, on both sections (#45): the signature cards and the
+  // classic cocktails' rows. A section the pick leaves with nothing hides until the pick changes: the classics whole,
+  // with their chip in the category bar; the signature cocktails' heading and cards, but not the chips, which stay to
+  // be picked again.
   const box = document.querySelector('[data-oc-filter]');
   const grid = document.querySelector('[data-oc-grid]');
+  const classicsList = document.querySelector('[data-oc-classics]');
   if (box && grid) {
     const buttons = [...box.querySelectorAll('button[data-base]')];
+    const sigHead = grid.closest('section').querySelector('.sec-h');
+    const classicsSection = classicsList && classicsList.closest('section');
+    const classicsChip = classicsSection && document.querySelector(`.catnav a[href="#${classicsSection.id}"]`);
+    // a section's cocktails (cards or rows), each with its base spirit; whether one of them is showing
+    const itemsIn = list => (list ? [...list.querySelectorAll('[data-base]')] : []);
+    const anyShown = list => itemsIn(list).some(item => !item.hidden);
     const filter = b => {
       const k = b.dataset.base;
       buttons.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      grid.querySelectorAll('[data-base]').forEach(card => { card.hidden = !(k === 'all' || card.dataset.base === k); });
+      [...itemsIn(grid), ...itemsIn(classicsList)].forEach(item => { item.hidden = !(k === 'all' || item.dataset.base === k); });
+      sigHead.hidden = grid.hidden = !anyShown(grid);
+      if (classicsSection) classicsSection.hidden = !anyShown(classicsList);
+      if (classicsChip) classicsChip.hidden = classicsSection.hidden;
     };
     box.addEventListener('click', e => {
       const b = e.target.closest('button[data-base]');
@@ -986,18 +1002,27 @@ if (location.hash.length > 1) {
 }
 // [/#40 categories]
 
-// [#41 cocktails] the signature cocktails on the menu and the home page, from the backend
+// [#41 cocktails] the cocktails on the menu and the home page, from the backend: the signature ones, and (#45) the
+// classic ones
 {
-  /* GET /public/cocktails answers the cocktails guests see, in the bar's order (each one's position, set in the admin):
-       [{ slug, name, slogan: { bg, en }, description: { bg, en }, ingredients: { bg, en }, baseSpirit, volumeMl, price,
-          accentColour, featured, photo: { path, width, height, alt: { bg, en } } | null }]
-     price is whole cents; accentColour names one of the drink colour tokens (garden → --d-garden); photo.path is where
-     the backend serves the photo, from its own address. The one request fills every part:
-       the menu    the heading's count and prices, each base-spirit chip's count (a chip with none stays hidden), a card
-                   each. The filter itself is [#12 cocktails]
-       home        the story's count; the carousel, the featured ones (with none, the section goes; its behaviour is
-                   [#10 carousel]); the index, every one, and its count (its behaviour is [#10 index])
-     A cocktail with no photo, or whose photo doesn't load, has a stand-in in the photo's place (standInFor below). */
+  /* GET /public/cocktails answers the cocktails guests see, the signature ones first, each kind in the bar's order for
+     it (each one's position, set in the admin):
+       [{ slug, name, signature, slogan: { bg, en } | null, description: { bg, en } | null, ingredients: { bg, en },
+          baseSpirit, volumeMl, price, accentColour | null, featured, photo: { path, width, height, alt: { bg, en } } | null }]
+     A signature cocktail (signature: true) has its slogan, description, accent colour and photo; a classic one (#45)
+     has none of them, and is never featured. price is whole cents; accentColour names one of the drink colour tokens
+     (garden → --d-garden); photo.path is where the backend serves the photo, from its own address. The one request
+     fills every part:
+       the menu    the signature cocktails' heading (their count and prices) and a card each; the classic cocktails'
+                   section (with none, it and its chip in the category bar stay hidden), its heading and a row each;
+                   each base-spirit chip's count, of both kinds (a chip with none stays hidden). The filter itself is
+                   [#12 cocktails]
+       home        the signature cocktails only: the story's count; the carousel, the featured ones (with none, the
+                   section goes; its behaviour is [#10 carousel]); the index, every one, and its count (its behaviour
+                   is [#10 index])
+     A signature cocktail always has its photo; one that doesn't load gives way to a stand-in in its place (standInFor
+     below). */
+  const signatureOnes = cocktails => cocktails.filter(c => c.signature);
   const node = ({ tag, className = '', text }) => {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -1021,11 +1046,10 @@ if (location.hash.length > 1) {
     return pool;
   };
   /* A cocktail's photo, from the backend, its width and height the photo's own, so its place is kept before it arrives.
-     `alt` names it, or '' (decoration). With no photo, the stand-in; one that fails to load gives way to the stand-in,
-     taking over whatever the page has made of it by then (a preview marked as the one shown) */
+     `alt` names it, or '' (decoration). One that fails to load gives way to the stand-in, taking over whatever the page
+     has made of it by then (a preview marked as the one shown) */
   const photoOf = ({ cocktail, className = '', alt = '', decoding }) => {
     const { photo } = cocktail;
-    if (!photo) return standInFor({ className, name: alt && cocktail.name });
     const img = node({ tag: 'img', className });
     Object.assign(img, { alt, width: photo.width, height: photo.height, loading: 'lazy' });
     if (decoding) img.decoding = decoding;
@@ -1069,7 +1093,7 @@ if (location.hash.length > 1) {
       // an element by that id (a category of the same name): never the same id twice
       if (!document.getElementById(cocktail.slug)) article.id = cocktail.slug;
       article.dataset.base = cocktail.baseSpirit;
-      const alt = cocktail.photo ? OC.t(cocktail.photo.alt) : cocktail.name;
+      const alt = OC.t(cocktail.photo.alt);
       const meta = node({ tag: 'p', className: 'cc-meta' });
       meta.append(node({ tag: 'span', className: 'tnum', text: volumeOf(cocktail) }),
         node({ tag: 'b', className: 'price tnum', text: OC.euros(cocktail.price) }));
@@ -1081,18 +1105,42 @@ if (location.hash.length > 1) {
       article.append(well, body);
       return article;
     };
-    OC.fill(section, '/public/cocktails', cocktails => {
+    /* ---- the classic cocktails (#45): a row each, as the menu's rows are ("Negroni · 120 ml", its price on the right,
+       its ingredients under it), each with its base spirit for the filter ---- */
+    const classicsList = document.querySelector('[data-oc-classics]');
+    const classicsSection = classicsList && classicsList.closest('section');
+    const classicsChip = classicsSection && document.querySelector(`.catnav a[href="#${classicsSection.id}"]`);
+    const classicRow = cocktail => {
+      const row = node({ tag: 'div', className: 'mrow' });
+      row.dataset.base = cocktail.baseSpirit;
+      row.append(node({ tag: 'span', className: 'nm', text: `${cocktail.name} · ${volumeOf(cocktail)}` }), ' ',
+        node({ tag: 'span', className: 'pr tnum', text: OC.euros(cocktail.price) }), ' ',
+        node({ tag: 'span', className: 'sub', text: OC.t(cocktail.ingredients) }));
+      return row;
+    };
+
+    OC.fill(section, '/public/cocktails', all => {
+      const signatureCocktails = signatureOnes(all), classicCocktails = all.filter(c => !c.signature);
       // appended, never put in place of what is there: the grid holds nothing else of its own
-      grid.append(...cocktails.map(card));
-      const counts = { all: cocktails.length };
-      cocktails.forEach(c => { counts[c.baseSpirit] = (counts[c.baseSpirit] || 0) + 1; });
+      grid.append(...signatureCocktails.map(card));
+      // the chips count the cocktails of both kinds: a pick filters both sections
+      const counts = { all: all.length };
+      all.forEach(c => { counts[c.baseSpirit] = (counts[c.baseSpirit] || 0) + 1; });
       chips.forEach(chip => {
         chip.querySelector('small').textContent = counts[chip.dataset.base] || 0;
         chip.hidden = !counts[chip.dataset.base];
       });
-      section.querySelector('.sig-filter').hidden = !cocktails.length;
-      if (cocktails.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(cocktails);
-      heading.hidden = !cocktails.length;
+      section.querySelector('.sig-filter').hidden = !all.length;
+      if (signatureCocktails.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(signatureCocktails);
+      heading.hidden = !signatureCocktails.length;
+      // with only classic ones, the signature cocktails' part is left with nothing, as a pick would leave it
+      section.querySelector('.sec-h').hidden = grid.hidden = !signatureCocktails.length && classicCocktails.length > 0;
+      if (classicsList && classicCocktails.length) {
+        classicsList.append(...classicCocktails.map(classicRow));
+        classicsSection.querySelector('h2').textContent = summary(classicCocktails);
+        classicsSection.hidden = false;
+        if (classicsChip) classicsChip.hidden = false;
+      }
     });
   }
 
@@ -1100,8 +1148,8 @@ if (location.hash.length > 1) {
   // Until it arrives, and without it, the sentence has no number ("с авторски коктейли")
   const storyCount = document.querySelector('[data-oc-story-count]');
   if (storyCount) {
-    OC.fill(storyCount.closest('section'), '/public/cocktails', cocktails => {
-      const n = cocktails.length;
+    OC.fill(storyCount.closest('section'), '/public/cocktails', all => {
+      const n = signatureOnes(all).length;
       if (n) storyCount.textContent = OC.t(n === 1 ? { bg: '1 авторски коктейл', en: '1 cocktail of our own' } : { bg: `${n} авторски коктейла`, en: `${n} cocktails of our own` });
     });
   }
@@ -1137,8 +1185,8 @@ if (location.hash.length > 1) {
       el.append(node({ tag: 'p', className: 'v2-feat-slogan', text: OC.t(cocktail.slogan) }), lede, meta);
       return el;
     };
-    OC.fill(feat, '/public/cocktails', cocktails => {
-      const featured = cocktails.filter(c => c.featured);
+    OC.fill(feat, '/public/cocktails', all => {
+      const featured = signatureOnes(all).filter(c => c.featured);
       glasses.append(...featured.map((cocktail, i) => glass({ cocktail, first: i === 0 })));
       feat.querySelector('.v2-feat-stack').append(...featured.map((cocktail, i) => slide({ cocktail, number: i + 1, of: featured.length })));
       feat.querySelector('[data-v2-total]').textContent = featured.length;
@@ -1167,12 +1215,13 @@ if (location.hash.length > 1) {
       glass.dataset.v2Img = cocktail.slug;
       return glass;
     };
-    OC.fill(index, '/public/cocktails', cocktails => {
-      list.append(...cocktails.map((cocktail, i) => row({ cocktail, first: i === 0 })));
-      preview.append(...cocktails.map((cocktail, i) => previewOf({ cocktail, first: i === 0 })));
-      if (cocktails.length) inDrinkColour({ el: preview, cocktail: cocktails[0] });
-      index.querySelector('[data-oc-index-count]').textContent = cocktails.length;
-      index.hidden = !cocktails.length;
+    OC.fill(index, '/public/cocktails', all => {
+      const signatureCocktails = signatureOnes(all);
+      list.append(...signatureCocktails.map((cocktail, i) => row({ cocktail, first: i === 0 })));
+      preview.append(...signatureCocktails.map((cocktail, i) => previewOf({ cocktail, first: i === 0 })));
+      if (signatureCocktails.length) inDrinkColour({ el: preview, cocktail: signatureCocktails[0] });
+      index.querySelector('[data-oc-index-count]').textContent = signatureCocktails.length;
+      index.hidden = !signatureCocktails.length;
     });
   }
 }

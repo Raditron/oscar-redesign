@@ -93,7 +93,8 @@ export async function asAdmin(options: TestBackendOptions = {}): Promise<{ api: 
   return { api, authorization: `Bearer ${await logInAsAdmin(api)}` };
 }
 
-async function freshDatabase(): Promise<Db> {
+/** A fresh database of the test's own, on the in-memory server, dropped when the test ends. */
+export async function freshDatabase(): Promise<Db> {
   const client = await new MongoClient(inject('mongoUri')).connect();
   const db = client.db(`test-${randomUUID()}`);
   onTestFinished(async () => {

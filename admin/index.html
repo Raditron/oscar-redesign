@@ -282,6 +282,13 @@
 
   <form class="ad-form" id="cocktail-form" aria-labelledby="cocktail-form-h" novalidate>
     <h2 class="ad-h2" id="cocktail-form-h">Нов коктейл</h2>
+    <!-- the kind: the form shows only the fields it needs (the others carry data-signature-only) -->
+    <fieldset class="ad-kind" aria-describedby="ck-kind-hint">
+      <legend>Вид</legend>
+      <label class="ad-check"><input type="radio" name="kind" value="signature" checked> Авторски</label>
+      <label class="ad-check"><input type="radio" name="kind" value="classic"> Класически</label>
+      <p class="ad-hint" id="ck-kind-hint">Авторският е със снимка, в карта в менюто, и може да е в началната страница. Класическият е ред в менюто, без снимка.</p>
+    </fieldset>
     <div class="ad-grid">
       <div class="ad-field">
         <label for="ck-name">Име</label>
@@ -292,30 +299,30 @@
       <div class="ad-field">
         <label for="ck-slug">Адрес в менюто</label>
         <input id="ck-slug" name="slug" autocomplete="off" spellcheck="false" required aria-describedby="ck-slug-hint ck-slug-err">
-        <p class="ad-hint" id="ck-slug-hint">Латински малки букви и цифри, с тире между думите. С него началната страница води до коктейла в менюто.</p>
+        <p class="ad-hint" id="ck-slug-hint">Латински малки букви и цифри, с тире между думите. При авторския коктейл с него началната страница води до коктейла в менюто.</p>
         <p class="ad-err" id="ck-slug-err"></p>
       </div>
-      <div class="ad-field">
+      <div class="ad-field" data-signature-only>
         <label for="ck-slogan-bg">Слоган на български</label>
         <input id="ck-slogan-bg" name="slogan.bg" autocomplete="off" required aria-describedby="ck-slogan-bg-err">
         <p class="ad-err" id="ck-slogan-bg-err"></p>
       </div>
-      <div class="ad-field">
+      <div class="ad-field" data-signature-only>
         <label for="ck-slogan-en">Слоган на английски</label>
         <input id="ck-slogan-en" name="slogan.en" lang="en" autocomplete="off" required aria-describedby="ck-slogan-en-err">
         <p class="ad-err" id="ck-slogan-en-err"></p>
       </div>
-      <div class="ad-field">
+      <div class="ad-field" data-signature-only>
         <label for="ck-description-bg">Описание на български</label>
         <textarea id="ck-description-bg" name="description.bg" rows="3" required aria-describedby="ck-description-hint ck-description-bg-err"></textarea>
         <p class="ad-err" id="ck-description-bg-err"></p>
       </div>
-      <div class="ad-field">
+      <div class="ad-field" data-signature-only>
         <label for="ck-description-en">Описание на английски</label>
         <textarea id="ck-description-en" name="description.en" lang="en" rows="3" required aria-describedby="ck-description-hint ck-description-en-err"></textarea>
         <p class="ad-err" id="ck-description-en-err"></p>
       </div>
-      <p class="ad-hint ad-wide" id="ck-description-hint">На началната страница, под слогана. Ако е същото като съставките, думите до първата запетая са с удебелен шрифт.</p>
+      <p class="ad-hint ad-wide" id="ck-description-hint" data-signature-only>На началната страница, под слогана. Ако е същото като съставките, думите до първата запетая са с удебелен шрифт.</p>
       <div class="ad-field">
         <label for="ck-ingredients-bg">Съставки на български</label>
         <input id="ck-ingredients-bg" name="ingredients.bg" autocomplete="off" required aria-describedby="ck-ingredients-hint ck-ingredients-bg-err">
@@ -326,14 +333,14 @@
         <input id="ck-ingredients-en" name="ingredients.en" lang="en" autocomplete="off" required aria-describedby="ck-ingredients-hint ck-ingredients-en-err">
         <p class="ad-err" id="ck-ingredients-en-err"></p>
       </div>
-      <p class="ad-hint ad-wide" id="ck-ingredients-hint">Със запетая между тях, основата първа: в списъка на началната страница тя е с удебелен шрифт.</p>
+      <p class="ad-hint ad-wide" id="ck-ingredients-hint">Със запетая между тях, основата първа: при авторския коктейл тя е с удебелен шрифт в списъка на началната страница.</p>
       <div class="ad-field">
         <label for="ck-base">Основа</label>
         <select id="ck-base" name="baseSpirit" aria-describedby="ck-base-hint ck-base-err"></select>
         <p class="ad-hint" id="ck-base-hint">По нея филтрира менюто.</p>
         <p class="ad-err" id="ck-base-err"></p>
       </div>
-      <div class="ad-field">
+      <div class="ad-field" data-signature-only>
         <label for="ck-colour">Цвят</label>
         <select id="ck-colour" name="accentColour" aria-describedby="ck-colour-hint ck-colour-err"></select>
         <p class="ad-hint" id="ck-colour-hint">Светлината около чашата на сайта.</p>
@@ -358,7 +365,7 @@
       </div>
     </div>
 
-    <div class="ad-photo">
+    <div class="ad-photo" data-signature-only>
       <div class="ad-field">
         <label for="ck-photo">Снимка</label>
         <input id="ck-photo" name="file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="ck-photo-hint ck-photo-err">
@@ -367,7 +374,6 @@
       </div>
       <!-- the photo as the site shows it: blended onto black, its edges faded; nothing is cut off -->
       <figure class="ad-preview" hidden><img id="ck-preview" alt="Снимката, както я показва сайтът"></figure>
-      <p class="ad-hint" id="ck-no-photo">Без снимка сайтът показва на мястото ѝ цвета на коктейла.</p>
       <div class="ad-grid" id="ck-alt" hidden>
         <div class="ad-field">
           <label for="ck-alt-bg">Описание на снимката на български</label>
@@ -381,13 +387,12 @@
         </div>
         <p class="ad-hint ad-wide" id="ck-alt-hint">За който не вижда снимката, например „Tarator: водка, Скинос, лимон, битер“.</p>
       </div>
-      <p class="ad-actions"><button class="ad-quiet" type="button" data-remove-photo hidden>Махни снимката</button></p>
     </div>
 
     <div class="ad-checks">
-      <label class="ad-check"><input type="checkbox" id="ck-featured" name="featured" aria-describedby="ck-featured-hint ck-featured-err"> В началната страница</label>
-      <p class="ad-hint" id="ck-featured-hint">Във въртележката. Само коктейл със снимка.</p>
-      <p class="ad-err" id="ck-featured-err"></p>
+      <label class="ad-check" data-signature-only><input type="checkbox" id="ck-featured" name="featured" aria-describedby="ck-featured-hint ck-featured-err"> В началната страница</label>
+      <p class="ad-hint" id="ck-featured-hint" data-signature-only>Във въртележката.</p>
+      <p class="ad-err" id="ck-featured-err" data-signature-only></p>
       <label class="ad-check"><input type="checkbox" id="ck-hidden" name="hidden" aria-describedby="ck-hidden-hint ck-hidden-err"> Скрит от сайта</label>
       <p class="ad-hint" id="ck-hidden-hint">Остава тук и се връща с едно запазване.</p>
       <p class="ad-err" id="ck-hidden-err"></p>
@@ -402,8 +407,12 @@
   <p class="ad-say" id="cocktails-said" role="status" tabindex="-1"></p>
 
   <div class="ad-lists" id="cocktail-lists">
-    <h2 class="ad-h2" id="cocktail-list-h">Всички коктейли <span class="ad-h2-note">в реда, в който ги показва сайтът</span></h2>
+    <!-- one list per kind, each in its own order -->
+    <h2 class="ad-h2" id="cocktail-list-h">Авторски <span class="ad-h2-note">в реда, в който ги показва сайтът</span></h2>
     <ol class="ad-cocktails" id="cocktail-list" aria-labelledby="cocktail-list-h"></ol>
+    <h2 class="ad-h2" id="classic-list-h">Класически <span class="ad-h2-note">в реда, в който ги показва менюто</span></h2>
+    <ol class="ad-cocktails" id="classic-list" aria-labelledby="classic-list-h"></ol>
+    <p class="ad-hint" id="classic-list-none" hidden>Още няма.</p>
     <p class="ad-err" id="cocktails-load-err" role="alert"></p>
     <p class="ad-actions" id="cocktails-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
   </div>

@@ -1,8 +1,10 @@
-// Seam: the HTTP API of the fully composed backend, the photos folder it keeps, and what it logs. An Admin gives a
-// Cocktail its photo with a form upload (PUT /admin/cocktails/:id/photo: the file, and its alt text in both
-// languages), changes the alt text alone (PUT …/photo/alt), and takes the photo away (DELETE …/photo). The backend
-// makes every upload ready for the site (WebP, at most 1120 px wide, upright, with no EXIF or GPS data) and serves it
-// to anyone at the photo's path, which never changes content. A featured Cocktail always has a photo.
+// Seam: the HTTP API of the fully composed backend, the photos folder it keeps, and what it logs. A Signature cocktail
+// comes with its photo (its details and the photo in one form upload, admin-cocktails.test.ts), and an Admin gives it
+// a new one with a form upload of its own (PUT /admin/cocktails/:id/photo: the file, and its alt text in both
+// languages) or with the details, and changes the alt text alone (PUT …/photo/alt). Its photo is never taken away
+// (DELETE …/photo is refused), and a Classic cocktail has none. The backend makes every upload ready for the site
+// (WebP, at most 1120 px wide, upright, with no EXIF or GPS data) and serves it to anyone at the photo's path, which
+// never changes content. A file no Cocktail uses any more goes.
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,9 +13,12 @@ import {
   addFeaturedCocktail,
   adminCocktailList,
   givePhoto,
+  NEGRONI,
+  postCocktail,
   TARATOR,
   TARATOR_ALT,
   uploadPhoto,
+  withPhoto as formWithPhoto,
   type AdminCocktail,
 } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
@@ -147,6 +152,18 @@ describe('PUT /admin/cocktails/:id/photo', () => {
     expectStatus(response, 415);
     expect(response.body).toEqual({ code: 'UNSUPPORTED_PHOTO', message: expect.stringContaining('JPEG, PNG or WebP') });
     expect(await adminCocktailList(api)).toEqual([added]);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(added))]);
+  });
+
+  it('answers a Classic cocktail with 409 CLASSIC_WITH_PHOTO, keeping no file: a Classic has no photo', async () => {
+    const { api, filesInFolder } = await withPhotosFolder();
+    const negroni = await addCocktail(api, NEGRONI);
+
+    const response = await uploadPhoto(api, negroni.id, await phonePhoto());
+
+    expectStatus(response, 409);
+    expect(response.body).toEqual({ code: 'CLASSIC_WITH_PHOTO', message: expect.stringContaining('signature') });
+    expect(await adminCocktailList(api)).toEqual([negroni]);
     expect(filesInFolder()).toEqual([]);
   });
 
@@ -288,11 +305,11 @@ describe('PUT /admin/cocktails/:id/photo/alt', () => {
     expect(await adminCocktailList(api)).toEqual([withPhoto]);
   });
 
-  it('answers a Cocktail with no photo with 404 PHOTO_NOT_FOUND', async () => {
+  it('answers a Classic cocktail, which has no photo, with 404 PHOTO_NOT_FOUND', async () => {
     const { api, authorization } = await asAdmin();
-    const added = await addCocktail(api, TARATOR);
+    const negroni = await addCocktail(api, NEGRONI);
 
-    const response = await api.put(`/admin/cocktails/${added.id}/photo/alt`).set('Authorization', authorization).send(TARATOR_ALT);
+    const response = await api.put(`/admin/cocktails/${negroni.id}/photo/alt`).set('Authorization', authorization).send(TARATOR_ALT);
 
     expectStatus(response, 404);
     expect(response.body).toEqual({ code: 'PHOTO_NOT_FOUND', message: expect.any(String) });
@@ -309,38 +326,109 @@ describe('PUT /admin/cocktails/:id/photo/alt', () => {
 });
 
 describe('DELETE /admin/cocktails/:id/photo', () => {
-  it('takes the photo away, with its alt text and its file, and answers with the Cocktail', async () => {
+  it.each([false, true])('answers a Signature cocktail (featured: %s) with 409 SIGNATURE_WITHOUT_PHOTO: its photo stays, file and all', async (featured) => {
     const { api, authorization, filesInFolder } = await withPhotosFolder();
-    const withPhoto = await givePhoto(api, (await addCocktail(api, TARATOR)).id);
+    const tarator = await addCocktail(api, { ...TARATOR, featured });
 
-    const response = await api.delete(`/admin/cocktails/${withPhoto.id}/photo`).set('Authorization', authorization);
-
-    expectStatus(response, 200);
-    expect(response.body).toEqual({ ...withPhoto, photo: null });
-    expectStatus(await fetchPhoto(api, photoOf(withPhoto)), 404);
-    expect(filesInFolder()).toEqual([]);
-  });
-
-  it('answers a featured Cocktail with 409 FEATURED_WITHOUT_PHOTO, and its photo stays', async () => {
-    const { api, authorization } = await asAdmin();
-    const featured = await addFeaturedCocktail(api, TARATOR);
-
-    const response = await api.delete(`/admin/cocktails/${featured.id}/photo`).set('Authorization', authorization);
+    const response = await api.delete(`/admin/cocktails/${tarator.id}/photo`).set('Authorization', authorization);
 
     expectStatus(response, 409);
-    expect(response.body).toEqual({ code: 'FEATURED_WITHOUT_PHOTO', message: expect.stringContaining('carousel') });
-    expect(await adminCocktailList(api)).toEqual([featured]);
-    expectStatus(await fetchPhoto(api, photoOf(featured)), 200);
+    expect(response.body).toEqual({ code: 'SIGNATURE_WITHOUT_PHOTO', message: expect.stringContaining('photo') });
+    expect(await adminCocktailList(api)).toEqual([tarator]);
+    expectStatus(await fetchPhoto(api, photoOf(tarator)), 200);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(tarator))]);
   });
 
-  it('answers a Cocktail with no photo with 404 PHOTO_NOT_FOUND', async () => {
+  it('answers a Classic cocktail, which has no photo, with 404 PHOTO_NOT_FOUND', async () => {
     const { api, authorization } = await asAdmin();
-    const added = await addCocktail(api, TARATOR);
+    const negroni = await addCocktail(api, NEGRONI);
 
-    const response = await api.delete(`/admin/cocktails/${added.id}/photo`).set('Authorization', authorization);
+    const response = await api.delete(`/admin/cocktails/${negroni.id}/photo`).set('Authorization', authorization);
 
     expectStatus(response, 404);
     expect(response.body).toEqual({ code: 'PHOTO_NOT_FOUND', message: expect.any(String) });
+  });
+});
+
+// A Signature cocktail's details and its photo, sent together in one form upload: how a new one comes, and how a
+// Classic is made Signature (admin-cocktails.test.ts). Here, what becomes of the files.
+describe('a photo sent with the details', () => {
+  it('is kept and served once the new Signature cocktail is added', async () => {
+    const { api, filesInFolder } = await withPhotosFolder();
+
+    const response = await postCocktail(api, TARATOR, { image: await phonePhoto() });
+
+    expectStatus(response, 201);
+    expect(photoOf(response.body)).toMatchObject({ width: 1120, height: 747, alt: TARATOR_ALT });
+    expectStatus(await fetchPhoto(api, photoOf(response.body)), 200);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(response.body))]);
+  });
+
+  it('that is no photo is answered 415 UNSUPPORTED_PHOTO, and nothing is added', async () => {
+    const { api, filesInFolder } = await withPhotosFolder();
+
+    const response = await postCocktail(api, TARATOR, { image: Buffer.from('not a photo at all'), filename: 'photo.webp', contentType: 'image/webp' });
+
+    expectStatus(response, 415);
+    expect(response.body).toEqual({ code: 'UNSUPPORTED_PHOTO', message: expect.stringContaining('JPEG, PNG or WebP') });
+    expect(await adminCocktailList(api)).toEqual([]);
+    expect(filesInFolder()).toEqual([]);
+  });
+
+  it('with a Classic cocktail, or with a slug another has, leaves no file behind', async () => {
+    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const tarator = await addCocktail(api, TARATOR);
+
+    expectStatus(await formWithPhoto(api.post('/admin/cocktails').set('Authorization', authorization), NEGRONI), 409);
+    expectStatus(await postCocktail(api, TARATOR), 409);
+
+    expect(filesInFolder()).toEqual([fileOf(photoOf(tarator))]);
+  });
+
+  it.each([
+    ['a Classic cocktail', 'negroni', { ...NEGRONI, price: 1200 }, 409, 'CLASSIC_WITH_PHOTO'],
+    ['a slug another has', 'tarator', { ...TARATOR, slug: NEGRONI.slug }, 409, 'DUPLICATE_SLUG'],
+    ['details it cannot keep', 'tarator', { ...TARATOR, accentColour: 'gold' }, 400, 'VALIDATION_FAILED'],
+  ])('in an edit refused for %s leaves no file behind, and the Cocktail as it was', async (_case, slug, details, status, code) => {
+    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const tarator = await addCocktail(api, TARATOR);
+    const negroni = await addCocktail(api, NEGRONI);
+    const edited = slug === tarator.slug ? tarator : negroni;
+
+    const response = await formWithPhoto(api.put(`/admin/cocktails/${edited.id}`).set('Authorization', authorization), details);
+
+    expectStatus(response, status);
+    expect(response.body.code).toBe(code);
+    expect(await adminCocktailList(api)).toEqual([tarator, negroni]);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(tarator))]);
+  });
+
+  it('in place of the one the Signature cocktail had: the old file is gone', async () => {
+    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const before = await addCocktail(api, TARATOR);
+
+    const response = await formWithPhoto(api.put(`/admin/cocktails/${before.id}`).set('Authorization', authorization), TARATOR);
+
+    expectStatus(response, 200);
+    expectStatus(await fetchPhoto(api, photoOf(before)), 404);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(response.body))]);
+  });
+
+  it('makes a Classic Signature, keeping the file; made Classic again, it lets the photo go, file and all', async () => {
+    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const negroni = await addCocktail(api, NEGRONI);
+    const signature = { ...TARATOR, slug: NEGRONI.slug, name: NEGRONI.name };
+
+    const made = await formWithPhoto(api.put(`/admin/cocktails/${negroni.id}`).set('Authorization', authorization), signature);
+    expectStatus(made, 200);
+    expect(filesInFolder()).toEqual([fileOf(photoOf(made.body))]);
+
+    const back = await api.put(`/admin/cocktails/${negroni.id}`).set('Authorization', authorization).send(NEGRONI);
+
+    expectStatus(back, 200);
+    expect(back.body.photo).toBeNull();
+    expectStatus(await fetchPhoto(api, photoOf(made.body)), 404);
+    expect(filesInFolder()).toEqual([]);
   });
 });
 
@@ -373,16 +461,17 @@ describe('a file the disk won’t remove', () => {
     expect(logged).toEqual([expect.stringContaining(fileOf(photoOf(first)))]);
   });
 
-  it('taking the photo away still answers with the Cocktail, and logs the file left behind', async () => {
+  it('making a Signature cocktail Classic still answers with it, and logs the file left behind', async () => {
     const { api, authorization, stuck, logged } = await withPhotosFolder();
-    const withPhoto = await givePhoto(api, (await addCocktail(api, TARATOR)).id);
-    stuck(photoOf(withPhoto));
+    const tarator = await addCocktail(api, TARATOR);
+    stuck(photoOf(tarator));
+    const classic = { ...NEGRONI, slug: TARATOR.slug, name: TARATOR.name };
 
-    const response = await api.delete(`/admin/cocktails/${withPhoto.id}/photo`).set('Authorization', authorization);
+    const response = await api.put(`/admin/cocktails/${tarator.id}`).set('Authorization', authorization).send(classic);
 
     expectStatus(response, 200);
-    expect(response.body).toEqual({ ...withPhoto, photo: null });
-    expect(logged).toEqual([expect.stringContaining(fileOf(photoOf(withPhoto)))]);
+    expect(response.body).toEqual({ id: tarator.id, ...classic, photo: null });
+    expect(logged).toEqual([expect.stringContaining(fileOf(photoOf(tarator)))]);
   });
 
   it('deleting the Cocktail still answers 204, and logs the file left behind', async () => {

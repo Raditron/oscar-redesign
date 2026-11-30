@@ -20,22 +20,29 @@ export interface PhotoJson {
   readonly alt: PlainLocalizedText;
 }
 
-/** A Cocktail as guests get it from GET /public/cocktails: what the menu card and the carousel show, nothing of the admin's. */
+/**
+ * A Cocktail as guests get it from GET /public/cocktails: what the menu card or row and the carousel show, nothing of
+ * the admin's.
+ */
 export interface PublicCocktailJson {
   readonly slug: string;
   readonly name: string;
-  readonly slogan: PlainLocalizedText;
-  readonly description: PlainLocalizedText;
+  /** A Signature cocktail (a photo card, and the one kind the carousel shows), or a Classic (a row of the classics list). */
+  readonly signature: boolean;
+  /** A Signature cocktail's; null for a Classic with none. */
+  readonly slogan: PlainLocalizedText | null;
+  readonly description: PlainLocalizedText | null;
   readonly ingredients: PlainLocalizedText;
   readonly baseSpirit: string;
   /** Whole millilitres. */
   readonly volumeMl: number;
   /** Whole euro cents. */
   readonly price: number;
-  readonly accentColour: string;
-  /** In the home page carousel. A featured Cocktail always has a photo. */
+  /** A Signature cocktail's; null for a Classic with none. */
+  readonly accentColour: string | null;
+  /** In the home page carousel: only ever a Signature cocktail. */
   readonly featured: boolean;
-  /** null when it has none. */
+  /** A Signature cocktail's, always; null for a Classic. */
   readonly photo: PhotoJson | null;
 }
 
@@ -50,8 +57,9 @@ export function publicCocktailJson(cocktail: Cocktail): PublicCocktailJson {
   return {
     slug: cocktail.slug.toString(),
     name: cocktail.name,
-    slogan: cocktail.slogan.toPlain(),
-    description: cocktail.description.toPlain(),
+    signature: cocktail.signature,
+    slogan: cocktail.slogan?.toPlain() ?? null,
+    description: cocktail.description?.toPlain() ?? null,
     ingredients: cocktail.ingredients.toPlain(),
     baseSpirit: cocktail.baseSpirit,
     volumeMl: cocktail.volume.millilitres,

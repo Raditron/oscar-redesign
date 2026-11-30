@@ -5,12 +5,17 @@ import { byId } from '../shared/by-id.ts';
 import { Position } from '../shared/position.ts';
 import type { Cocktail } from './cocktail.ts';
 
+/** The Signature cocktails before the Classic ones, as the menu shows them. */
+const signatureFirst = (a: Cocktail, b: Cocktail): number => Number(b.signature) - Number(a.signature);
+
 /**
- * Every Cocktail in the bar's order, the one the menu and the home page carousel share: by position. Cocktails that
- * share a position are put in the order of their ids: an order that means nothing, but is the same on every load.
+ * Every Cocktail in the bar's order, the one the menu and the home page carousel share: the Signature cocktails by
+ * position, then the Classic ones by theirs. Each kind has its own positions, so a Signature cocktail and a Classic may
+ * both be first. Cocktails that share a position are put in the order of their ids: an order that means nothing, but
+ * is the same on every load.
  */
 export function inMenuOrder(cocktails: readonly Cocktail[]): Cocktail[] {
-  return [...cocktails].sort((a, b) => Position.compare(a.position, b.position) || byId(a, b));
+  return [...cocktails].sort((a, b) => signatureFirst(a, b) || Position.compare(a.position, b.position) || byId(a, b));
 }
 
 /** What guests see: the Cocktails that aren't hidden, in the bar's order. */

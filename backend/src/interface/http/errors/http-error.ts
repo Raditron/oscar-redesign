@@ -21,7 +21,9 @@ export type ErrorCode =
   | 'PHOTO_NOT_FOUND'
   | 'PHOTO_TOO_LARGE'
   | 'UNSUPPORTED_PHOTO'
-  | 'FEATURED_WITHOUT_PHOTO';
+  | 'SIGNATURE_WITHOUT_PHOTO'
+  | 'CLASSIC_WITH_PHOTO'
+  | 'CLASSIC_FEATURED';
 
 /** One problem with one field of a request, e.g. { field: 'title.en', message: 'Enter the English title' }. */
 export interface FieldError {

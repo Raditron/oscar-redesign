@@ -45,17 +45,13 @@ export class AdminApi {
     return this.request('GET', path);
   }
 
+  /** POSTs JSON, or a form upload (a FormData): how a Cocktail is sent with its photo. */
   post(path: string, body: unknown): Promise<unknown> {
     return this.request('POST', path, body);
   }
 
   put(path: string, body: unknown): Promise<unknown> {
     return this.request('PUT', path, body);
-  }
-
-  /** PUTs a form upload (multipart/form-data) rather than JSON: how a photo is sent. */
-  putForm(path: string, form: FormData): Promise<unknown> {
-    return this.request('PUT', path, form);
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<unknown> {

@@ -107,9 +107,11 @@
 <!-- [#12 catbar] -->
 <div class="catnav">
   <div class="inner">
-    <!-- the two sections' chips are fixed; one chip per spirits category follows them, from the backend (js/main.js) -->
+    <!-- the sections' chips are fixed; one chip per spirits category follows them, from the backend (js/main.js). The
+         classic cocktails' chip stays hidden while their section is (#45) -->
     <nav class="chips" aria-label="Категории">
       <a class="chip" href="#cocktails">Авторски коктейли</a>
+      <a class="chip" href="#classics" hidden>Класически коктейли</a>
       <a class="chip" href="#shots">Шотове</a>
     </nav>
   </div>
@@ -141,6 +143,19 @@
     </div>
     <div class="cc-grid four" data-oc-grid></div>
     <p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p>
+  </div>
+</section>
+<!-- The classic cocktails (#45), from the backend (js/main.js, [#41 cocktails]): the heading's count and prices and a
+     row each, in the bar's order for them. The section stays hidden until there is one to show, so with none the page
+     is as it was; the filter above filters them too, and hides the section when it leaves none. When the backend can't
+     be reached, and without JS, it stays hidden: the note above says so for both -->
+<section class="sec classics" id="classics" aria-labelledby="classics-h" hidden>
+  <div class="inner">
+    <div class="sec-h">
+      <p class="kick">Класически коктейли</p>
+      <h2 class="disp h2" id="classics-h"></h2>
+    </div>
+    <div class="mlist" data-oc-classics></div>
   </div>
 </section>
 <!-- [/#12 cocktails] -->

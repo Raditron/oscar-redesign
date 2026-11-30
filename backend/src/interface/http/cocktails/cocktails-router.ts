@@ -1,10 +1,19 @@
-import { Router } from 'express';
-import type { CocktailService } from '../../../application/cocktails/cocktail-service.ts';
+import { Router, type Request, type Response } from 'express';
+import type { CocktailInput, CocktailService } from '../../../application/cocktails/cocktail-service.ts';
 import { parseBody } from '../validation.ts';
-import { CocktailBody } from './cocktail-body.ts';
+import { CocktailBody, CocktailUploadBody } from './cocktail-body.ts';
 import { adminCocktailJson, publicCocktailJson } from './cocktail-json.ts';
 import { PhotoAltBody, PhotoUploadBody } from './photo-body.ts';
-import { readPhotoUpload } from './photo-upload.ts';
+import { readCocktailUpload, readPhotoUpload } from './photo-upload.ts';
+
+/**
+ * A Cocktail as one Save of the admin form sends it: as JSON, its details alone; as a form upload, its details with a
+ * photo (how a Signature cocktail comes, and how a Classic is made Signature).
+ */
+async function readCocktail(request: Request, response: Response): Promise<CocktailInput> {
+  if (!request.is('multipart/form-data')) return { details: parseBody(CocktailBody, request.body), photo: null };
+  return parseBody(CocktailUploadBody, await readCocktailUpload(request, response));
+}
 
 /**
  * Every route for Cocktails, for guests and for the admin panel. Each handler (a controller) does only HTTP: read the
@@ -27,14 +36,12 @@ export function cocktailsRouter(cocktails: CocktailService): Router {
   });
 
   router.post('/admin/cocktails', async (request, response) => {
-    const details = parseBody(CocktailBody, request.body);
-    const added = await cocktails.add(details);
+    const added = await cocktails.add(await readCocktail(request, response));
     response.status(201).json(adminCocktailJson(added));
   });
 
   router.put('/admin/cocktails/:id', async (request, response) => {
-    const details = parseBody(CocktailBody, request.body);
-    const edited = await cocktails.edit(request.params.id, details);
+    const edited = await cocktails.edit({ id: request.params.id, ...(await readCocktail(request, response)) });
     response.json(adminCocktailJson(edited));
   });
 
@@ -43,24 +50,25 @@ export function cocktailsRouter(cocktails: CocktailService): Router {
     response.status(204).end();
   });
 
-  // The photo has routes of its own: it is a file, sent as a form upload, and it comes after the Cocktail exists.
-  // Each answers with the whole Cocktail, as the other admin routes do, so the panel shows what was saved.
+  // The photo also has routes of its own, to replace it or describe it anew without the details. Each answers with the
+  // whole Cocktail, as the other admin routes do, so the panel shows what was saved.
 
   router.put('/admin/cocktails/:id/photo', async (request, response) => {
     const { file, alt } = parseBody(PhotoUploadBody, await readPhotoUpload(request, response));
-    const changed = await cocktails.setPhoto(request.params.id, file, alt);
+    const changed = await cocktails.setPhoto({ id: request.params.id, photo: { bytes: file, alt } });
     response.json(adminCocktailJson(changed));
   });
 
   router.put('/admin/cocktails/:id/photo/alt', async (request, response) => {
     const alt = parseBody(PhotoAltBody, request.body);
-    const changed = await cocktails.changePhotoAlt(request.params.id, alt);
+    const changed = await cocktails.changePhotoAlt({ id: request.params.id, alt });
     response.json(adminCocktailJson(changed));
   });
 
-  router.delete('/admin/cocktails/:id/photo', async (request, response) => {
-    const changed = await cocktails.removePhoto(request.params.id);
-    response.json(adminCocktailJson(changed));
+  // Always refused (a Signature cocktail keeps its photo, a Classic has none), and kept so the refusal says why. The use
+  // case never returns, so there is no answer to write.
+  router.delete('/admin/cocktails/:id/photo', async (request) => {
+    await cocktails.removePhoto(request.params.id);
   });
 
   return router;

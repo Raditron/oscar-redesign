@@ -10,7 +10,12 @@ import { EventNotFoundError } from '../../../application/events/event-errors.ts'
 import { UnsupportedPhotoError } from '../../../application/ports/photo-store.ts';
 import { VenueSettingsNotFoundError } from '../../../application/venue-settings/venue-settings-errors.ts';
 import { UnknownMenuItemError } from '../../../domain/categories/category.ts';
-import { FeaturedWithoutPhotoError, NoPhotoError } from '../../../domain/cocktails/cocktail.ts';
+import {
+  ClassicFeaturedError,
+  ClassicWithPhotoError,
+  NoPhotoError,
+  SignatureWithoutPhotoError,
+} from '../../../domain/cocktails/cocktail.ts';
 import { DomainError } from '../../../domain/shared/domain-error.ts';
 import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
 import { HttpError } from './http-error.ts';
@@ -42,11 +47,14 @@ export function toHttpError(error: unknown): HttpError | undefined {
   // DomainErrors too, so before the backstop below. There is no photo to describe or take away: what was asked for
   // isn't there, as with an unknown id.
   if (error instanceof NoPhotoError) return new HttpError(404, { code: 'PHOTO_NOT_FOUND', message: error.message });
-  // Like a duplicate slug, a conflict with what is kept: the same request is fine once the Cocktail has a photo, or
-  // once it is off the carousel.
-  if (error instanceof FeaturedWithoutPhotoError) {
-    return new HttpError(409, { code: 'FEATURED_WITHOUT_PHOTO', message: error.message });
+  // A Cocktail's kind and its photo or its place in the carousel don't go together (#45). Like a duplicate slug, a
+  // conflict, each with a code of its own, so the admin panel can say which: a Signature cocktail without a photo, a
+  // Classic with one, a Classic featured.
+  if (error instanceof SignatureWithoutPhotoError) {
+    return new HttpError(409, { code: 'SIGNATURE_WITHOUT_PHOTO', message: error.message });
   }
+  if (error instanceof ClassicWithPhotoError) return new HttpError(409, { code: 'CLASSIC_WITH_PHOTO', message: error.message });
+  if (error instanceof ClassicFeaturedError) return new HttpError(409, { code: 'CLASSIC_FEATURED', message: error.message });
   // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
   // understood and the values are fine, but they clash with what is already kept, which is a conflict.
   if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });

@@ -132,8 +132,8 @@ src/
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
                               (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
     categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
-    cocktails/                Cocktail, its parts (Volume, Photo, BaseSpirit, AccentColour), cocktail-lists.ts,
-                              its repository interface
+    cocktails/                Cocktail (Signature or Classic), its parts (Volume, Photo, BaseSpirit, AccentColour),
+                              cocktail-lists.ts, its repository interface
   application/
     ports/clock.ts             Clock: where "now" comes from
     ports/schedule-provider.ts ScheduleProvider: the bar's WeeklySchedule
@@ -183,7 +183,7 @@ src/
     body-fields.ts             what request bodies are built from, and viaDomain(): a domain refusal as a field's problem
     venue-settings/, categories/, cocktails/
                                each: its body (zod → domain values), its JSON answers and its router
-    cocktails/photo-upload.ts  readPhotoUpload(): the photo's form upload, read by multer
+    cocktails/photo-upload.ts  readPhotoUpload(), readCocktailUpload(): the form uploads with a photo, read by multer
     cocktails/photo-body.ts    the photo's request bodies: the upload's fields, and new alt text
     photos/photos-router.ts    GET /photos/<file>: the photo files, for guests
   seed/
@@ -377,8 +377,8 @@ any `DomainError` → 400 (see "Errors").
 7. **seed**: its step in `src/seed/steps/`, added to the list in `src/seed/seed.ts`, which decides what of its kind
    is already there (for a kind with a slug, the same slug) and adds only the rest. For a kind there are many of,
    `collectionStep` does the work, given the admin path, the content and what "the same" means (`sameSlug`), and,
-   when adding one takes more than a POST, how it is added (`add`: a Cocktail is added, given its photo, then
-   featured).
+   when adding one takes more than a POST, how it is added (`add`: a Cocktail is added with its photo, in one form
+   upload).
 8. **tests**: `tests/domain/` for its rules, `tests/contract/` for its routes.
 
 ## The composition root
@@ -492,14 +492,14 @@ none as a missing key, null where there is no value.
 | #37   | `POST /admin/categories`       | Category           | 201 the admin Category; 400; 409 `DUPLICATE_SLUG`                                              |
 | #37   | `PUT /admin/categories/:id`    | Category           | 200 the admin Category as it now is; 400; 404 `CATEGORY_NOT_FOUND`; 409 `DUPLICATE_SLUG`       |
 | #37   | `DELETE /admin/categories/:id` | none               | 204, no body; 404 `CATEGORY_NOT_FOUND`                                                         |
-| #38   | `GET /public/cocktails`        | none               | 200 `[public Cocktail]`: the ones not hidden                                                   |
-| #38   | `GET /admin/cocktails`         | none               | 200 `[admin Cocktail]`, hidden ones included                                                   |
-| #38   | `POST /admin/cocktails`        | Cocktail           | 201 the admin Cocktail, with no photo yet; 400; 409 `DUPLICATE_SLUG`, `FEATURED_WITHOUT_PHOTO` |
-| #38   | `PUT /admin/cocktails/:id`     | Cocktail           | 200 the admin Cocktail as it now is (its photo unchanged); 400; 404 `COCKTAIL_NOT_FOUND`; 409 `DUPLICATE_SLUG`, `FEATURED_WITHOUT_PHOTO` |
+| #38   | `GET /public/cocktails`        | none               | 200 `[public Cocktail]`: the ones not hidden, the Signature ones first                         |
+| #38   | `GET /admin/cocktails`         | none               | 200 `[admin Cocktail]`, hidden ones included, the Signature ones first                         |
+| #45   | `POST /admin/cocktails`        | Cocktail (JSON), or Cocktail with photo (form upload) | 201 the admin Cocktail; 400; 409 `DUPLICATE_SLUG`, `SIGNATURE_WITHOUT_PHOTO`, `CLASSIC_WITH_PHOTO`, `CLASSIC_FEATURED`; with a photo also 413 `PHOTO_TOO_LARGE`, 415 `UNSUPPORTED_PHOTO` |
+| #45   | `PUT /admin/cocktails/:id`     | Cocktail (JSON), or Cocktail with photo (form upload) | 200 the admin Cocktail as it now is: its photo kept (JSON) or replaced (form), or let go when made Classic, the old file gone; 400; 404 `COCKTAIL_NOT_FOUND`; 409 as `POST`; 413, 415 as `POST` |
 | #38   | `DELETE /admin/cocktails/:id`  | none               | 204, no body, and its photo's file is gone; 404 `COCKTAIL_NOT_FOUND`                           |
-| #42   | `PUT /admin/cocktails/:id/photo` | form upload: `file`, `alt.bg`, `alt.en` | 200 the admin Cocktail with its new photo (the old one's file is gone); 400; 404 `COCKTAIL_NOT_FOUND`; 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
+| #42   | `PUT /admin/cocktails/:id/photo` | form upload: `file`, `alt.bg`, `alt.en` | 200 the admin Cocktail with its new photo (the old one's file is gone); 400; 404 `COCKTAIL_NOT_FOUND`; 409 `CLASSIC_WITH_PHOTO`; 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
 | #42   | `PUT /admin/cocktails/:id/photo/alt` | `{ bg, en }` | 200 the admin Cocktail, its photo described anew; 400; 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` |
-| #42   | `DELETE /admin/cocktails/:id/photo` | none          | 200 the admin Cocktail with `photo: null`; 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND`; 409 `FEATURED_WITHOUT_PHOTO` |
+| #45   | `DELETE /admin/cocktails/:id/photo` | none          | always refused: 409 `SIGNATURE_WITHOUT_PHOTO` (a Signature cocktail keeps its photo); 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` (a Classic has none) |
 | #42   | `GET /photos/<file>`           | none               | 200 the WebP file, kept a year (`immutable`), `nosniff`; 404 `ROUTE_NOT_FOUND`                 |
 
 **Two public menu reads, by the user's decision.** #29 planned one public "menu" read; the user replaced it with
@@ -524,10 +524,13 @@ Category (sent)     { slug, section: "shots" | "sets" | "spirits", name: { bg, e
 admin Category      the same, plus the Category's `id`, and every item's `id` (never null)
 public Category     { slug, name, servingSize, items: [{ name, note, price }] }: visible items only, in order
 
-Cocktail (sent)     { slug, name: "Tarator", slogan: { bg, en }, description: { bg, en }, ingredients: { bg, en },
-                      baseSpirit, volumeMl: 280, price: cents, accentColour, featured: boolean, hidden: boolean,
-                      position: 1… }
-admin Cocktail      the same, plus `id` and `photo`:
+Cocktail (sent)     { slug, name: "Tarator", signature: boolean, slogan: { bg, en } | null,
+                      description: { bg, en } | null, ingredients: { bg, en }, baseSpirit, volumeMl: 280, price: cents,
+                      accentColour | null, featured: boolean, hidden: boolean, position: 1… }
+                      A Signature cocktail (signature: true) sends slogan, description and accentColour; a Classic may
+                      leave them out or send null.
+Cocktail with photo a form upload: `details` (the Cocktail as JSON text), `file` (the photo), `alt.bg`, `alt.en`
+admin Cocktail      the Cocktail, plus `id` and `photo` (a Signature cocktail's; null for a Classic):
                       { path: "photos/3f2a9c….webp", width: 1120, height: 1132, alt: { bg, en } } | null
 public Cocktail     the same without `id`, `hidden` and `position` (the list's order is the position)
 ```
@@ -536,8 +539,10 @@ A photo's `path` is from the backend's own root: the site puts the backend's add
 a path, not a full address, because behind a host's proxy the backend can't be sure of its own. `width` and `height`
 are the file's, for the `<img>`, so the page keeps the photo's space before the file arrives.
 
-- **Order.** Categories: each Section's by position. Cocktails: by position. Items: the order sent. Where positions
-  are equal, any order, as long as it is the same on every load (an Event's list uses its ids; choose your own).
+- **Order.** Categories: each Section's by position. Cocktails: the Signature ones by position, then the Classic ones
+  by theirs; each kind counts its positions on its own, so a Signature cocktail and a Classic may both be 1 (#45).
+  Items: the order sent. Where positions are equal, any order, as long as it is the same on every load (an Event's
+  list uses its ids; choose your own).
 - **Items** belong to their Category. In a `PUT`, an item sent with its `id` stays that item, a `null` id makes a new
   one, and an item left out is removed. A `POST` has no items yet to name, so every id in it is null. An id the
   Category doesn't have, or the same id twice, is 400 `VALIDATION_FAILED` with a detail on that item's id
@@ -545,8 +550,9 @@ are the file's, for the `<img>`, so the page keeps the photo's space before the 
   given twice; an id the Category doesn't have depends on the Category as saved, so no schema can see it, and
   `toHttpError` puts the Category's refusal (`UnknownMenuItemError`, which says which item) on that id.
 - **An unconfirmed price** is `null`; a price of `0` is a price. A Cocktail's price is never null.
-- **The carousel copy lives on the Cocktail**, by the user's decision: `slogan` and `description` are required, so
-  any Cocktail can be featured.
+- **The carousel copy lives on the Cocktail**, by the user's decision: a Signature cocktail's `slogan`,
+  `description` and `accentColour` are required, so any Signature cocktail can be featured. A Classic needs none
+  (#45): left out or null, they are kept as null.
 - **Validation** is 400 `VALIDATION_FAILED` with a `details` entry per problem, each with a message for the Admin,
   named by the field's path (`happyHour.discountPercent`, `weeklySchedule.saturday.closesAt`, `items.1.price`). A
   test asks only for a detail on the field it broke or on a field inside it, so a rule across fields (a day that
@@ -574,9 +580,18 @@ or what keeps the site working:
   a page of the site that doesn't exist. Where it leads is the Admin's business.
 - **A happy hour starts before it ends, on the same evening:** `OC.status` in js/main.js compares the minutes since
   that evening's midnight, so a window across midnight would never show on the open-now line.
-- **A featured Cocktail has a photo** (the user's decision, #42): the home page carousel shows each one by its photo.
-  Featuring one without a photo, or taking the photo of a featured one away, is 409 `FEATURED_WITHOUT_PHOTO`. A new
-  Cocktail has no photo, so the admin panel (and the seed) adds it, uploads its photo, then features it.
+- **A Signature cocktail always has a photo; a Classic never has one, and is never featured** (the user's decisions,
+  #45, which replace #42's "a featured Cocktail has a photo"). The menu card and the carousel show a Signature
+  cocktail by its photo; a Classic is a row of the menu's classics list. So a new Signature cocktail comes with its
+  photo, in one form upload (the admin panel and the seed add it so, featured at once if it is to be); its photo can
+  be replaced, never taken away; a Classic made Signature brings its photo in the same form upload; a Signature
+  cocktail made Classic lets its photo go, and the file goes too. Breaking one is 409: `SIGNATURE_WITHOUT_PHOTO`,
+  `CLASSIC_WITH_PHOTO` or `CLASSIC_FEATURED`. The details and the photo are checked as one body, so one 400 names
+  every field of both.
+- **A document stored before #45** has no `signature`: every Cocktail was a Signature one then, so it reads as one.
+  One that breaks a rule (a Signature cocktail without a photo, which #42 allowed when it was not featured) is never
+  read as a Cocktail: the list it is in answers 500 and the backend logs which document. Check for such documents
+  before deploying #45 over a database an Admin has used.
 - **A photo's alt text comes with it**, required in both languages; with no photo there is no alt text. They are one
   value, `Photo`, so neither can be there without the other.
 - **A photo's file name is one plain name** (letters, digits, `-`, `_`, one extension): it ends up in a path on disk
@@ -617,35 +632,39 @@ the service that asks the repository, never in one instance.
 ## Cocktail photos (#42)
 
 An Admin uploads a Cocktail's photo from the admin panel; the backend makes it ready for the site, keeps it as a
-file in one folder on its own disk, `PHOTOS_DIR`, and serves it from there at `/photos/<file>`. Photos are optional.
-Each layer does its own part:
+file in one folder on its own disk, `PHOTOS_DIR`, and serves it from there at `/photos/<file>`. Since #45 a Signature
+cocktail always has its photo and a Classic never has one. Each layer does its own part:
 
 - **domain.** `Photo` (`domain/cocktails/photo.ts`) is a value: its file's name, its width and height, and its alt
-  text. A `Cocktail` has one or none (`photo: Photo | null`), outside its details, since a photo is uploaded on its
-  own once the Cocktail exists. Its methods `setPhoto`, `changePhotoAlt` and `removePhoto` keep its rule: a featured
-  Cocktail has a photo.
+  text. A `Cocktail` has one or none (`photo: Photo | null`), outside its details, since a photo is a file. A new
+  Signature cocktail is created with it (`Cocktail.create({ details, photo })`), and an edit may bring a new one
+  (`edit({ details, photo })`, how a Classic is made Signature). `setPhoto`, `changePhotoAlt` and `removePhoto` keep
+  its rules: a Signature cocktail has a photo, a Classic has none (so `removePhoto` is always refused).
 - **application.** The `PhotoStore` port (`application/ports/photo-store.ts`): `keep(upload)` makes an upload into a
   photo and keeps it under a new name, refusing anything but a JPEG, PNG or WebP with `UnsupportedPhotoError`, and
   `discard(file)` removes one as well as it can, and never fails. `CocktailService` orders the two kinds of save, a
   file and a document, which no one save covers: keep the new file, save the Cocktail, then discard the file it no
-  longer uses. A Cocktail never points at a missing file; if its save fails, the new file is discarded again; deleting
-  a Cocktail discards its photo. Since discarding never fails, a saved change is always answered as saved, and a failed
+  longer uses. A Cocktail never points at a missing file; if the Cocktail refuses the photo or its save fails, the new
+  file is discarded again; deleting a Cocktail, or making it Classic, discards its photo. Since discarding never fails, a saved change is always answered as saved, and a failed
   save with its own error.
 - **infrastructure.** `DiskPhotoStore` (`infrastructure/photos/`) runs each upload through sharp: judged by its own
   bytes, never its name; refused past 100 million pixels before it is decoded; turned upright as the camera was held;
   shrunk to at most 1120 px wide (twice the 560 CSS pixels the site shows it at), never enlarged; sRGB; WebP at
   quality 80; and every bit of metadata, a phone's EXIF and GPS position included, left behind. Each file gets a
   random name (`<uuid>.webp`) that is never reused. A file it can't remove (the disk refuses) is logged and left.
-- **interface.** `readPhotoUpload` (`interface/http/cocktails/photo-upload.ts`) reads the form upload with multer, in
-  memory, stopping at 10 MB (413 `PHOTO_TOO_LARGE`), and reads the whole form even when the photo is in a field of
-  another name; `PhotoUploadBody` (`photo-body.ts`) then requires the file and both alt texts, so one 400 names every
-  field that is missing. `photosRouter` (`interface/http/photos/`) serves the folder: since a name never changes
+- **interface.** `readPhotoUpload` and `readCocktailUpload` (`interface/http/cocktails/photo-upload.ts`) read a form
+  upload with multer, in memory, stopping at 10 MB (413 `PHOTO_TOO_LARGE`) and at a text field over 100 kB, the size
+  a JSON body is held to (413 `BODY_TOO_LARGE`), and read the whole form even when the
+  photo is in a field of another name; `PhotoUploadBody` (`photo-body.ts`) then requires the file and both alt texts,
+  and `CocktailUploadBody` (`cocktail-body.ts`) those and the Cocktail's details (JSON text in `details`), by the same
+  field names as a JSON body, so one 400 names every field that is missing. `photosRouter` (`interface/http/photos/`) serves the folder: since a name never changes
   content, with `Cache-Control: public, max-age=31536000, immutable` (a return visit loads every photo from the
   browser's own cache) and `X-Content-Type-Options: nosniff`.
 - **outer shell.** `config.ts` reads `PHOTOS_DIR` (required, made absolute), and `checkPhotosDir`, run by `main.ts`
   at startup, refuses a folder that isn't there or can't be written to. It never makes the folder: on a host, a
   missing one usually means the persistent disk isn't mounted there. The seed uploads the site's 13 photos
-  (`src/seed/photos/`, copied from the site's `assets/img/cocktails/`) through the photo route, as an Admin would.
+  (`src/seed/photos/`, copied from the site's `assets/img/cocktails/`), each with its Cocktail in one form upload, as
+  an Admin would.
 
 **Running it on a host.** The photos are data, like the database, and live outside it:
 
@@ -656,8 +675,9 @@ Each layer does its own part:
 - Run one copy of the backend. A second one would have its own, empty folder (as it would have its own failed-login
   counts).
 - Nothing was deployed before photos, so there is no migration: a database seeded before this change (with
-  `imagePath` and `imageAlt`) is dropped and seeded again. Read back, such a document has no photo, and a featured
-  one is refused, like any document that breaks a rule.
+  `imagePath` and `imageAlt`) is dropped and seeded again. Read back, such a document has no `signature`, so it is a
+  Signature cocktail, and no photo, which a Signature cocktail always has: it is refused, like any document that
+  breaks a rule.
 
 Known limits, accepted for now:
 
@@ -665,10 +685,6 @@ Known limits, accepted for now:
   folder, used by nothing. The same one-Admin assumption as slug uniqueness.
 - **A file that can't be removed** (the disk refuses): the change is saved and answered as usual, and the file stays
   in the folder, used by nothing. The backend logs its name, so it can be removed by hand.
-- **A seed run cut short between adding a Cocktail and featuring it** (its upload refused, the backend gone) leaves
-  that Cocktail without its photo, not featured. A forced run skips it, since its slug is there and the seed never
-  changes what is there (an Admin may have taken that photo away on purpose). To repair it, delete that Cocktail
-  (`DELETE /admin/cocktails/:id`) and run the seed again with `--force`, or drop the database and seed it afresh.
 
 ## Admin access: where auth sits in the layers
 
@@ -796,8 +812,10 @@ Every error response, from every route, has the same JSON body:
 | 404        | no VenueSettings saved yet                                                     | `VENUE_SETTINGS_NOT_FOUND`      |
 | 404        | a Cocktail with no photo, asked to describe or take away its photo             | `PHOTO_NOT_FOUND`               |
 | 409        | a slug another Category (or another Cocktail) already has                      | `DUPLICATE_SLUG`                |
-| 409        | a featured Cocktail without a photo: featuring one, or taking its photo away   | `FEATURED_WITHOUT_PHOTO`        |
-| 413        | a body over 100 kB                                                             | `BODY_TOO_LARGE`                |
+| 409        | a Signature cocktail without a photo: added or made Signature without one, or its photo taken away | `SIGNATURE_WITHOUT_PHOTO` |
+| 409        | a Classic cocktail with a photo: added, changed or given one                   | `CLASSIC_WITH_PHOTO`            |
+| 409        | a Classic cocktail featured                                                    | `CLASSIC_FEATURED`              |
+| 413        | a body over 100 kB, or a text field of a form upload over 100 kB               | `BODY_TOO_LARGE`                |
 | 413        | a photo upload over 10 MB                                                      | `PHOTO_TOO_LARGE`               |
 | 415        | a photo upload that isn't a JPEG, PNG or WebP image (judged by its bytes)      | `UNSUPPORTED_PHOTO`             |
 | 400 or 415 | a body the parser can't read otherwise (e.g. 415: not UTF-8), with its status  | `UNREADABLE_BODY`               |
@@ -900,7 +918,7 @@ line; a program (the browser suite) imports and calls it.
 
 Tests check behaviour only through public boundaries, never internal classes, method calls or database documents,
 so the code behind them can be refactored freely. Each test runs against the real composition root, or the real
-domain objects.
+domain objects. One exception is named below: the stored-documents tests.
 
 - **`tests/domain/`: the domain layer.** Value objects and aggregates on their own, with no HTTP, no database and no
   clock: what each allows and what it refuses (each refusal checked by its own error class), ServiceNight across
@@ -912,6 +930,11 @@ domain objects.
   backs it up: which files are there, named as `GET /photos/<file>` serves them, and, to stand in for a disk that
   refuses to remove one, a folder put in a file's place. They read what the backend logs through the logger handed
   to `composeApp`.
+  **The one exception: `stored-cocktails.test.ts`** writes documents straight into the database (`insertMany`), then
+  reads them back only over HTTP. It checks how documents an older backend stored are read (a Cocktail with no
+  `signature`, from before #45) and that a document breaking a rule is refused, and no request can store either:
+  the admin API stores only what today's rules allow. Its documents are written out by hand in the test, never made
+  with the backend's own mapping, so a change to that mapping can't make the test agree with it.
 - **`tests/config/`: starting up.** The environment goes in; either a refusal comes out, naming every variable to
   fix, or a backend that runs. `src/main.ts` is started as a real process (under Node's own type stripping, so no
   build is needed) to check both. Each malformed value is then checked through `loadConfig` alone, because its

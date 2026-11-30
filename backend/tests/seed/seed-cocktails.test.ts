@@ -43,16 +43,16 @@ describe('seed: the Cocktails', () => {
     }
   });
 
-  it('gives guests all thirteen, every one featured, from 6 to 12 €, with the filter counts the menu shows', async () => {
+  it('gives guests all thirteen, every one a featured Signature cocktail and no Classic, from 6 to 12 €, with the filter counts the menu shows', async () => {
     const { url, api } = await startTestBackend();
     await seed({ backendUrl: url, password: ADMIN_PASSWORD });
 
     const response = await api.get('/public/cocktails');
 
     expectStatus(response, 200);
-    const cocktails: { baseSpirit: string; price: number; featured: boolean }[] = response.body;
+    const cocktails: { baseSpirit: string; price: number; featured: boolean; signature: boolean }[] = response.body;
     expect(cocktails).toHaveLength(13);
-    expect(cocktails.every((cocktail) => cocktail.featured)).toBe(true);
+    expect(cocktails.every((cocktail) => cocktail.signature && cocktail.featured)).toBe(true);
     const prices = cocktails.map((cocktail) => cocktail.price);
     expect([Math.min(...prices), Math.max(...prices)]).toEqual([600, 1200]);
     const count = (spirit: string) => cocktails.filter((cocktail) => cocktail.baseSpirit === spirit).length;

@@ -60,10 +60,20 @@ Category.
 _Avoid_: product, drink, entry
 
 **Cocktail**:
-One of the bar's signature cocktails, shown with its photo (if it has one), ingredients, base spirit, volume, price
-and accent colour, and, in the home page carousel, its slogan and description. Only a Cocktail with a photo can be
-featured.
-_Avoid_: drink, signature (on its own), recipe
+One of the bar's cocktails, with a name, ingredients, base spirit, volume and price: a Signature cocktail or a Classic
+cocktail.
+_Avoid_: drink, recipe, "a signature" for a Signature cocktail in prose (code names may shorten it: `signature`,
+`SignatureWithoutPhotoError`, `SIGNATURE_WITHOUT_PHOTO`)
+
+**Signature cocktail**:
+A Cocktail of Oscar's own, shown on the menu as a card with its photo and accent colour, and the one kind that can be
+featured, with its slogan and description. It always has a photo.
+_Avoid_: authored, house cocktail, featured cocktail (featured is one Signature cocktail can be)
+
+**Classic cocktail**:
+A Cocktail every bar has (a Negroni, a Daiquiri), shown on the menu as one row of the classics list: "Negroni · 120
+ml", its ingredients and its price. It has no photo, slogan, description or accent colour, and is never featured.
+_Avoid_: standard, regular, simple cocktail
 
 **Volume**:
 How much a Cocktail holds, in whole millilitres: 280.
@@ -71,7 +81,8 @@ _Avoid_: size, serving size (that belongs to a Category), ml (on its own)
 
 **Photo**:
 A Cocktail's picture, uploaded by an Admin and kept by the backend as a file in its photos folder: the file's name
-("3f2a9c….webp"), its width and height in pixels, and its alt text. A Cocktail has one or none.
+("3f2a9c….webp"), its width and height in pixels, and its alt text. A Signature cocktail always has one, which can be
+replaced but never taken away; a Classic cocktail has none.
 _Avoid_: image, picture, image path (the site's own images before #42)
 
 **Alt text**:
@@ -85,11 +96,12 @@ filter the cocktails by it.
 _Avoid_: alcohol, type, category
 
 **Accent colour**:
-The drink colour from the site's design that a Cocktail is shown in, one of a fixed set.
+The drink colour from the site's design that a Signature cocktail is shown in, one of a fixed set.
 _Avoid_: theme, tint
 
 **Featured**:
-Said of a Cocktail that appears in the home page carousel, with the slogan and description it carries for it.
+Said of a Signature cocktail that appears in the home page carousel, with the slogan and description it carries
+for it. A Classic cocktail never is.
 _Avoid_: highlighted, promoted, pinned
 
 **Slug**:
@@ -98,8 +110,8 @@ The short name a Category or a Cocktail goes by in the site's addresses, the men
 _Avoid_: id (that is its identity, which never changes), key, handle
 
 **Position**:
-Where a Category stands among the Categories of its Section, or a Cocktail among the Cocktails: the bar's chosen
-order, counted from 1.
+Where a Category stands among the Categories of its Section, or a Cocktail among the Cocktails of its kind (the
+Signature ones, or the Classic ones): the bar's chosen order, counted from 1.
 _Avoid_: order, index, rank, sort order
 
 **Hidden**:

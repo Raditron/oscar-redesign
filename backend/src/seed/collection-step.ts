@@ -15,8 +15,8 @@ export interface CollectionStepOptions<T, Listed = T> {
   /** Whether one already there is the same as one of the site's, so the seed skips it. */
   readonly isSame: (there: Listed, site: T) => boolean;
   /**
-   * How one of the site's is added, when it takes more than POSTing it to `path` (the default): a Cocktail is added,
-   * then given its photo, then featured.
+   * How one of the site's is added, when it takes more than POSTing it to `path` as JSON (the default): a Cocktail is
+   * added with its photo, in one form upload.
    */
   readonly add?: (api: AdminApi, site: T) => Promise<void>;
 }

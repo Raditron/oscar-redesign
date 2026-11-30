@@ -677,6 +677,8 @@ body{margin:0;background:#000}
 .catnav{position:sticky;top:calc(var(--stick-top,0px) + var(--hdr-h,64px));z-index:15;background:color-mix(in srgb,var(--ink-0) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .catnav .chips{flex-wrap:nowrap;overflow-x:auto;padding-block:var(--s-3);scrollbar-width:none;margin-inline:calc(var(--gutter) * -1);padding-inline:var(--gutter)}
 .catnav .chips::-webkit-scrollbar{display:none}
+/* the classic cocktails' chip, while their section is hidden (#45): the chip's display would outrank hidden */
+.catnav .chip[hidden]{display:none}
 /* [/#12 catbar] */
 
 /* [#12 cocktails] components.css: base-spirit filter, cocktail cards */
@@ -714,6 +716,12 @@ body{margin:0;background:#000}
   .cc-well img{transition:transform var(--dur-2) var(--ease-out)}
   .cc:hover .cc-well img,.cc:focus-within .cc-well img{transform:translateY(-8px) scale(1.03)}   /* the glass lifts toward the light */
 }
+/* a pick no signature cocktail is on hides their cards (#45; the grid's display would outrank hidden) */
+.cc-grid[hidden]{display:none}
+/* the classic cocktails (#45): the menu's rows ([#13 shots] "menu list"), right under the signature cards, which already
+   leave a section's room below them. A row the filter leaves out is hidden (the row's display would outrank hidden) */
+.classics{padding-top:0}
+.classics .mrow[hidden]{display:none}
 /* [/#12 cocktails] */
 
 /* [#13 shots] components.css: shots and shot sets */

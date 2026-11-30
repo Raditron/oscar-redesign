@@ -1,8 +1,10 @@
 // #41 The signature cocktails come from the backend. On the menu: the cards, the base-spirit chips and their counts,
 // and the heading's count and prices. On the home page: the story's count, the carousel (the featured ones), and the
-// index (all of them) with its count. A cocktail with no photo, or whose photo doesn't load, shows a stand-in in the
-// photo's place. And the admin panel's Cocktails section, where the bar's staff add, change, reorder, hide, feature
-// and delete them, and upload their photos. Both languages on the public pages; the panel speaks Bulgarian only.
+// index (all of them) with its count. A cocktail whose photo doesn't load shows a stand-in in the photo's place. And
+// the admin panel's Cocktails section, where the bar's staff add, change, reorder, hide, feature and delete them, and
+// upload their photos. Both languages on the public pages; the panel speaks Bulgarian only.
+// (#45 made every one of these a signature cocktail, which always has its photo; the classic ones, with none, are
+// tests/45-classics.spec.js's.)
 //
 // The pages read GET /public/cocktails. A test that needs other cocktails than the seed's either changes the shared
 // backend's answer on its way to the page (as the backend would answer once the admin had changed them so), or, where
@@ -279,13 +281,12 @@ test('no cocktail is left in the pages\' HTML, and the old cocktail images are g
   expect(fs.readdirSync(path.join(REPO, 'assets', 'img', 'cocktails'))).toEqual(['blue.webp']);
 });
 
-test.describe('the stand-in, where a cocktail has no photo or its photo doesn\'t load', () => {
-  // Tarator has no photo; Blue's'our's is gone from the backend's photos folder, so it doesn't load
-  const withoutPhotos = all => all.map(c => {
-    if (c.slug === 'tarator') return { ...c, photo: null };
-    if (c.slug === 'blue') return { ...c, photo: { ...c.photo, path: 'photos/no-such-photo.webp' } };
-    return c;
-  });
+test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
+  // Tarator's and Blue's'our's photos are gone from the backend's photos folder, so they don't load. (A cocktail with
+  // no photo at all would be a classic one, a row with no picture: tests/45-classics.spec.js.)
+  const withoutPhotos = all => all.map(c => (['tarator', 'blue'].includes(c.slug)
+    ? { ...c, photo: { ...c.photo, path: `photos/no-such-${c.slug}.webp` } }
+    : c));
 
   /** The arch a glass or its stand-in stands in front of (a locator): its well's frame, the ::before, as drawn. */
   const archBehind = glass => glass.evaluate(el => {
@@ -304,7 +305,7 @@ test.describe('the stand-in, where a cocktail has no photo or its photo doesn\'t
       const arch = await archBehind(cards.filter({ has: page.getByRole('heading', { name: 'Machree', exact: true }) }).locator('img'));
       expect(arch.content, 'an arch behind the photo').not.toBe('none');
       for (const [slug, name, alt, drink] of [
-        ['tarator', 'Tarator', 'Tarator', GARDEN],
+        ['tarator', 'Tarator', { bg: 'Tarator: водка, Скинос, лимон, битер', en: 'Tarator: vodka, Skinos, lemon, bitters' }[lang], GARDEN],
         ['blue', 'Blue’s’our', { bg: 'Blue’s’our: ром, блу кюрасао, лимон, битер от лайка', en: 'Blue’s’our: rum, blue curaçao, lemon, chamomile bitters' }[lang], CURACAO]
       ]) {
         const card = cards.filter({ has: page.getByRole('heading', { name, exact: true }) });
@@ -411,7 +412,8 @@ const PHOTO = path.join(REPO, 'assets', 'img', 'cocktails', 'blue.webp');
 
 const section = page => page.getByRole('region', { name: 'Коктейли' });
 const form = page => section(page).getByRole('form', { name: /коктейл/ });
-const list = page => section(page).getByRole('list', { name: /^Всички коктейли/ });
+// the signature cocktails' list (#45 added the classic ones' under it: tests/45-classics.spec.js)
+const list = page => section(page).getByRole('list', { name: /^Авторски/ });
 const row = ({ page, name }) => list(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 
@@ -429,7 +431,7 @@ async function edit({ page, name }) {
   await expect(form(page)).toHaveAccessibleName('Промяна на коктейл');
 }
 
-/** Fill in what a new cocktail needs, for one called `name`: no photo, off the home page. */
+/** Fill in what a new signature cocktail needs, for one called `name`, its photo included (#45): off the home page. */
 async function fillNewCocktail({ page, name }) {
   const f = form(page);
   await expect(f).toHaveAccessibleName('Нов коктейл');
@@ -444,6 +446,9 @@ async function fillNewCocktail({ page, name }) {
   await f.getByLabel('Цвят').selectOption({ label: 'Шампанско' });
   await f.getByLabel('Обем, ml').fill('150');
   await f.getByLabel('Цена, €').fill('9,50');
+  await f.getByLabel('Снимка', { exact: true }).setInputFiles(PHOTO);
+  await f.getByLabel('Описание на снимката на български').fill(`${name}: джин, бял вермут, сузе`);
+  await f.getByLabel('Описание на снимката на английски').fill(`${name}: gin, white vermouth, Suze`);
 }
 
 /** Every cocktail, as the backend has it for the admin: in the bar's order, hidden ones too. */
@@ -554,53 +559,51 @@ test.describe('the admin panel: Cocktails', () => {
     await expect(page.locator('#tarator').getByRole('img')).toHaveAccessibleName('Tarator: зелена чаша с краставица и копър');
   });
 
-  test('a new cocktail whose photo the backend refuses is added all the same, off the home page; a second Save finishes it, and adds nothing twice', async ({ page, privateBackend }) => {
+  // (#45) A signature cocktail comes with its photo, in one call: a photo the backend refuses adds nothing
+  test('a new cocktail whose photo the backend refuses is not added: the panel says why under the photo; with a photo it takes, one Save adds it, once', async ({ page, privateBackend }) => {
     await openCocktails({ page, backend: privateBackend });
     await fillNewCocktail({ page, name: 'Negroni Bianco' });
     const f = form(page);
     // a file named as a photo, which is no photo
     await f.getByLabel('Снимка', { exact: true }).setInputFiles({ name: 'negroni.webp', mimeType: 'image/webp', buffer: Buffer.from('not a photo') });
-    await f.getByLabel('Описание на снимката на български').fill('Negroni Bianco: джин, бял вермут, сузе');
-    await f.getByLabel('Описание на снимката на английски').fill('Negroni Bianco: gin, white vermouth, Suze');
     await f.getByLabel('В началната страница').check();
     await f.getByRole('button', { name: 'Добави коктейл' }).click();
 
     await expect(f.getByLabel('Снимка', { exact: true })).toHaveAccessibleDescription(/Снимката трябва да е JPEG, PNG или WebP\.$/);
-    await expect(f.getByRole('alert')).toHaveText('Коктейлът е добавен, но не всичко е запазено: поправи отбелязаното и запази пак.');
-    await expect(f, 'the form changes the one added now').toHaveAccessibleName('Промяна на коктейл');
-    await expect(row({ page, name: 'Negroni Bianco' })).toContainText('без снимка');
-    expect((await stored(privateBackend)).filter(c => c.slug === 'negroni-bianco')).toMatchObject([{ featured: false, photo: null }]);
+    await expect(f, 'still a new one').toHaveAccessibleName('Нов коктейл');
+    expect(await stored(privateBackend), 'nothing added').toHaveLength(13);
 
     await f.getByLabel('Снимка', { exact: true }).setInputFiles(PHOTO);
-    await f.getByRole('button', { name: 'Запази промените' }).click();
-    await expect(said({ page, text: 'Коктейлът е запазен.' })).toBeVisible();
+    await f.getByRole('button', { name: 'Добави коктейл' }).click();
+    await expect(said({ page, text: 'Коктейлът е добавен.' })).toBeVisible();
     const all = await stored(privateBackend);
     expect(all, 'the seed\'s thirteen and the one added').toHaveLength(14);
-    expect(all.filter(c => c.slug === 'negroni-bianco')).toMatchObject([{ featured: true, position: 14, photo: { width: 560, height: 566 } }]);
+    expect(all.filter(c => c.slug === 'negroni-bianco')).toMatchObject([{ signature: true, featured: true, position: 14, photo: { width: 560, height: 566 } }]);
   });
 
-  test('changing a cocktail: when its new photo is saved but the rest isn\'t, the panel says the photo is saved; a second Save finishes without sending it again', async ({ page, privateBackend }) => {
+  // (#45) The new photo goes with the details, in one call: never one saved without the other
+  test('changing a cocktail and its photo is one call: when it fails, neither is saved; a second Save saves both', async ({ page, privateBackend }) => {
     const before = await storedOne({ backend: privateBackend, slug: 'machree' });
-    const uploads = [];
-    page.on('request', r => { if (r.method() === 'PUT' && r.url().endsWith('/photo')) uploads.push(r.url()); });
+    const sent = [];
+    page.on('request', r => { if (r.method() === 'PUT') sent.push(new URL(r.url()).pathname); });
     await openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Machree' });
-    // the photo goes through; the cocktail's own details find no backend
+    // the cocktail's address finds no backend
     const details = `${privateBackend.url}/admin/cocktails/${before.id}`;
     await page.route(details, route => route.abort('connectionrefused'));
     await form(page).getByLabel('Цена, €').fill('9');
     await form(page).getByLabel('Снимка', { exact: true }).setInputFiles(PHOTO);
     await form(page).getByRole('button', { name: 'Запази промените' }).click();
-    await expect(form(page).getByRole('alert')).toHaveText('Снимката е запазена, но останалото не е: няма връзка със сървъра. Провери интернета и опитай пак.');
-    const between = await storedOne({ backend: privateBackend, slug: 'machree' });
-    expect(between.photo.path, 'the new photo').not.toBe(before.photo.path);
-    expect(between.price, 'the price as it was').toBe(before.price);
+    await expect(form(page).getByRole('alert')).toHaveText('Не е запазено: няма връзка със сървъра. Провери интернета и опитай пак.');
+    expect(await storedOne({ backend: privateBackend, slug: 'machree' }), 'as it was, photo and price').toEqual(before);
 
     await page.unroute(details);
     await form(page).getByRole('button', { name: 'Запази промените' }).click();
     await expect(said({ page, text: 'Коктейлът е запазен.' })).toBeVisible();
-    expect(await storedOne({ backend: privateBackend, slug: 'machree' })).toMatchObject({ price: 900, photo: between.photo });
-    expect(uploads, 'the photo, sent once').toHaveLength(1);
+    const after = await storedOne({ backend: privateBackend, slug: 'machree' });
+    expect(after).toMatchObject({ price: 900, photo: { width: 560, height: 566 } });
+    expect(after.photo.path, 'the new photo').not.toBe(before.photo.path);
+    expect(sent, 'each Save, one call to the cocktail, the photo with it').toEqual([`/admin/cocktails/${before.id}`, `/admin/cocktails/${before.id}`]);
   });
 
   test('when the others can\'t make room for a place typed, the panel says the cocktail is saved but the order isn\'t; a second Save finishes it', async ({ page, privateBackend }) => {
@@ -626,9 +629,10 @@ test.describe('the admin panel: Cocktails', () => {
     await page.clock.pauseAt(new Date(Date.now() + 1000));
     await openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Tarator' });
-    // the photo is on its way, and no answer comes
-    await page.route(`${privateBackend.url}/admin/cocktails/*/photo`, () => { /* never answers */ });
-    const uploading = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/photo'));
+    // the photo is on its way, with the details (#45), and no answer comes
+    const tarator = `${privateBackend.url}/admin/cocktails/${(await storedOne({ backend: privateBackend, slug: 'tarator' })).id}`;
+    await page.route(tarator, () => { /* never answers */ });
+    const uploading = page.waitForRequest(r => r.method() === 'PUT' && r.url() === tarator);
     await form(page).getByLabel('Снимка', { exact: true }).setInputFiles(PHOTO);
     const saveButton = form(page).getByRole('button', { name: 'Запази промените' });
     await saveButton.click();
@@ -639,33 +643,6 @@ test.describe('the admin panel: Cocktails', () => {
     await page.clock.runFor(100);
     await expect(form(page).getByRole('alert')).toHaveText('Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.');
     await expect(saveButton).toBeEnabled();
-  });
-
-  test('removing the photo of a cocktail on the home page shows the backend\'s refusal; off the home page, it goes, and the menu shows the stand-in', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
-    await edit({ page, name: 'Tarator' });
-    await form(page).getByRole('button', { name: 'Махни снимката' }).click();
-    const ask = page.getByRole('dialog', { name: 'Изтриване' });
-    await expect(ask).toContainText('Да изтрия ли снимката на „Tarator“?');
-    await ask.getByRole('button', { name: 'Изтрий' }).click();
-    await expect(form(page).getByRole('alert').filter({ hasText: /снимката не е махната/i })).toHaveText(
-      'Снимката не е махната: коктейлът е в началната страница, а там всеки е със снимка. Първо махни отметката „В началната страница“ и запази.');
-    expect((await storedOne({ backend: privateBackend, slug: 'tarator' })).photo).not.toBeNull();
-
-    await form(page).getByLabel('В началната страница').uncheck();
-    await form(page).getByRole('button', { name: 'Запази промените' }).click();
-    await expect(said({ page, text: 'Коктейлът е запазен.' })).toBeVisible();
-    await edit({ page, name: 'Tarator' });
-    await form(page).getByRole('button', { name: 'Махни снимката' }).click();
-    await page.getByRole('dialog', { name: 'Изтриване' }).getByRole('button', { name: 'Изтрий' }).click();
-    await expect(said({ page, text: 'Снимката е махната.' })).toBeVisible();
-    expect(await storedOne({ backend: privateBackend, slug: 'tarator' })).toMatchObject({ photo: null, featured: false });
-    await expect(row({ page, name: 'Tarator' })).toContainText('без снимка');
-
-    await H.openPage(page, '/mainmenu/index.html', { backend: privateBackend.url });
-    const card = page.locator('#tarator');
-    await expect(card.getByRole('img', { name: 'Tarator', exact: true })).toBeVisible();
-    await expect(card.locator('img')).toHaveCount(0);
   });
 
   test('every base spirit and every accent colour the panel offers saves, and they are the backend\'s', async ({ page, privateBackend }) => {
@@ -776,7 +753,8 @@ test.describe('the admin panel: Cocktails', () => {
     await expect(f.getByLabel('Име')).toBeFocused();
     await expect(f.getByLabel('Цена, €')).toHaveAccessibleDescription(/Напиши цената в евро, например 8 или 8,50\.$/);
     await expect(f.getByLabel('Слоган на английски')).toHaveAccessibleDescription('Напиши слогана на английски.');
-    await expect(f.getByLabel('В началната страница')).toHaveAccessibleDescription(/Само коктейл със снимка/);
+    // a new signature cocktail comes with its photo (#45)
+    await expect(f.getByLabel('Снимка', { exact: true })).toHaveAccessibleDescription(/Избери снимка: JPEG, PNG или WebP, до 10 MB\.$/);
     expect(await stored(privateBackend), 'nothing added').toHaveLength(13);
     expect(await fits(), 'no sideways scroll with the errors showing').toBe(true);
     await H.expectNoSeriousA11yViolations(page);

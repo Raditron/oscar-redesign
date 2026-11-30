@@ -27,19 +27,26 @@ export interface CocktailDocument {
   readonly _id: string;
   readonly slug: string;
   readonly name: string;
-  readonly slogan: PlainLocalizedText;
-  readonly description: PlainLocalizedText;
+  /**
+   * Left out by a document saved before Classic cocktails existed (#45), when every Cocktail was a Signature one: it
+   * reads as one (and, with no photo, is refused like any document that breaks a rule).
+   */
+  readonly signature?: boolean;
+  /** null for a Classic with none, as are the description and the accent colour. */
+  readonly slogan: PlainLocalizedText | null;
+  readonly description: PlainLocalizedText | null;
   readonly ingredients: PlainLocalizedText;
   readonly baseSpirit: string;
   readonly volumeMl: number;
   readonly priceCents: number;
-  readonly accentColour: string;
+  readonly accentColour: string | null;
   readonly featured: boolean;
   readonly hidden: boolean;
   readonly position: number;
   /**
    * null when it has no photo. A document saved before photos were uploaded has `imagePath` and `imageAlt` instead,
-   * and no `photo`: it reads as having none (and, if it is featured, is refused like any document that breaks a rule).
+   * and no `photo`: it reads as having none (so, as a Signature cocktail without its photo, it is refused like any
+   * document that breaks a rule).
    */
   readonly photo?: PhotoDocument | null;
 }
@@ -49,8 +56,9 @@ export function toCocktailDocument(cocktail: Cocktail): CocktailDocument {
     _id: cocktail.id,
     slug: cocktail.slug.toString(),
     name: cocktail.name,
-    slogan: cocktail.slogan.toPlain(),
-    description: cocktail.description.toPlain(),
+    signature: cocktail.signature,
+    slogan: cocktail.slogan?.toPlain() ?? null,
+    description: cocktail.description?.toPlain() ?? null,
     ingredients: cocktail.ingredients.toPlain(),
     baseSpirit: cocktail.baseSpirit,
     volumeMl: cocktail.volume.millilitres,
@@ -75,13 +83,14 @@ export function toCocktail(document: CocktailDocument): Cocktail {
       details: {
         slug: Slug.parse(document.slug),
         name: document.name,
-        slogan: LocalizedText.of(document.slogan),
-        description: LocalizedText.of(document.description),
+        signature: document.signature ?? true,
+        slogan: optional(document.slogan, LocalizedText.of),
+        description: optional(document.description, LocalizedText.of),
         ingredients: LocalizedText.of(document.ingredients),
         baseSpirit: parseBaseSpirit(document.baseSpirit),
         volume: Volume.ofMillilitres(document.volumeMl),
         price: Money.ofCents(document.priceCents),
-        accentColour: parseAccentColour(document.accentColour),
+        accentColour: optional(document.accentColour, parseAccentColour),
         featured: document.featured,
         hidden: document.hidden,
         position: Position.of(document.position),
@@ -89,6 +98,11 @@ export function toCocktail(document: CocktailDocument): Cocktail {
       photo: toPhoto(document.photo ?? null),
     }),
   );
+}
+
+/** A part only a Signature cocktail needs, read back: null (or left out) for none, else made through the domain. */
+function optional<Stored, Value>(stored: Stored | null | undefined, make: (stored: Stored) => Value): Value | null {
+  return stored === null || stored === undefined ? null : make(stored);
 }
 
 function toPhoto(document: PhotoDocument | null): Photo | null {

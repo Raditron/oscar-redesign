@@ -1,9 +1,10 @@
-// Seam: the HTTP API of the fully composed backend. Guests get the signature cocktails from GET /public/cocktails,
-// without a token: the ones that aren't hidden, by position, each with what the menu card, the home page carousel
-// and the cocktail index show. Featured ones are the carousel's, which shows each one's photo, slogan and
-// description. The Cocktails are added the way the admin panel adds them.
+// Seam: the HTTP API of the fully composed backend. Guests get the cocktails from GET /public/cocktails, without a
+// token: the ones that aren't hidden, the Signature ones by position and then the Classic ones by theirs, each with
+// its kind (`signature`) and what the menu card or row, the home page carousel and the cocktail index show. Featured
+// ones are the carousel's, which shows each one's photo, slogan and description. The Cocktails are added the way the
+// admin panel adds them.
 import { describe, expect, it } from 'vitest';
-import { addCocktail, addFeaturedCocktail, cocktailAt, TARATOR } from '../support/cocktails.ts';
+import { addCocktail, addFeaturedCocktail, classicAt, cocktailAt, NEGRONI, TARATOR } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { createTestBackend, logInAsAdmin } from '../support/test-backend.ts';
 
@@ -30,6 +31,7 @@ describe('GET /public/cocktails', () => {
       {
         slug: 'tarator',
         name: 'Tarator',
+        signature: true,
         slogan: { bg: 'Тараторът е студена супа.', en: 'Tarator is a cold cucumber soup.' },
         description: {
           bg: 'Нашият е в чаша: водка, Скинос, лимон и битер, с краставица, копър и пекан отгоре.',
@@ -51,14 +53,47 @@ describe('GET /public/cocktails', () => {
     ]);
   });
 
-  it('gives a Cocktail with no photo a photo of null, for the site to show its stand-in', async () => {
+  it('gives a Classic cocktail as one, with no photo, slogan, description or accent colour', async () => {
     const api = await createTestBackend();
-    await addCocktail(api, TARATOR);
+    await addCocktail(api, NEGRONI);
 
     const response = await api.get('/public/cocktails');
 
     expectStatus(response, 200);
-    expect(response.body[0].photo).toBeNull();
+    expect(response.body).toEqual([
+      {
+        slug: 'negroni',
+        name: 'Negroni',
+        signature: false,
+        slogan: null,
+        description: null,
+        ingredients: { bg: 'джин, Кампари, червен вермут', en: 'gin, Campari, red vermouth' },
+        baseSpirit: 'gin',
+        volumeMl: 120,
+        price: 900,
+        accentColour: null,
+        featured: false,
+        photo: null,
+      },
+    ]);
+  });
+
+  it('gives the Signature cocktails by their positions, then the Classic ones by theirs, each kind in its own order', async () => {
+    const api = await createTestBackend();
+    await addCocktail(api, classicAt('martini', 2));
+    await addCocktail(api, cocktailAt('machree', 2));
+    await addCocktail(api, classicAt('negroni', 1));
+    await addCocktail(api, cocktailAt('tarator', 1));
+
+    const response = await api.get('/public/cocktails');
+
+    expectStatus(response, 200);
+    expect(response.body.map((cocktail: { slug: string; signature: boolean }) => [cocktail.slug, cocktail.signature])).toEqual([
+      ['tarator', true],
+      ['machree', true],
+      ['negroni', false],
+      ['martini', false],
+    ]);
   });
 
   it("gives them by position, the bar's chosen order for the menu and the carousel alike", async () => {
@@ -78,6 +113,7 @@ describe('GET /public/cocktails', () => {
     await addCocktail(api, cocktailAt('tarator', 1));
     await addCocktail(api, cocktailAt('machree', 2, { hidden: true }));
     await addCocktail(api, cocktailAt('mucho', 3));
+    await addCocktail(api, classicAt('negroni', 1, { hidden: true }));
 
     const response = await api.get('/public/cocktails');
 

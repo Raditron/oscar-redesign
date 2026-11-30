@@ -1101,16 +1101,18 @@
 
   // [#41 cocktails] the Cocktails section
   {
-    /* GET /admin/cocktails lists every cocktail in the bar's order (the menu's, the carousel's, the home page index's),
-       hidden ones too:
-         [{ id, slug, name, slogan, description, ingredients: { bg, en }, baseSpirit, volumeMl, price, accentColour,
-            featured, hidden, position, photo: { path, width, height, alt: { bg, en } } | null }]
-       One form adds a cocktail, or changes the one picked from the list. Its photo is a file the backend keeps, sent on
-       a route of its own once the cocktail exists; and only a cocktail with a photo may be on the home page. So one
-       Save of a new cocktail adds it off the home page, uploads its photo, then puts it on the home page if that is
-       ticked. A change uploads a new photo first, for the same reason. The arrows in the list move a cocktail in the
-       bar's order, and so does a place typed in the form: every cocktail whose place changes is saved with its new
-       one, in turn, so no two share a place. */
+    /* GET /admin/cocktails lists every cocktail, hidden ones too: the signature ones in the bar's order (the menu's, the
+       carousel's, the home page index's), then (#45) the classic ones in theirs (the menu's classics section):
+         [{ id, slug, name, signature, slogan, description, ingredients: { bg, en }, baseSpirit, volumeMl, price,
+            accentColour, featured, hidden, position, photo: { path, width, height, alt: { bg, en } } | null }]
+       A signature cocktail always has its photo, and slogan, description and accent colour; only it may be on the home
+       page. A classic one has none of those: slogan, description and accentColour are null, featured is false.
+       One form adds a cocktail, or changes the one picked from a list; it shows only the fields its kind needs. A
+       signature cocktail's photo is a file the backend keeps: it goes with the details in one form upload, so one Save
+       adds a new one with its photo, or changes one and its new photo, or makes a classic one signature. Making a
+       signature one classic lets its photo go, so the panel asks first. Each kind has a list of its own, in an order of
+       its own: the arrows in a list move a cocktail among its kind, and so does a place typed in the form; every
+       cocktail of the kind whose place changes is saved with its new one, in turn, so no two share a place. */
 
     // The backend's two closed lists (backend/src/domain/cocktails/base-spirit.ts and accent-colour.ts), in their order,
     // with the words the panel shows for each. Copied, as the panel can't read them: keep them in step
@@ -1121,7 +1123,6 @@
     const ck = ckForm.elements;
     const said = $('#cocktails-said');
     const formErr = $('#cocktail-form-err');
-    const removePhotoButton = ckForm.querySelector('[data-remove-photo]');
     const preview = $('#ck-preview');
 
     const options = ({ select, list }) => select.replaceChildren(...list.map(([value, label]) => Object.assign(el('option', '', label), { value })));
@@ -1152,19 +1153,33 @@
       alt: { input: ck['alt.bg'], message: `${PHOTO_ALT} на двата езика.` },
       'alt.bg': { input: ck['alt.bg'], message: `${PHOTO_ALT} ${LANGS.bg}.` },
       'alt.en': { input: ck['alt.en'], message: `${PHOTO_ALT} ${LANGS.en}.` },
-      featured: { input: ck.featured, message: 'Само коктейл със снимка може да е в началната страница. Избери снимка или махни отметката.' },
+      featured: { input: ck.featured, message: 'Отметни или махни отметката.' },
       hidden: { input: ck.hidden, message: 'Отметни или махни отметката.' }
     };
 
-    // the cocktails as last loaded, in the bar's order; the one the form changes (null: the form adds a new one)
+    // the cocktails as last loaded, the signature ones then the classic ones, each in its order; the one the form
+    // changes (null: the form adds a new one)
     let cocktails = [];
     let editing = null;
-    // a cocktail's place in the list as shown, from 1: its position may be higher, as a delete leaves a gap
-    const placeOf = cocktail => cocktails.findIndex(c => c.id === cocktail.id) + 1 || '';
+    // the cocktails of one kind (signature: true or false), in their order
+    const ofKind = signature => cocktails.filter(c => c.signature === signature);
+    // a cocktail's place in its kind's list as shown, from 1: its position may be higher, as a delete leaves a gap
+    const placeOf = cocktail => ofKind(cocktail.signature).findIndex(c => c.id === cocktail.id) + 1 || '';
     // a whole number typed in a box ('280'), or undefined
     const wholeNumber = text => (/^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : undefined);
     /** What PUT /admin/cocktails/:id takes, from a cocktail as the backend lists it, with `changes`. */
     const detailsOf = ({ cocktail: { id, photo, ...details }, changes = {} }) => ({ ...details, ...changes });
+
+    /* ---- the kind: the form shows only what the chosen kind needs ---- */
+    const chosenSignature = () => ck.kind.value === 'signature';
+    function showKind() {
+      ckForm.querySelectorAll('[data-signature-only]').forEach(part => { part.hidden = !chosenSignature(); });
+    }
+    ckForm.querySelectorAll('input[name="kind"]').forEach(radio => radio.addEventListener('change', () => {
+      showKind();
+      // a cocktail changed to the other kind goes last among that kind, unless a place is typed
+      if (editing) ck.position.value = editing.signature === chosenSignature() ? placeOf(editing) : '';
+    }));
 
     /* ---- the address: for a new cocktail, filled in from the name until the admin types one ---- */
     let slugTyped = false;
@@ -1182,9 +1197,7 @@
       const src = chosenUrl || (editing && editing.photo ? `${BACKEND}/${editing.photo.path}` : '');
       if (src) preview.src = src; else preview.removeAttribute('src');
       preview.closest('figure').hidden = !src;
-      $('#ck-no-photo').hidden = Boolean(src);
       $('#ck-alt').hidden = !src;   // the words for a photo, with the photo
-      removePhotoButton.hidden = !(editing && editing.photo) || Boolean(file);
     }
     ck.file.addEventListener('change', showPhoto);
 
@@ -1195,11 +1208,15 @@
       clearMessages(ckForm);
       ckForm.reset();
       if (cocktail) {
+        ck.kind.value = cocktail.signature ? 'signature' : 'classic';
         ck.name.value = cocktail.name;
         ck.slug.value = cocktail.slug;
-        for (const field of ['slogan', 'description', 'ingredients']) for (const lang of ['bg', 'en']) ck[`${field}.${lang}`].value = cocktail[field][lang];
+        // a classic one has no slogan, description or accent colour: their boxes stay as a new one's
+        for (const field of ['slogan', 'description', 'ingredients']) {
+          for (const lang of ['bg', 'en']) ck[`${field}.${lang}`].value = cocktail[field] ? cocktail[field][lang] : '';
+        }
         ck.baseSpirit.value = cocktail.baseSpirit;
-        ck.accentColour.value = cocktail.accentColour;
+        if (cocktail.accentColour) ck.accentColour.value = cocktail.accentColour;
         ck.volumeMl.value = cocktail.volumeMl;
         ck.price.value = euros(cocktail.price);
         ck.position.value = placeOf(cocktail);
@@ -1207,6 +1224,7 @@
         ck.hidden.checked = cocktail.hidden;
         if (cocktail.photo) { ck['alt.bg'].value = cocktail.photo.alt.bg; ck['alt.en'].value = cocktail.photo.alt.en; }
       }
+      showKind();
       showPhoto();
       showFormMode();
       if (cocktail) {
@@ -1226,50 +1244,57 @@
     /**
      * What the form holds, as the backend takes it: { details, place, file, alt }, and `toFix`, the fields the panel can
      * see are wrong without asking the backend, by the backend's names, in the form's order, so the admin fixes
-     * everything in one pass. A price that can't be read is never sent: it would have to become a guess. `place` is
-     * where it goes in the list, from 1 (Infinity: last); save() turns it into a position.
+     * everything in one pass. Only what the chosen kind needs is read: a classic one goes with no slogan, description,
+     * accent colour or photo, and off the home page. A signature one needs its photo: the one it has, or one chosen. A
+     * price that can't be read is never sent: it would have to become a guess. `place` is where it goes in its kind's
+     * list, from 1 (Infinity: last); save() turns it into a position.
      */
     function readForm() {
       const text = name => ck[name].value.trim();
       const pair = field => ({ bg: text(`${field}.bg`), en: text(`${field}.en`) });
-      const file = ck.file.files[0] || null;
-      const hasPhoto = Boolean(file || (editing && editing.photo));
+      const signature = chosenSignature();
+      const file = signature ? ck.file.files[0] || null : null;
+      const hasPhoto = Boolean(file || (signature && editing && editing.photo));
       const price = eurosToCents(ck.price.value);
       const volumeMl = wholeNumber(ck.volumeMl.value);
       // with no place given, it goes last (a new one, or one moved there)
       const place = ck.position.value.trim() === '' ? Infinity : wholeNumber(ck.position.value);
       const details = {
-        slug: text('slug'), name: text('name'), slogan: pair('slogan'), description: pair('description'),
-        ingredients: pair('ingredients'), baseSpirit: ck.baseSpirit.value, volumeMl, price, accentColour: ck.accentColour.value,
-        featured: ck.featured.checked, hidden: ck.hidden.checked
+        slug: text('slug'), name: text('name'), signature,
+        slogan: signature ? pair('slogan') : null, description: signature ? pair('description') : null,
+        ingredients: pair('ingredients'), baseSpirit: ck.baseSpirit.value, volumeMl, price,
+        accentColour: signature ? ck.accentColour.value : null,
+        featured: signature && ck.featured.checked, hidden: ck.hidden.checked
       };
       const alt = pair('alt');
+      const unwritten = fields => fields.flatMap(field => ['bg', 'en'].filter(lang => !details[field][lang]).map(lang => `${field}.${lang}`));
       const toFix = [
         !details.name && 'name',
         !details.slug && 'slug',
-        ...['slogan', 'description', 'ingredients'].flatMap(field => ['bg', 'en'].filter(lang => !details[field][lang]).map(lang => `${field}.${lang}`)),
+        ...unwritten(signature ? ['slogan', 'description', 'ingredients'] : ['ingredients']),
         !(volumeMl > 0) && 'volumeMl',
         (price === null || price === undefined) && 'price',
         !(place > 0) && 'position',
-        ...(hasPhoto ? ['bg', 'en'].filter(lang => !alt[lang]).map(lang => `alt.${lang}`) : []),
-        details.featured && !hasPhoto && 'featured'
+        signature && !hasPhoto && 'file',
+        ...(hasPhoto ? ['bg', 'en'].filter(lang => !alt[lang]).map(lang => `alt.${lang}`) : [])
       ].filter(Boolean);
       return { details, place, file, alt, toFix };
     }
 
-    /** The photo upload of PUT /admin/cocktails/:id/photo: the file, and its alt text in both languages. */
-    function uploadPhoto({ id, file, alt }) {
+    /** The details with a photo, as one form upload: the details as JSON text, the file, and its alt text in both languages. */
+    function withPhoto({ details, file, alt }) {
       const body = new FormData();
+      body.append('details', JSON.stringify(details));
       body.append('file', file);
       body.append('alt.bg', alt.bg);
       body.append('alt.en', alt.en);
-      return callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}/photo`, body });
+      return body;
     }
     const putDetails = ({ id, details }) => callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}`, body: details });
     /**
-     * Give each cocktail of `order` its place there as its position (from 1), saving, in turn, every one whose position
-     * isn't that already. No two then share a position: the backend would put those that do in an order of its own
-     * (by their ids). Resolves to the call that failed, or null.
+     * Give each cocktail of `order` (one kind's list) its place there as its position (from 1), saving, in turn, every
+     * one whose position isn't that already. No two then share a position: the backend would put those that do in an
+     * order of its own (by their ids). Resolves to the call that failed, or null.
      */
     async function renumber(order) {
       for (const [i, c] of order.entries()) {
@@ -1287,39 +1312,36 @@
      * that failed ({ failed: res }) with what was saved before it, for the admin to be told:
      *   added       a new cocktail was added; from then on the form changes that one, so a second Save finishes the
      *               job rather than adding it twice
-     *   kept        of a cocktail being changed, 'photo' (its new photo) or 'alt' (its photo's words)
-     *   onlyOrder   the cocktail is saved in full; of the others, making room for it, not all have moved
-     * A photo once uploaded leaves the form's file box: it is the cocktail's now, and a second Save doesn't send it again.
+     *   kept        of a cocktail being changed, 'alt' (its photo's words, sent on their own before the rest)
+     *   onlyOrder   the cocktail is saved in full; of the others of its kind, making room for it, not all have moved
+     * A photo goes with the details, in the same call; once saved it leaves the form's file box: it is the cocktail's
+     * now, and a second Save doesn't send it again.
      */
     async function save({ details: typed, place, file, alt }) {
-      // its place among the others as listed (past the end: last); they make room for it once it is saved
-      const others = cocktails.filter(c => !editing || c.id !== editing.id);
+      // its place among the others of its kind as listed (past the end: last); they make room for it once it is saved
+      const others = ofKind(typed.signature).filter(c => !editing || c.id !== editing.id);
       const at = Math.min(place, others.length + 1) - 1;
       const details = { ...typed, position: at + 1 };
+      const body = file ? withPhoto({ details, file, alt }) : details;
       let added = false, kept = '';
       if (!editing) {
-        // off the home page at first: only a cocktail with a photo may be there
-        const res = await callAsAdmin({ method: 'POST', path: '/admin/cocktails', body: { ...details, featured: false } });
+        const res = await callAsAdmin({ method: 'POST', path: '/admin/cocktails', body });
         if (res.status !== 201) return { failed: res };
         editing = res.body;
         added = true;
-      }
-      if (file) {
-        const res = await uploadPhoto({ id: editing.id, file, alt });
-        if (res.status !== 200) return { failed: res, added };
+      } else {
+        // new words for the photo it keeps go on their own; with a new photo, they come with it
+        if (!file && details.signature && editing.photo && altChanged(alt)) {
+          const res = await callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(editing.id)}/photo/alt`, body: alt });
+          if (res.status !== 200) return { failed: res };
+          editing = res.body;
+          kept = 'alt';
+        }
+        const res = await putDetails({ id: editing.id, details: body });
+        if (res.status !== 200) return { failed: res, kept };
         editing = res.body;
-        kept = 'photo';
-        ck.file.value = '';
-      } else if (editing.photo && altChanged(alt)) {
-        const res = await callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(editing.id)}/photo/alt`, body: alt });
-        if (res.status !== 200) return { failed: res, added };
-        editing = res.body;
-        kept = 'alt';
       }
-      if (!added || details.featured) {
-        const res = await putDetails({ id: editing.id, details });
-        if (res.status !== 200) return { failed: res, added, kept };
-      }
+      if (file) ck.file.value = '';
       const failed = await renumber([...others.slice(0, at), details, ...others.slice(at)]);
       if (failed) return { failed, added, onlyOrder: true };
       return { done: added ? 'added' : 'saved' };
@@ -1334,7 +1356,7 @@
       const code = codeOf(res);
       if (code === 'VALIDATION_FAILED' && res.body.details && res.body.details.some(d => COCKTAIL_FIELDS[d.field])) return { fields: res.body.details.map(d => d.field) };
       if (code === 'DUPLICATE_SLUG') return { field: 'slug', message: 'Друг коктейл вече е с този адрес. Избери друг.' };
-      if (code === 'FEATURED_WITHOUT_PHOTO') return { field: 'featured', message: COCKTAIL_FIELDS.featured.message };
+      if (code === 'SIGNATURE_WITHOUT_PHOTO') return { field: 'file', message: COCKTAIL_FIELDS.file.message };
       if (code === 'UNSUPPORTED_PHOTO') return { field: 'file', message: 'Снимката трябва да е JPEG, PNG или WebP.' };
       if (code === 'PHOTO_TOO_LARGE') return { field: 'file', message: 'Снимката е над 10 MB. Избери по-малка.' };
       if (code === 'COCKTAIL_NOT_FOUND') return { sentence: 'Този коктейл вече е изтрит. Написаното остава: можеш да го добавиш като нов.', gone: true };
@@ -1345,14 +1367,12 @@
 
     // What a Save that failed partway had saved, said first so the admin isn't told that nothing was, and what it hadn't
     const SAVED_FIRST = {
-      added: { saved: 'Коктейлът е добавен', rest: 'не всичко е запазено' },
-      photo: { saved: 'Снимката е запазена', rest: 'останалото не е' },
       alt: { saved: 'Описанието на снимката е запазено', rest: 'останалото не е' }
     };
 
     /** The sentence under the form for a Save that didn't go through (save()'s answer): what it had saved, and why not the rest. */
     function notSavedSentence({ result, why }) {
-      const first = SAVED_FIRST[result.added ? 'added' : result.kept];
+      const first = SAVED_FIRST[result.kept];
       if (!first) return why.reason ? `Не е запазено: ${why.reason}` : why.sentence || '';   // or the marked fields say it
       // with no answer in time, or the cocktail gone, what became of the rest can't be told
       if (why.sentence) return `${first.saved}. ${why.sentence}`;
@@ -1365,6 +1385,8 @@
       clearMessages(ckForm);
       const typed = readForm();
       if (typed.toFix.length) { showFieldErrors({ fields: COCKTAIL_FIELDS, names: typed.toFix }); return; }
+      // made classic, a signature cocktail lets its photo go, for good: ask first
+      if (editing && editing.photo && !typed.details.signature && !(await confirmDelete(`снимката на „${editing.name}“`))) return;
       const result = await busy({ form: ckForm, work: () => save(typed) });
       if (result.done) {
         said.textContent = result.done === 'added' ? 'Коктейлът е добавен.' : 'Коктейлът е запазен.';
@@ -1388,38 +1410,16 @@
       if (why.fields) showFieldErrors({ fields: COCKTAIL_FIELDS, names: why.fields });
       if (why.field) showFieldErrors({ fields: { [why.field]: { input: COCKTAIL_FIELDS[why.field].input, message: why.message } }, names: [why.field] });
       formErr.textContent = notSavedSentence({ result, why });
-      if (result.added || result.kept || why.gone || result.failed.timedOut) loadCocktails();
+      if (result.kept || why.gone || result.failed.timedOut) loadCocktails();
     });
 
-    // Removing the photo is at once, and asks first: the file goes for good. A cocktail on the home page keeps its
-    // photo: the backend refuses, and the panel says what to do instead
-    removePhotoButton.addEventListener('click', async () => {
-      if (!editing || !editing.photo) return;
-      said.textContent = '';
-      formErr.textContent = '';
-      if (!(await confirmDelete(`снимката на „${editing.name}“`))) return;
-      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/cocktails/${encodeURIComponent(editing.id)}/photo` });
-      const code = codeOf(res);
-      if (res.status === 200 || code === 'PHOTO_NOT_FOUND') {
-        editing = res.status === 200 ? res.body : { ...editing, photo: null };
-        ck['alt.bg'].value = '';
-        ck['alt.en'].value = '';
-        showPhoto();
-        said.textContent = 'Снимката е махната.';
-        loadCocktails();
-      } else if (code === 'FEATURED_WITHOUT_PHOTO') {
-        formErr.textContent = 'Снимката не е махната: коктейлът е в началната страница, а там всеки е със снимка. Първо махни отметката „В началната страница“ и запази.';
-      } else {
-        formErr.textContent = `Снимката не е махната: ${failureReason(res.status)}`;
-      }
-    });
-
-    /* ---- the list ---- */
+    /* ---- the lists, one per kind ---- */
     let moving = false;
+    const listOf = signature => $(signature ? '#cocktail-list' : '#classic-list');
 
-    /** Move `cocktail` one place up (-1) or down (1) in the bar's order, saving every cocktail whose place changes. */
+    /** Move `cocktail` one place up (-1) or down (1) among its kind, saving every cocktail of the kind whose place changes. */
     async function move({ cocktail, by }) {
-      const order = [...cocktails];
+      const order = ofKind(cocktail.signature);
       const from = order.findIndex(c => c.id === cocktail.id), to = from + by;
       if (moving || from < 0 || to < 0 || to >= order.length) return;
       [order[from], order[to]] = [order[to], order[from]];
@@ -1430,7 +1430,7 @@
       await loadCocktails();
       moving = false;
       // the list is rebuilt: the keyboard goes on from the same arrow of the cocktail moved, where it still can
-      const moved = $(`#cocktail-list [data-id="${cocktail.id}"]`);
+      const moved = listOf(cocktail.signature).querySelector(`[data-id="${cocktail.id}"]`);
       const arrows = moved ? [...moved.querySelectorAll('.ad-move')].filter(b => !b.disabled) : [];
       const arrow = arrows.find(b => b.classList.contains(by < 0 ? 'is-up' : 'is-down')) || arrows[0];
       if (arrow) arrow.focus(); else said.focus();
@@ -1451,7 +1451,7 @@
       loadCocktails();
     }
 
-    /** A row of the list; `first` and `last` say which way it can't move. */
+    /** A row of a list; `first` and `last` say which way it can't move. */
     function cocktailRow({ cocktail, first, last }) {
       // each button says which cocktail it acts on, for a screen reader going from button to button
       const which = ` „${cocktail.name}“`;
@@ -1462,7 +1462,7 @@
         b.addEventListener('click', () => move({ cocktail, by: up ? -1 : 1 }));
         return b;
       };
-      const marks = [cocktail.hidden && 'скрит', cocktail.featured && 'в началната страница', !cocktail.photo && 'без снимка'].filter(Boolean);
+      const marks = [cocktail.hidden && 'скрит', cocktail.featured && 'в началната страница'].filter(Boolean);
       const li = el('li', cocktail.hidden ? 'is-hidden' : '',
         el('span', 'ad-ck-title', el('span', 'ad-ck-name', cocktail.name), marks.length ? el('span', 'ad-ck-marks', ` ${marks.join(' · ')}`) : ''),
         el('span', 'ad-ck-meta', `${spiritLabel(cocktail.baseSpirit)} · ${cocktail.volumeMl} ml · ${euros(cocktail.price)} €`),
@@ -1474,7 +1474,13 @@
       return li;
     }
 
-    /** Fetch the list and show it, in the bar's order, as the backend gives it. */
+    /** Show one kind's list, in its order, as the backend gives it. */
+    function showList(signature) {
+      const kind = ofKind(signature);
+      listOf(signature).replaceChildren(...kind.map((cocktail, i) => cocktailRow({ cocktail, first: i === 0, last: i === kind.length - 1 })));
+    }
+
+    /** Fetch the cocktails and show the two lists. */
     async function loadCocktails() {
       const box = $('#cocktail-lists');
       box.setAttribute('aria-busy', 'true');
@@ -1485,20 +1491,24 @@
       $('#cocktails-retry').hidden = loaded;
       if (!loaded) return;
       cocktails = res.body;
-      $('#cocktail-list').replaceChildren(...cocktails.map((cocktail, i) =>
-        cocktailRow({ cocktail, first: i === 0, last: i === cocktails.length - 1 })));
+      showList(true);
+      showList(false);
+      $('#classic-list-none').hidden = ofKind(false).length > 0;
     }
 
     $('#cocktails-retry button').addEventListener('click', loadCocktails);
 
-    // Signing out: the form back to a new cocktail, the list and the last answer gone
+    // Signing out: the form back to a new cocktail, the lists and the last answer gone
     function clearCocktails() {
       cocktails = [];
       showInForm(null);
       $('#cocktail-list').replaceChildren();
+      $('#classic-list').replaceChildren();
+      $('#classic-list-none').hidden = true;
       said.textContent = '';
     }
 
+    showKind();
     showPhoto();
     registerSection({ id: 'cocktails', load: loadCocktails, clear: clearCocktails });
   }
