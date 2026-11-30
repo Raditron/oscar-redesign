@@ -7,7 +7,9 @@ const { test, expect } = require('@playwright/test');
 const H = require('./helpers');
 
 const TEL = 'tel:+359899666633';
-const IDS = ['tarator', 'machree', 'blue', 'kissme', 'eden', 'spraoi', 'better', 'french69', 'mucho', 'soju', 'cherry', 'tropilita', 'fridge'];
+// the cocktails' slugs in the bar's order (each one's position, as the seeded backend has it): the index's order, the
+// carousel's and the menu's (#41)
+const IDS = ['tarator', 'machree', 'mucho', 'blue', 'tropilita', 'better', 'soju', 'eden', 'spraoi', 'french69', 'kissme', 'cherry', 'fridge'];
 const T = {
   bg: { index: 'Всички 13 авторски', cats: 'Категории', filter: 'По основа', all: 'Всички', gin: 'Джин', sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', dirs: 'Маршрут', call: 'Обади се' },
   en: { index: 'All 13 of our own', cats: 'Categories', filter: 'By base spirit', all: 'All', gin: 'Gin', sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', dirs: 'Directions', call: 'Call' }

@@ -482,6 +482,11 @@ body{margin:0;background:#000}
   .v2-feat-img,.v2-feat-slide,.v2-feat-img.on,.v2-feat-slide.on,.v2-car button{transition:none}
   .v2-car-bar i{animation:none!important}
 }
+/* the drinks come from the backend (js/main.js, [#41 cocktails]): the glasses and the slides stay hidden until they are
+   in, and with none featured the section goes (the displays above would otherwise outrank the hidden attribute). When
+   they can't be had, the note takes the whole row */
+.v2-feat[hidden],.v2-feat-imgs[hidden],.v2-feat-txt[hidden]{display:none}
+.v2-feat > .v2-unavail{grid-column:1/-1}
 /* [/#10 carousel] */
 
 /* [#10 index] v2.css "4 · the index" */
@@ -681,6 +686,7 @@ body{margin:0;background:#000}
 .sig{padding-top:var(--s-7)}
 /* the filter sits just under the heading (it is hidden until js/main.js can make it work) */
 .sig-filter{margin:calc(var(--s-7) * -1 + var(--s-5)) 0 var(--s-6)}
+.sig-filter .chip[hidden]{display:none}   /* a base spirit no cocktail is on (the chip's display would outrank hidden) */
 /* cocktail card (components.css "cocktail card"). The glass stands in front of a low frame and rises out of it: the frame
    is a ::before set 34% down the well, the photo is never cropped and its cut edges fade out. No isolation here: the
    lighten blend must reach the room behind the card, or the photo's pure black shows as a box above the frame */
@@ -801,4 +807,30 @@ body{margin:0;background:#000}
 /* [/#40 categories] */
 
 /* [#41 cocktails] the signature cocktails from the backend */
+/* The stand-in for a cocktail's photo, where it has none or it doesn't load (js/main.js puts it in the photo's place,
+   with the photo's class): two soft patches of the drink's own colour, one where the drink would be in the glass and a
+   fainter one on the bar below it ("drink and spill", the mock the owner chose). It takes exactly the photo's box, so
+   nothing moves. Nothing is drawn: no border, no radius, no shadow, no filter, only the drink's colour fading out, each
+   gradient ending inside its box so no edge shows. The light is one custom property, so a place that draws it larger
+   (the phone's thumbnail) changes only that */
+.pool{--pool:radial-gradient(32% 14% at 50% 42%,color-mix(in srgb,var(--drink) 46%,transparent),transparent),
+  radial-gradient(22% 4% at 50% 93%,color-mix(in srgb,var(--drink) 42%,transparent),transparent);background:var(--pool);pointer-events:none}
+/* the menu card: the photo's box (full width, square, 3% off the floor of the well). The arch stays, as on every card */
+.cc-well .pool{position:absolute;z-index:1;left:0;right:0;bottom:3%;aspect-ratio:1}
+/* the home index's preview: the whole square, swapped in as the photos are. Its backlight steps aside while a stand-in
+   is the one shown, so the stand-in is the only light in the square */
+.v2-prev .pool{position:absolute;inset:0;opacity:0;transition:opacity .35s var(--ease)}
+.v2-prev .pool.on{opacity:1}
+.v2-prev:has(> .pool.on)::before{display:none}
+/* the carousel: a featured cocktail always has a photo, but it may fail to load. Its stand-in takes the glass's square,
+   and the glass's backlight steps aside, as in the index's preview */
+.v2-feat-img .pool{position:absolute;inset:0}
+.v2-feat-img:has(> .pool)::before{display:none}
+/* the index row on a phone: the 52px thumbnail's box, without the photo's round crop and halo, drawn larger and a
+   little denser so it holds its own beside a photo. From 860px the row has no thumbnail */
+.v2-row .th.pool{display:block;box-shadow:none;border-radius:0;background:var(--pool);
+  --pool:radial-gradient(44% 20% at 50% 40%,color-mix(in srgb,var(--drink) 62%,transparent),transparent),
+  radial-gradient(30% 6% at 50% 86%,color-mix(in srgb,var(--drink) 58%,transparent),transparent)}
+@container site (min-width:860px){.v2-row .th.pool{display:none}}
+@media (prefers-reduced-motion:reduce){.v2-prev .pool{transition:none}}
 /* [/#41 cocktails] */

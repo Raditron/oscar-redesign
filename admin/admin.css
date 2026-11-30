@@ -186,6 +186,33 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* [/#40 categories] */
 
 /* [#41 cocktails] */
+/* a hint under a pair of fields (both languages) takes the whole row */
+.ad-grid > .ad-wide{grid-column:1/-1;margin-top:-12px}
+/* the photo: the file, then what the site will make of it, on black with its edges faded as the home page's carousel
+   draws it. Nothing is cut off: a photo that isn't roughly square shows so here */
+.ad-photo{display:grid;gap:16px;justify-items:start}
+.ad-photo .ad-field,.ad-photo .ad-grid{width:100%}
+.ad-preview{margin:0;width:min(100%,280px);aspect-ratio:1;background:#000}
+.ad-preview img{display:block;width:100%;height:100%;object-fit:contain;mix-blend-mode:lighten;-webkit-mask-image:radial-gradient(ellipse 60% 64% at 50% 52%,#000 62%,transparent 100%);mask-image:radial-gradient(ellipse 60% 64% at 50% 52%,#000 62%,transparent 100%)}
+.ad-checks{display:grid;gap:2px}
+.ad-checks .ad-err{margin-bottom:8px}
+#cocktails-said{margin-top:20px}
+#cocktails-said:focus{outline:0}
+/* the list: a hairline between rows, no cards. A hidden cocktail sits back, marked as hidden */
+.ad-cocktails{display:grid;margin:0;padding:0;list-style:none}
+.ad-cocktails li{display:grid;gap:2px 16px;padding:12px 0;border-top:1px solid var(--hair)}
+.ad-cocktails li:last-child{border-bottom:1px solid var(--hair)}
+.ad-ck-title{overflow-wrap:anywhere}
+.ad-ck-name{font-weight:600}
+.ad-ck-marks{font-size:15px;color:var(--ivory-3)}
+.ad-ck-meta{font-size:15px;color:var(--ivory-2)}
+.ad-ck-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+.ad-cocktails .is-hidden .ad-ck-name{font-weight:400;color:var(--ivory-2)}
+@media (min-width:600px){
+  .ad-cocktails li{grid-template-columns:1fr auto;align-items:center}
+  .ad-ck-title,.ad-ck-meta{grid-column:1}
+  .ad-ck-acts{grid-column:2;grid-row:1 / span 2;justify-content:flex-end}
+}
 /* [/#41 cocktails] */
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

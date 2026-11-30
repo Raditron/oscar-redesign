@@ -18,8 +18,9 @@
                                              Each runs on its own: one that throws or rejects is told in the console
                                              and stops no other section. An id registered twice throws
      callAsAdmin({ method, path, body })     an admin call with the session token → { status, headers, body }, never
-                                             rejects. status 0: no answer (timedOut: true when none came in 10 s). On a
-                                             401 it asks for the password again and sends the call once more
+                                             rejects. status 0: no answer (timedOut: true when none came in 10 s, or
+                                             60 s for a FormData upload). On a 401 it asks for the password again and
+                                             sends the call once more
      codeOf(res)                             the error's code from the backend ('EVENT_NOT_FOUND', 'VALIDATION_FAILED' …)
      failureReason(status)                   the end of a sentence that says why a call didn't go through
      busy({ form, work })                    run work() with the form's submit button pressed down, its messages cleared
@@ -41,6 +42,8 @@
   // load that file: keep the two in step
   const BACKEND = (typeof window.OC_API === 'string' ? window.OC_API : window.OC_BACKEND || '').replace(/\/+$/, '');
   const LOAD_LIMIT = 10 * 1000;
+  // a photo upload (#41) is up to 10 MB, which a phone on a slow connection can take a while to send
+  const UPLOAD_LIMIT = 60 * 1000;
   const TOKEN_KEY = 'oc-admin-token';
   const NO_ADDRESS = 'Панелът не знае адреса на сървъра: той се записва в js/config.js.';
 
@@ -58,18 +61,21 @@
   /* ---------- talking to the backend ---------- */
   /**
    * One call. Resolves to { status, headers, body } and never rejects: status 0 means no answer came (no address set,
-   * offline, or nothing within LOAD_LIMIT, which also sets timedOut: the backend may have done it all the same).
+   * offline, or nothing within LOAD_LIMIT, UPLOAD_LIMIT for an upload, which also sets timedOut: the backend may have
+   * done it all the same).
    */
   async function send(method, path, { body, token } = {}) {
     if (!BACKEND) return { status: 0 };
+    // a FormData (a photo upload, #41) goes as it is, with the type the browser gives it; any other body as JSON
+    const isUpload = body instanceof FormData;
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), LOAD_LIMIT);
+    const timer = setTimeout(() => stop.abort(), isUpload ? UPLOAD_LIMIT : LOAD_LIMIT);
     const headers = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (body !== undefined && !isUpload) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     try {
-      const json = body === undefined ? undefined : JSON.stringify(body);
-      const res = await fetch(BACKEND + path, { method, headers, body: json, signal: stop.signal });
+      const sent = body === undefined || isUpload ? body : JSON.stringify(body);
+      const res = await fetch(BACKEND + path, { method, headers, body: sent, signal: stop.signal });
       return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
     } catch {
       return { status: 0, timedOut: stop.signal.aborted };
@@ -109,9 +115,10 @@
   }
 
   /**
-   * An admin call with the session token: { method, path, body } (body, when given, is sent as JSON). When the backend
-   * refuses the token (401), the admin is asked for the password over the page as it is, and the same call is sent
-   * again once signed in. Only when they close that question does the 401 come back to the caller.
+   * An admin call with the session token: { method, path, body } (body, when given, is sent as JSON; a FormData as the
+   * upload it is). When the backend refuses the token (401), the admin is asked for the password over the page as it
+   * is, and the same call is sent again once signed in. Only when they close that question does the 401 come back to
+   * the caller.
    */
   async function callAsAdmin({ method, path, body }) {
     for (;;) {
@@ -917,6 +924,406 @@
 
   // [#41 cocktails] the Cocktails section
   {
+    /* GET /admin/cocktails lists every cocktail in the bar's order (the menu's, the carousel's, the home page index's),
+       hidden ones too:
+         [{ id, slug, name, slogan, description, ingredients: { bg, en }, baseSpirit, volumeMl, price, accentColour,
+            featured, hidden, position, photo: { path, width, height, alt: { bg, en } } | null }]
+       One form adds a cocktail, or changes the one picked from the list. Its photo is a file the backend keeps, sent on
+       a route of its own once the cocktail exists; and only a cocktail with a photo may be on the home page. So one
+       Save of a new cocktail adds it off the home page, uploads its photo, then puts it on the home page if that is
+       ticked. A change uploads a new photo first, for the same reason. The arrows in the list move a cocktail in the
+       bar's order, and so does a place typed in the form: every cocktail whose place changes is saved with its new
+       one, in turn, so no two share a place. */
+
+    // The backend's two closed lists (backend/src/domain/cocktails/base-spirit.ts and accent-colour.ts), in their order,
+    // with the words the panel shows for each. Copied, as the panel can't read them: keep them in step
+    const BASE_SPIRITS = [['vodka', 'Водка'], ['whiskey', 'Уиски'], ['rum', 'Ром'], ['tequila', 'Текила'], ['gin', 'Джин'], ['cognac', 'Коняк'], ['soju', 'Соджу']];
+    const ACCENT_COLOURS = [['garden', 'Зелен'], ['curacao', 'Син'], ['berry', 'Червен'], ['hibiscus', 'Розов'], ['amber', 'Кехлибарен'], ['champagne', 'Шампанско']];
+
+    const ckForm = $('#cocktail-form');
+    const ck = ckForm.elements;
+    const said = $('#cocktails-said');
+    const formErr = $('#cocktail-form-err');
+    const removePhotoButton = ckForm.querySelector('[data-remove-photo]');
+    const preview = $('#ck-preview');
+
+    const options = ({ select, list }) => select.replaceChildren(...list.map(([value, label]) => Object.assign(el('option', '', label), { value })));
+    options({ select: ck.baseSpirit, list: BASE_SPIRITS });
+    options({ select: ck.accentColour, list: ACCENT_COLOURS });
+    const spiritLabel = value => (BASE_SPIRITS.find(([v]) => v === value) || [value, value])[1];
+
+    // The backend names a wrong field by its path in the body (details[].field); the panel uses the same names
+    const LANGS = { bg: 'на български', en: 'на английски' };
+    const texts = ({ field, noun }) => ({
+      [field]: { input: ck[`${field}.bg`], message: `Напиши ${noun} на двата езика.` },
+      [`${field}.bg`]: { input: ck[`${field}.bg`], message: `Напиши ${noun} ${LANGS.bg}.` },
+      [`${field}.en`]: { input: ck[`${field}.en`], message: `Напиши ${noun} ${LANGS.en}.` }
+    });
+    const PHOTO_ALT = 'Опиши снимката';
+    const COCKTAIL_FIELDS = {
+      name: { input: ck.name, message: 'Напиши името.' },
+      slug: { input: ck.slug, message: 'Напиши адреса: латински малки букви и цифри, с тире между думите, например negroni-bianco.' },
+      ...texts({ field: 'slogan', noun: 'слогана' }),
+      ...texts({ field: 'description', noun: 'описанието' }),
+      ...texts({ field: 'ingredients', noun: 'съставките' }),
+      baseSpirit: { input: ck.baseSpirit, message: 'Избери основата.' },
+      accentColour: { input: ck.accentColour, message: 'Избери цвета.' },
+      volumeMl: { input: ck.volumeMl, message: 'Напиши обема в милилитри, цяло число, например 280.' },
+      price: { input: ck.price, message: 'Напиши цената в евро, например 8 или 8,50.' },
+      position: { input: ck.position, message: 'Напиши мястото в реда: цяло число, 1 или повече.' },
+      file: { input: ck.file, message: 'Избери снимка: JPEG, PNG или WebP, до 10 MB.' },
+      alt: { input: ck['alt.bg'], message: `${PHOTO_ALT} на двата езика.` },
+      'alt.bg': { input: ck['alt.bg'], message: `${PHOTO_ALT} ${LANGS.bg}.` },
+      'alt.en': { input: ck['alt.en'], message: `${PHOTO_ALT} ${LANGS.en}.` },
+      featured: { input: ck.featured, message: 'Само коктейл със снимка може да е в началната страница. Избери снимка или махни отметката.' },
+      hidden: { input: ck.hidden, message: 'Отметни или махни отметката.' }
+    };
+
+    // the cocktails as last loaded, in the bar's order; the one the form changes (null: the form adds a new one)
+    let cocktails = [];
+    let editing = null;
+    // a cocktail's place in the list as shown, from 1: its position may be higher, as a delete leaves a gap
+    const placeOf = cocktail => cocktails.findIndex(c => c.id === cocktail.id) + 1 || '';
+    // a whole number typed in a box ('280'), or undefined
+    const wholeNumber = text => (/^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : undefined);
+    /** What PUT /admin/cocktails/:id takes, from a cocktail as the backend lists it, with `changes`. */
+    const detailsOf = ({ cocktail: { id, photo, ...details }, changes = {} }) => ({ ...details, ...changes });
+
+    /* ---- the address: for a new cocktail, filled in from the name until the admin types one ---- */
+    let slugTyped = false;
+    const slugOf = name => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    ck.name.addEventListener('input', () => { if (!slugTyped) ck.slug.value = slugOf(ck.name.value); });
+    ck.slug.addEventListener('input', () => { slugTyped = ck.slug.value !== ''; });
+
+    /* ---- the photo: the one chosen, or the one the cocktail has, shown as the site shows it ---- */
+    let chosenUrl = '';
+    function showPhoto() {
+      if (chosenUrl) { URL.revokeObjectURL(chosenUrl); chosenUrl = ''; }
+      const file = ck.file.files[0];
+      if (file) chosenUrl = URL.createObjectURL(file);
+      const src = chosenUrl || (editing && editing.photo ? `${BACKEND}/${editing.photo.path}` : '');
+      if (src) preview.src = src; else preview.removeAttribute('src');
+      preview.closest('figure').hidden = !src;
+      $('#ck-no-photo').hidden = Boolean(src);
+      $('#ck-alt').hidden = !src;   // the words for a photo, with the photo
+      removePhotoButton.hidden = !(editing && editing.photo) || Boolean(file);
+    }
+    ck.file.addEventListener('change', showPhoto);
+
+    /** Put the form in "change this cocktail" mode with what it holds, or back to an empty new one (null). */
+    function showInForm(cocktail) {
+      editing = cocktail;
+      slugTyped = Boolean(cocktail);   // an existing cocktail's address stays as it is: links lead to it
+      clearMessages(ckForm);
+      ckForm.reset();
+      if (cocktail) {
+        ck.name.value = cocktail.name;
+        ck.slug.value = cocktail.slug;
+        for (const field of ['slogan', 'description', 'ingredients']) for (const lang of ['bg', 'en']) ck[`${field}.${lang}`].value = cocktail[field][lang];
+        ck.baseSpirit.value = cocktail.baseSpirit;
+        ck.accentColour.value = cocktail.accentColour;
+        ck.volumeMl.value = cocktail.volumeMl;
+        ck.price.value = euros(cocktail.price);
+        ck.position.value = placeOf(cocktail);
+        ck.featured.checked = cocktail.featured;
+        ck.hidden.checked = cocktail.hidden;
+        if (cocktail.photo) { ck['alt.bg'].value = cocktail.photo.alt.bg; ck['alt.en'].value = cocktail.photo.alt.en; }
+      }
+      showPhoto();
+      showFormMode();
+      if (cocktail) {
+        ckForm.scrollIntoView({ block: 'start' });
+        ck.name.focus();
+      }
+    }
+
+    function showFormMode() {
+      $('#cocktail-form-h').textContent = editing ? 'Промяна на коктейл' : 'Нов коктейл';
+      ckForm.querySelector('[type="submit"]').textContent = editing ? 'Запази промените' : 'Добави коктейл';
+      ckForm.querySelector('[data-cancel-edit]').hidden = !editing;
+    }
+
+    ckForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showInForm(null));
+
+    /**
+     * What the form holds, as the backend takes it: { details, place, file, alt }, and `toFix`, the fields the panel can
+     * see are wrong without asking the backend, by the backend's names, in the form's order, so the admin fixes
+     * everything in one pass. A price that can't be read is never sent: it would have to become a guess. `place` is
+     * where it goes in the list, from 1 (Infinity: last); save() turns it into a position.
+     */
+    function readForm() {
+      const text = name => ck[name].value.trim();
+      const pair = field => ({ bg: text(`${field}.bg`), en: text(`${field}.en`) });
+      const file = ck.file.files[0] || null;
+      const hasPhoto = Boolean(file || (editing && editing.photo));
+      const price = eurosToCents(ck.price.value);
+      const volumeMl = wholeNumber(ck.volumeMl.value);
+      // with no place given, it goes last (a new one, or one moved there)
+      const place = ck.position.value.trim() === '' ? Infinity : wholeNumber(ck.position.value);
+      const details = {
+        slug: text('slug'), name: text('name'), slogan: pair('slogan'), description: pair('description'),
+        ingredients: pair('ingredients'), baseSpirit: ck.baseSpirit.value, volumeMl, price, accentColour: ck.accentColour.value,
+        featured: ck.featured.checked, hidden: ck.hidden.checked
+      };
+      const alt = pair('alt');
+      const toFix = [
+        !details.name && 'name',
+        !details.slug && 'slug',
+        ...['slogan', 'description', 'ingredients'].flatMap(field => ['bg', 'en'].filter(lang => !details[field][lang]).map(lang => `${field}.${lang}`)),
+        !(volumeMl > 0) && 'volumeMl',
+        (price === null || price === undefined) && 'price',
+        !(place > 0) && 'position',
+        ...(hasPhoto ? ['bg', 'en'].filter(lang => !alt[lang]).map(lang => `alt.${lang}`) : []),
+        details.featured && !hasPhoto && 'featured'
+      ].filter(Boolean);
+      return { details, place, file, alt, toFix };
+    }
+
+    /** The photo upload of PUT /admin/cocktails/:id/photo: the file, and its alt text in both languages. */
+    function uploadPhoto({ id, file, alt }) {
+      const body = new FormData();
+      body.append('file', file);
+      body.append('alt.bg', alt.bg);
+      body.append('alt.en', alt.en);
+      return callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}/photo`, body });
+    }
+    const putDetails = ({ id, details }) => callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}`, body: details });
+    /**
+     * Give each cocktail of `order` its place there as its position (from 1), saving, in turn, every one whose position
+     * isn't that already. No two then share a position: the backend would put those that do in an order of its own
+     * (by their ids). Resolves to the call that failed, or null.
+     */
+    async function renumber(order) {
+      for (const [i, c] of order.entries()) {
+        if (c.position === i + 1) continue;
+        const res = await putDetails({ id: c.id, details: detailsOf({ cocktail: c, changes: { position: i + 1 } }) });
+        if (res.status !== 200) return res;
+      }
+      return null;
+    }
+    // the photo's words, as typed, differ from those it has
+    const altChanged = alt => alt.bg !== editing.photo.alt.bg || alt.en !== editing.photo.alt.en;
+
+    /**
+     * Save what the form holds, in as many calls as it takes. Resolves to { done: 'added' | 'saved' }, or to the call
+     * that failed ({ failed: res }) with what was saved before it, for the admin to be told:
+     *   added       a new cocktail was added; from then on the form changes that one, so a second Save finishes the
+     *               job rather than adding it twice
+     *   kept        of a cocktail being changed, 'photo' (its new photo) or 'alt' (its photo's words)
+     *   onlyOrder   the cocktail is saved in full; of the others, making room for it, not all have moved
+     * A photo once uploaded leaves the form's file box: it is the cocktail's now, and a second Save doesn't send it again.
+     */
+    async function save({ details: typed, place, file, alt }) {
+      // its place among the others as listed (past the end: last); they make room for it once it is saved
+      const others = cocktails.filter(c => !editing || c.id !== editing.id);
+      const at = Math.min(place, others.length + 1) - 1;
+      const details = { ...typed, position: at + 1 };
+      let added = false, kept = '';
+      if (!editing) {
+        // off the home page at first: only a cocktail with a photo may be there
+        const res = await callAsAdmin({ method: 'POST', path: '/admin/cocktails', body: { ...details, featured: false } });
+        if (res.status !== 201) return { failed: res };
+        editing = res.body;
+        added = true;
+      }
+      if (file) {
+        const res = await uploadPhoto({ id: editing.id, file, alt });
+        if (res.status !== 200) return { failed: res, added };
+        editing = res.body;
+        kept = 'photo';
+        ck.file.value = '';
+      } else if (editing.photo && altChanged(alt)) {
+        const res = await callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(editing.id)}/photo/alt`, body: alt });
+        if (res.status !== 200) return { failed: res, added };
+        editing = res.body;
+        kept = 'alt';
+      }
+      if (!added || details.featured) {
+        const res = await putDetails({ id: editing.id, details });
+        if (res.status !== 200) return { failed: res, added, kept };
+      }
+      const failed = await renumber([...others.slice(0, at), details, ...others.slice(at)]);
+      if (failed) return { failed, added, onlyOrder: true };
+      return { done: added ? 'added' : 'saved' };
+    }
+
+    /**
+     * Why a save didn't go through: the backend's names of the fields to mark ({ fields }), one field and what to say
+     * under it ({ field, message }), or for the whole form the end of a sentence ({ reason }) or a sentence of its own
+     * ({ sentence }, and gone: true when the cocktail is deleted).
+     */
+    function whyNotSaved(res) {
+      const code = codeOf(res);
+      if (code === 'VALIDATION_FAILED' && res.body.details && res.body.details.some(d => COCKTAIL_FIELDS[d.field])) return { fields: res.body.details.map(d => d.field) };
+      if (code === 'DUPLICATE_SLUG') return { field: 'slug', message: 'Друг коктейл вече е с този адрес. Избери друг.' };
+      if (code === 'FEATURED_WITHOUT_PHOTO') return { field: 'featured', message: COCKTAIL_FIELDS.featured.message };
+      if (code === 'UNSUPPORTED_PHOTO') return { field: 'file', message: 'Снимката трябва да е JPEG, PNG или WebP.' };
+      if (code === 'PHOTO_TOO_LARGE') return { field: 'file', message: 'Снимката е над 10 MB. Избери по-малка.' };
+      if (code === 'COCKTAIL_NOT_FOUND') return { sentence: 'Този коктейл вече е изтрит. Написаното остава: можеш да го добавиш като нов.', gone: true };
+      // the backend may have saved it before the time ran out: the list shows whether it did, and what was typed stays
+      if (res.timedOut) return { sentence: 'Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.' };
+      return { reason: failureReason(res.status) };
+    }
+
+    // What a Save that failed partway had saved, said first so the admin isn't told that nothing was, and what it hadn't
+    const SAVED_FIRST = {
+      added: { saved: 'Коктейлът е добавен', rest: 'не всичко е запазено' },
+      photo: { saved: 'Снимката е запазена', rest: 'останалото не е' },
+      alt: { saved: 'Описанието на снимката е запазено', rest: 'останалото не е' }
+    };
+
+    /** The sentence under the form for a Save that didn't go through (save()'s answer): what it had saved, and why not the rest. */
+    function notSavedSentence({ result, why }) {
+      const first = SAVED_FIRST[result.added ? 'added' : result.kept];
+      if (!first) return why.reason ? `Не е запазено: ${why.reason}` : why.sentence || '';   // or the marked fields say it
+      // with no answer in time, or the cocktail gone, what became of the rest can't be told
+      if (why.sentence) return `${first.saved}. ${why.sentence}`;
+      return `${first.saved}, но ${first.rest}: ${why.reason || 'поправи отбелязаното и запази пак.'}`;
+    }
+
+    ckForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      said.textContent = '';
+      clearMessages(ckForm);
+      const typed = readForm();
+      if (typed.toFix.length) { showFieldErrors({ fields: COCKTAIL_FIELDS, names: typed.toFix }); return; }
+      const result = await busy({ form: ckForm, work: () => save(typed) });
+      if (result.done) {
+        said.textContent = result.done === 'added' ? 'Коктейлът е добавен.' : 'Коктейлът е запазен.';
+        showInForm(null);
+        loadCocktails();
+        return;
+      }
+      if (result.onlyOrder) {
+        // the call that failed is another cocktail's: nothing in this form is wrong. The form keeps this one, so a second
+        // Save moves the others still to move
+        showFormMode();
+        showPhoto();
+        formErr.textContent = `${result.added ? 'Коктейлът е добавен, но редът не е запазен' : 'Коктейлът е запазен, но редът не е'}: ${failureReason(result.failed.status)}`;
+        loadCocktails();
+        return;
+      }
+      const why = whyNotSaved(result.failed);
+      if (why.gone) editing = null;   // deleted meanwhile (another tab, another phone): what was typed can be added anew
+      showFormMode();
+      showPhoto();
+      if (why.fields) showFieldErrors({ fields: COCKTAIL_FIELDS, names: why.fields });
+      if (why.field) showFieldErrors({ fields: { [why.field]: { input: COCKTAIL_FIELDS[why.field].input, message: why.message } }, names: [why.field] });
+      formErr.textContent = notSavedSentence({ result, why });
+      if (result.added || result.kept || why.gone || result.failed.timedOut) loadCocktails();
+    });
+
+    // Removing the photo is at once, and asks first: the file goes for good. A cocktail on the home page keeps its
+    // photo: the backend refuses, and the panel says what to do instead
+    removePhotoButton.addEventListener('click', async () => {
+      if (!editing || !editing.photo) return;
+      said.textContent = '';
+      formErr.textContent = '';
+      if (!(await confirmDelete(`снимката на „${editing.name}“`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/cocktails/${encodeURIComponent(editing.id)}/photo` });
+      const code = codeOf(res);
+      if (res.status === 200 || code === 'PHOTO_NOT_FOUND') {
+        editing = res.status === 200 ? res.body : { ...editing, photo: null };
+        ck['alt.bg'].value = '';
+        ck['alt.en'].value = '';
+        showPhoto();
+        said.textContent = 'Снимката е махната.';
+        loadCocktails();
+      } else if (code === 'FEATURED_WITHOUT_PHOTO') {
+        formErr.textContent = 'Снимката не е махната: коктейлът е в началната страница, а там всеки е със снимка. Първо махни отметката „В началната страница“ и запази.';
+      } else {
+        formErr.textContent = `Снимката не е махната: ${failureReason(res.status)}`;
+      }
+    });
+
+    /* ---- the list ---- */
+    let moving = false;
+
+    /** Move `cocktail` one place up (-1) or down (1) in the bar's order, saving every cocktail whose place changes. */
+    async function move({ cocktail, by }) {
+      const order = [...cocktails];
+      const from = order.findIndex(c => c.id === cocktail.id), to = from + by;
+      if (moving || from < 0 || to < 0 || to >= order.length) return;
+      [order[from], order[to]] = [order[to], order[from]];
+      moving = true;
+      said.textContent = '';
+      const failed = await renumber(order);
+      said.textContent = failed ? `Редът не е запазен: ${failureReason(failed.status)}` : 'Редът е запазен.';
+      await loadCocktails();
+      moving = false;
+      // the list is rebuilt: the keyboard goes on from the same arrow of the cocktail moved, where it still can
+      const moved = $(`#cocktail-list [data-id="${cocktail.id}"]`);
+      const arrows = moved ? [...moved.querySelectorAll('.ad-move')].filter(b => !b.disabled) : [];
+      const arrow = arrows.find(b => b.classList.contains(by < 0 ? 'is-up' : 'is-down')) || arrows[0];
+      if (arrow) arrow.focus(); else said.focus();
+    }
+
+    async function deleteCocktail(cocktail) {
+      if (!(await confirmDelete(`„${cocktail.name}“`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/cocktails/${encodeURIComponent(cocktail.id)}` });
+      // COCKTAIL_NOT_FOUND: it was already gone, which is what the admin wanted
+      if (res.status === 204 || codeOf(res) === 'COCKTAIL_NOT_FOUND') {
+        said.textContent = 'Коктейлът е изтрит.';
+        if (editing && editing.id === cocktail.id) showInForm(null);
+      } else {
+        said.textContent = `Не е изтрит: ${failureReason(res.status)}`;
+      }
+      // the list is rebuilt next, taking with it the button that had the focus: the keyboard goes on from the answer
+      said.focus();
+      loadCocktails();
+    }
+
+    /** A row of the list; `first` and `last` say which way it can't move. */
+    function cocktailRow({ cocktail, first, last }) {
+      // each button says which cocktail it acts on, for a screen reader going from button to button
+      const which = ` „${cocktail.name}“`;
+      const arrow = ({ up, disabled }) => {
+        const b = el('button', `ad-move ${up ? 'is-up' : 'is-down'}`, el('span', 'vh', `${up ? 'По-нагоре' : 'По-надолу'}:${which}`));
+        b.type = 'button';
+        b.disabled = disabled;
+        b.addEventListener('click', () => move({ cocktail, by: up ? -1 : 1 }));
+        return b;
+      };
+      const marks = [cocktail.hidden && 'скрит', cocktail.featured && 'в началната страница', !cocktail.photo && 'без снимка'].filter(Boolean);
+      const li = el('li', cocktail.hidden ? 'is-hidden' : '',
+        el('span', 'ad-ck-title', el('span', 'ad-ck-name', cocktail.name), marks.length ? el('span', 'ad-ck-marks', ` ${marks.join(' · ')}`) : ''),
+        el('span', 'ad-ck-meta', `${spiritLabel(cocktail.baseSpirit)} · ${cocktail.volumeMl} ml · ${euros(cocktail.price)} €`),
+        el('span', 'ad-ck-acts',
+          el('span', 'ad-moves', arrow({ up: true, disabled: first }), arrow({ up: false, disabled: last })),
+          button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(cocktail) }),
+          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteCocktail(cocktail) })));
+      li.dataset.id = cocktail.id;
+      return li;
+    }
+
+    /** Fetch the list and show it, in the bar's order, as the backend gives it. */
+    async function loadCocktails() {
+      const box = $('#cocktail-lists');
+      box.setAttribute('aria-busy', 'true');
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/cocktails' });
+      box.removeAttribute('aria-busy');
+      const loaded = res.status === 200;
+      $('#cocktails-load-err').textContent = loaded ? '' : `Коктейлите не се заредиха: ${failureReason(res.status)}`;
+      $('#cocktails-retry').hidden = loaded;
+      if (!loaded) return;
+      cocktails = res.body;
+      $('#cocktail-list').replaceChildren(...cocktails.map((cocktail, i) =>
+        cocktailRow({ cocktail, first: i === 0, last: i === cocktails.length - 1 })));
+    }
+
+    $('#cocktails-retry button').addEventListener('click', loadCocktails);
+
+    // Signing out: the form back to a new cocktail, the list and the last answer gone
+    function clearCocktails() {
+      cocktails = [];
+      showInForm(null);
+      $('#cocktail-list').replaceChildren();
+      said.textContent = '';
+    }
+
+    showPhoto();
+    registerSection({ id: 'cocktails', load: loadCocktails, clear: clearCocktails });
   }
   // [/#41 cocktails]
 

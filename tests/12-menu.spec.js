@@ -187,6 +187,7 @@ for (const lang of ['bg', 'en']) {
 
     test('desktop: the cocktail cards stand 4 across, with photo, ingredients, size and price', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);   // the cards come from the backend (#41)
       const tops = await cards(page, lang).evaluateAll(els => els.slice(0, 5).map(e => Math.round(e.getBoundingClientRect().top)));
       expect(new Set(tops.slice(0, 4)).size).toBe(1);
       expect(tops[4]).toBeGreaterThan(tops[0]);
@@ -260,11 +261,13 @@ for (const lang of ['bg', 'en']) {
   test.describe(`${P.name} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
     // the spirits' chips come from the backend (#40), which needs the script: the bar holds the two sections' own
-    test('every cocktail card shows, and the category bar holds the chips of the two sections, which still jump', async ({ page }) => {
+    test('the cocktails say they aren\'t available, and the category bar holds the chips of the two sections, which still jump', async ({ page }) => {
       await H.openPage(page, P.path);
-      await expect(cards(page, lang)).toHaveCount(13);
-      for (const card of await cards(page, lang).all()) await expect(card).toBeVisible();
-      await expect(cardNames(page, lang)).toHaveText(ALL_COCKTAILS);
+      // the cocktails come from the backend (#41), which needs the script: their section says so and gives the phone
+      const sig = page.locator('#cocktails');
+      await expect(sig.getByText(L.unavailable)).toBeVisible();
+      await expect(sig.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
+      await expect(sig.getByRole('article')).toHaveCount(0);
       // the filter needs script, so it isn't offered as dead buttons
       await expect(page.getByRole('group', { name: L.filter })).toBeHidden();
       // the title, with no week of hours under it (the header carries the week without script)

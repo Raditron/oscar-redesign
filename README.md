@@ -63,7 +63,7 @@ js/config.js               the backend's address (committed empty; set it before
 js/main.js                 the one behaviour script, which also fetches the backend's content (documented at the top)
 admin/                     the admin panel (index.html, admin.css, admin.js): unlinked, noindex
 assets/fonts/              self-hosted WOFF2 subsets (Poiret One, Cormorant italic, Onest) + their OFL licences
-assets/img/                photos and logos (cocktails as WebP)
+assets/img/                photos and logos (the hero's glass as WebP; the cocktails' photos come from the backend)
 assets/icons/              favicons
 assets/share/              the link-preview image (1200×630)
 

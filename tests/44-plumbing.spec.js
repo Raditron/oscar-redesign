@@ -61,7 +61,8 @@ test.describe('one request per endpoint, however many parts of the page need it'
     await H.waitUntilFilled(page.getByRole('region', { name: 'В събота често има DJ.' }), { state: 'unavailable' });
     await addPartNeedingEvents({ page, id: 'second' });
     await H.waitUntilFilled(page.locator('#second'), { state: 'unavailable' });
-    await H.waitUntilFilled(page, { state: 'unavailable' });
+    // every part of the page has settled: the parts with content of their own are in, only the events failed
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     expect(requests, 'requests for /public/events').toBe(1);
   });
 });
@@ -263,7 +264,8 @@ test.describe('the admin panel shows one section at a time', () => {
       code: {
         venue: `registerSection({ id: 'venue', load() { throw new Error('Venue failed to load'); }, clear() { throw new Error('Venue failed to clear'); } });`,
         categories: `registerSection({ id: 'categories', load: async () => { throw new Error('Categories failed to load'); }, clear: async () => { throw new Error('Categories failed to clear'); } });`,
-        cocktails: `registerSection({ id: 'cocktails', load() { $('#cocktails').append(el('p', 'ad-voice', 'Коктейлите са заредени.')); }, clear() { $('#cocktails p').remove(); } });`
+        // clear() takes away only the line load() put there, if it is there: never the section's own parts
+        cocktails: `registerSection({ id: 'cocktails', load() { $('#cocktails').append(Object.assign(el('p', 'ad-voice', 'Коктейлите са заредени.'), { id: 'cocktails-loaded' })); }, clear() { const line = $('#cocktails-loaded'); if (line) line.remove(); } });`
       }
     });
     await H.openPage(page, ADMIN);

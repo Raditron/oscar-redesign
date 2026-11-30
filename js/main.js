@@ -312,12 +312,16 @@ if (location.hash.length > 1) {
 
 // [#10 carousel] featured-cocktail carousel (site-v2.js: feature / carousel)
 {
-  /* All 13 drinks are in the HTML; the first carries class "on" and is the one shown without JS (the controls stay
-     hidden then). Each glass holds for its data-dwell (prototype: 2.5s + 0.3s a word to read, never under 6s).
+  /* The drinks come from the backend ([#41 cocktails] puts in a glass and a slide per featured cocktail, the first
+     carrying class "on"); it starts once they are in ('oc:filled'), and without them it never does (the controls stay
+     hidden). Each glass holds for its data-dwell (prototype: 2.5s + 0.3s a word to read, never under 6s).
      It holds still under the mouse, while anything inside has focus, off screen, in a hidden tab and under reduced
      motion. Using ← → (buttons or arrow keys) stops it for good; Pause / Play brings it back (WCAG 2.2.2). */
   const feat = document.querySelector('.v2-feat');
-  if (feat) {
+  let started = false;
+  const start = () => {
+    if (started || !feat.querySelector('.v2-feat-slide')) return;
+    started = true;
     const imgs = [...feat.querySelectorAll('.v2-feat-img')], slides = [...feat.querySelectorAll('.v2-feat-slide')], n = slides.length;
     const stack = feat.querySelector('.v2-feat-stack'), count = feat.querySelector('[data-v2-count]');
     const bar = feat.querySelector('.v2-car-bar i'), toggle = feat.querySelector('[data-v2-car="toggle"]');
@@ -369,21 +373,24 @@ if (location.hash.length > 1) {
     reduce.addEventListener('change', e => { if (e.matches) setPlaying(false); });
     if (!st.seen) new IntersectionObserver(([en]) => { st.seen = en.isIntersecting; run(); }, { threshold: .35 }).observe(feat);
     setPlaying(st.playing);
-  }
+  };
+  if (feat) addEventListener('oc:filled', start);
 }
 // [/#10 carousel]
 
 // [#10 index] cocktail index: point or focus a row → preview + lit name (site-v2.js: index / pick)
 {
   /* Pointing at a row, or focusing its name (a link to that drink's card on the menu), makes it the current one: from
-     860px its name lights in the drink's colour (CSS, the name only) and the sticky glass beside the list swaps to it. */
+     860px its name lights in the drink's colour (CSS, the name only) and the sticky glass beside the list swaps to it.
+     The rows and the glasses come from the backend ([#41 cocktails]), so they are looked up as they are used; a glass
+     may be a photo or its stand-in. */
   const box = document.querySelector('.v2-idx');
   if (box) {
-    const rows = [...box.querySelectorAll('.v2-row')], prev = box.querySelector('.v2-prev');
+    const prev = box.querySelector('.v2-prev');
     const pick = row => {
       if (row.classList.contains('on')) return;
-      rows.forEach(r => r.classList.toggle('on', r === row));
-      prev.querySelectorAll('img').forEach(img => img.classList.toggle('on', img.dataset.v2Img === row.dataset.v2Pick));
+      box.querySelectorAll('.v2-row').forEach(r => r.classList.toggle('on', r === row));
+      prev.querySelectorAll('[data-v2-img]').forEach(glass => glass.classList.toggle('on', glass.dataset.v2Img === row.dataset.v2Pick));
       prev.style.setProperty('--drink', row.style.getPropertyValue('--drink'));
     };
     box.addEventListener('pointerover', e => { const r = e.target.closest('.v2-row'); if (r) pick(r); });
@@ -566,12 +573,11 @@ if (location.hash.length > 1) {
 
 // [#12 cocktails] base-spirit filter
 {
-  // The filter is hidden in the HTML (it can't work without script) and every card shows; here it appears and works.
+  // The filter is hidden in the HTML (it can't work without script); [#41 cocktails] shows it, with each chip's count,
+  // once the cards are in from the backend. Here it works.
   const box = document.querySelector('[data-oc-filter]');
   const grid = document.querySelector('[data-oc-grid]');
   if (box && grid) {
-    const wrap = box.closest('[hidden]');
-    if (wrap) wrap.hidden = false;
     const buttons = [...box.querySelectorAll('button[data-base]')];
     const filter = b => {
       const k = b.dataset.base;
@@ -764,6 +770,193 @@ if (location.hash.length > 1) {
 
 // [#41 cocktails] the signature cocktails on the menu and the home page, from the backend
 {
+  /* GET /public/cocktails answers the cocktails guests see, in the bar's order (each one's position, set in the admin):
+       [{ slug, name, slogan: { bg, en }, description: { bg, en }, ingredients: { bg, en }, baseSpirit, volumeMl, price,
+          accentColour, featured, photo: { path, width, height, alt: { bg, en } } | null }]
+     price is whole cents; accentColour names one of the drink colour tokens (garden → --d-garden); photo.path is where
+     the backend serves the photo, from its own address. The one request fills every part:
+       the menu    the heading's count and prices, each base-spirit chip's count (a chip with none stays hidden), a card
+                   each. The filter itself is [#12 cocktails]
+       home        the story's count; the carousel, the featured ones (with none, the section goes; its behaviour is
+                   [#10 carousel]); the index, every one, and its count (its behaviour is [#10 index])
+     A cocktail with no photo, or whose photo doesn't load, has a stand-in in the photo's place (standInFor below). */
+  const node = ({ tag, className = '', text }) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+  const inDrinkColour = ({ el, cocktail }) => { el.setAttribute('style', `--drink:var(--d-${cocktail.accentColour})`); return el; };
+  // a cocktail's volume, as every part writes it ("280 ml")
+  const volumeOf = cocktail => `${cocktail.volumeMl} ml`;
+  // the first glass, slide, row or preview of its kind carries class "on": the one shown first
+  const firstOn = ({ className = '', first }) => (first ? `${className} on`.trim() : className);
+
+  /* The stand-in for a photo: two soft patches of the drink's own colour (CSS .pool), where the drink would be in the
+     glass and a little spilt on the bar below. It takes the photo's place with the photo's class, so it fills the same
+     box and nothing moves. `name` makes it an image named as the photo is (the menu card's); without, it is decoration,
+     as the home page's photos are */
+  const standInFor = ({ className = '', data = {}, name = '' }) => {
+    const pool = node({ tag: 'span', className: `${className} pool`.trim() });
+    Object.assign(pool.dataset, data);
+    if (name) { pool.setAttribute('role', 'img'); pool.setAttribute('aria-label', name); }
+    return pool;
+  };
+  /* A cocktail's photo, from the backend, its width and height the photo's own, so its place is kept before it arrives.
+     `alt` names it, or '' (decoration). With no photo, the stand-in; one that fails to load gives way to the stand-in,
+     taking over whatever the page has made of it by then (a preview marked as the one shown) */
+  const photoOf = ({ cocktail, className = '', alt = '', decoding }) => {
+    const { photo } = cocktail;
+    if (!photo) return standInFor({ className, name: alt && cocktail.name });
+    const img = node({ tag: 'img', className });
+    Object.assign(img, { alt, width: photo.width, height: photo.height, loading: 'lazy' });
+    if (decoding) img.decoding = decoding;
+    img.addEventListener('error', () => img.replaceWith(standInFor({ className: img.className, data: img.dataset, name: alt })), { once: true });
+    img.src = `${OC.backend}/${photo.path}`;
+    return img;
+  };
+  // A list of ingredients whose words before the first comma are bold: the base spirit, as the design sets it
+  // ("<b>уиски</b>, ягода, касис, лимон"). A line with no comma has nothing bold
+  const boldToFirstComma = ({ el, text }) => {
+    const cut = text.indexOf(',');
+    if (cut < 0) el.textContent = text;
+    else el.append(node({ tag: 'b', text: text.slice(0, cut) }), text.slice(cut));
+    return el;
+  };
+
+  /* ---- the menu ---- */
+  const grid = document.querySelector('[data-oc-grid]');
+  if (grid) {
+    const section = grid.closest('section');
+    const heading = section.querySelector('#sig-h2');
+    const chips = [...section.querySelectorAll('[data-oc-filter] button[data-base]')];
+    const count = n => OC.t(n === 1 ? { bg: '1 коктейл', en: '1 cocktail' } : { bg: `${n} коктейла`, en: `${n} cocktails` });
+    // "13 коктейла от 6 до 12 €." / "13 cocktails, €6 to €12."; one price for all: "6 коктейла по 8 €." / "6 cocktails,
+    // €8 each."; one cocktail: "1 коктейл за 8 €." / "1 cocktail, €8."
+    const summary = cocktails => {
+      const n = cocktails.length, prices = cocktails.map(c => c.price);
+      const low = Math.min(...prices), high = Math.max(...prices);
+      if (low !== high) {
+        // in Bulgarian a range gives the sign once, at its end ("от 6 до 12 €"), so the low price goes without the " €"
+        // OC.euros ends a Bulgarian price with; in English each price has its own
+        const bgLow = OC.euros(low).replace(' €', '');
+        return OC.t({ bg: `${count(n)} от ${bgLow} до ${OC.euros(high)}.`, en: `${count(n)}, ${OC.euros(low)} to ${OC.euros(high)}.` });
+      }
+      if (n === 1) return OC.t({ bg: `${count(n)} за ${OC.euros(low)}.`, en: `${count(n)}, ${OC.euros(low)}.` });
+      return OC.t({ bg: `${count(n)} по ${OC.euros(low)}.`, en: `${count(n)}, ${OC.euros(low)} each.` });
+    };
+    const card = cocktail => {
+      const article = inDrinkColour({ el: node({ tag: 'article', className: 'cc' }), cocktail });
+      // its id is its slug, the address of its card (the home page's index links to it), unless the page already has
+      // an element by that id (a category of the same name): never the same id twice
+      if (!document.getElementById(cocktail.slug)) article.id = cocktail.slug;
+      article.dataset.base = cocktail.baseSpirit;
+      const alt = cocktail.photo ? OC.t(cocktail.photo.alt) : cocktail.name;
+      const meta = node({ tag: 'p', className: 'cc-meta' });
+      meta.append(node({ tag: 'span', className: 'tnum', text: volumeOf(cocktail) }),
+        node({ tag: 'b', className: 'price tnum', text: OC.euros(cocktail.price) }));
+      const body = node({ tag: 'div', className: 'cc-body' });
+      body.append(node({ tag: 'h3', className: 'cc-name', text: cocktail.name }),
+        node({ tag: 'p', className: 'cc-ing', text: OC.t(cocktail.ingredients) }), meta);
+      const well = node({ tag: 'div', className: 'cc-well' });
+      well.append(photoOf({ cocktail, alt, decoding: 'async' }));
+      article.append(well, body);
+      return article;
+    };
+    OC.fill(section, '/public/cocktails', cocktails => {
+      // appended, never put in place of what is there: the grid holds nothing else of its own
+      grid.append(...cocktails.map(card));
+      const counts = { all: cocktails.length };
+      cocktails.forEach(c => { counts[c.baseSpirit] = (counts[c.baseSpirit] || 0) + 1; });
+      chips.forEach(chip => {
+        chip.querySelector('small').textContent = counts[chip.dataset.base] || 0;
+        chip.hidden = !counts[chip.dataset.base];
+      });
+      section.querySelector('.sig-filter').hidden = !cocktails.length;
+      if (cocktails.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(cocktails);
+      heading.hidden = !cocktails.length;
+    });
+  }
+
+  /* ---- home: the story's count ---- */
+  // Until it arrives, and without it, the sentence has no number ("с авторски коктейли")
+  const storyCount = document.querySelector('[data-oc-story-count]');
+  if (storyCount) {
+    OC.fill(storyCount.closest('section'), '/public/cocktails', cocktails => {
+      const n = cocktails.length;
+      if (n) storyCount.textContent = OC.t(n === 1 ? { bg: '1 авторски коктейл', en: '1 cocktail of our own' } : { bg: `${n} авторски коктейла`, en: `${n} cocktails of our own` });
+    });
+  }
+
+  /* ---- home: the carousel, the featured ones ---- */
+  const feat = document.querySelector('.v2-feat');
+  if (feat) {
+    const glasses = feat.querySelector('.v2-feat-imgs'), text = feat.querySelector('.v2-feat-txt');
+    // how long each glass holds: 2.5 s for the glass, then 0.3 s a word to read (its slogan and the line under it), never
+    // under 6 s, in half-second steps (the prototype's rule, site-v2.js); read by [#10 carousel] from data-dwell
+    const words = s => s.split(/\s+/).filter(Boolean).length;
+    const dwell = lines => Math.max(6000, Math.round((2500 + 300 * words(lines.join(' '))) / 500) * 500);
+    const glass = ({ cocktail, first }) => {
+      const figure = inDrinkColour({ el: node({ tag: 'figure', className: firstOn({ className: 'v2-feat-img', first }) }), cocktail });
+      figure.dataset.dwell = dwell([OC.t(cocktail.slogan), OC.t(cocktail.description)]);
+      figure.append(photoOf({ cocktail }), node({ tag: 'figcaption', text: cocktail.name }));
+      return figure;
+    };
+    const slide = ({ cocktail, number, of }) => {
+      const el = node({ tag: 'div', className: firstOn({ className: 'v2-feat-slide', first: number === 1 }) });
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-roledescription', OC.t({ bg: 'слайд', en: 'slide' }));
+      el.setAttribute('aria-label', `${number} ${OC.t({ bg: 'от', en: 'of' })} ${of}`);
+      if (number > 1) el.setAttribute('aria-hidden', 'true');   // only the one on screen is there for assistive tech
+      const meta = node({ tag: 'p', className: 'v2-feat-meta tnum' });
+      meta.append(node({ tag: 'span', text: cocktail.name }), node({ tag: 'span', text: volumeOf(cocktail) }),
+        node({ tag: 'b', text: OC.euros(cocktail.price) }));
+      // the line under the slogan: most give the ingredients, the base spirit in bold, as the index does; one that says
+      // more (Tarator's "Нашият е в чаша: водка, …") is a sentence, with nothing bold
+      const description = OC.t(cocktail.description), lede = node({ tag: 'p', className: 'v2-lede' });
+      if (description === OC.t(cocktail.ingredients)) boldToFirstComma({ el: lede, text: description });
+      else lede.textContent = description;
+      el.append(node({ tag: 'p', className: 'v2-feat-slogan', text: OC.t(cocktail.slogan) }), lede, meta);
+      return el;
+    };
+    OC.fill(feat, '/public/cocktails', cocktails => {
+      const featured = cocktails.filter(c => c.featured);
+      glasses.append(...featured.map((cocktail, i) => glass({ cocktail, first: i === 0 })));
+      feat.querySelector('.v2-feat-stack').append(...featured.map((cocktail, i) => slide({ cocktail, number: i + 1, of: featured.length })));
+      feat.querySelector('[data-v2-total]').textContent = featured.length;
+      glasses.hidden = text.hidden = !featured.length;
+      feat.hidden = !featured.length;
+    });
+  }
+
+  /* ---- home: the index, every one ---- */
+  const index = document.querySelector('.v2-idx');
+  if (index) {
+    const list = index.querySelector('.v2-list'), preview = index.querySelector('.v2-prev');
+    const row = ({ cocktail, first }) => {
+      const li = inDrinkColour({ el: node({ tag: 'li', className: firstOn({ className: 'v2-row', first }) }), cocktail });
+      li.dataset.v2Pick = cocktail.slug;
+      const name = node({ tag: 'a', className: 'nm', text: cocktail.name });
+      name.setAttribute('href', `mainmenu/index.html#${cocktail.slug}`);   // its card on the menu
+      li.append(photoOf({ cocktail, className: 'th' }), name,
+        boldToFirstComma({ el: node({ tag: 'span', className: 'ing' }), text: OC.t(cocktail.ingredients) }),
+        node({ tag: 'span', className: 'ml tnum', text: volumeOf(cocktail) }),
+        node({ tag: 'span', className: 'pr tnum', text: OC.euros(cocktail.price) }));
+      return li;
+    };
+    const previewOf = ({ cocktail, first }) => {
+      const glass = photoOf({ cocktail, className: firstOn({ first }) });
+      glass.dataset.v2Img = cocktail.slug;
+      return glass;
+    };
+    OC.fill(index, '/public/cocktails', cocktails => {
+      list.append(...cocktails.map((cocktail, i) => row({ cocktail, first: i === 0 })));
+      preview.append(...cocktails.map((cocktail, i) => previewOf({ cocktail, first: i === 0 })));
+      if (cocktails.length) inDrinkColour({ el: preview, cocktail: cocktails[0] });
+      index.querySelector('[data-oc-index-count]').textContent = cocktails.length;
+      index.hidden = !cocktails.length;
+    });
+  }
 }
 // [/#41 cocktails]
 

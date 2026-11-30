@@ -2,6 +2,7 @@
 // Asserts what a visitor sees and can do: text, roles, accessible names, what is visible, what changes over time.
 const { test, expect } = require('@playwright/test');
 const H = require('./helpers');
+const { sharedBackendUrl } = require('./backend');
 
 const NOW = '2026-11-16T20:00';   // a fixed clock, so the status line never ticks during a test
 
@@ -9,6 +10,9 @@ const L = {
   bg: {
     story: 'История',
     say: ['Отворихме на 23 май 1999 г. като кафене за бизнес срещи. Вечер ставаше клуб.', 'Днес сме коктейл бар с 13 авторски коктейла и девиз, който пишем и до днес:'],
+    // without the cocktails from the backend the story counts none; the carousel says why
+    sayNoCount: 'Днес сме коктейл бар с авторски коктейли и девиз, който пишем и до днес:',
+    unavailable: 'Коктейлите не са достъпни в момента. Маса запазваш на +359 899 666 633.',
     founder: /Трифон|Гяцов|Основател/,
     award: 'Бранд на годината 2024 · Класация БГ',
     carousel: 'Авторски коктейли', prev: 'Предишен коктейл', next: 'Следващ коктейл', pause: 'Пауза', play: 'Пусни', of: 'от',
@@ -24,6 +28,8 @@ const L = {
   en: {
     story: 'Our story',
     say: ['We opened on 23 May 1999 as a café for business meetings. At night it turned into a club.', 'Today we’re a cocktail bar with 13 cocktails of our own and a motto we still write on everything:'],
+    sayNoCount: 'Today we’re a cocktail bar with cocktails of our own and a motto we still write on everything:',
+    unavailable: 'The cocktails aren’t available right now. Book a table on +359 899 666 633.',
     founder: /Trifon|Gyatsov|Founded by/,
     award: 'Brand of the Year 2024 · Klasatsia BG',
     carousel: 'Signature cocktails', prev: 'Previous cocktail', next: 'Next cocktail', pause: 'Pause', play: 'Play', of: 'of',
@@ -37,13 +43,17 @@ const L = {
   }
 };
 
-// design-system/data.js, in the index's order (site-v2.js index()): name, ml, price in euro, image
+// the seeded backend's cocktails, in the bar's order (each one's position), which the index, the carousel and the menu
+// share (#41): name, ml, price in euro, slug
 const INDEX = [
-  ['Tarator', 280, 10, 'taratorw'], ['Machree', 330, 8, 'macr'], ['Blue’s’our', 280, 6, 'blue'], ['Kiss Me', 250, 8, 'kissme'],
-  ['Eden Garden', 220, 8, 'edenw'], ['Spraoi', 330, 8, 'spraiow'], ['Better Taste', 280, 12, 'better'], ['French 69', 175, 6, '69'],
-  ['Mucho Bien', 220, 8, 'much'], ['Soju Spritz', 280, 8, 'sojuw'], ['Cherry Lady', 250, 10, 'cherry'], ['Tropilita', 180, 6, 'trop'],
+  ['Tarator', 280, 10, 'tarator'], ['Machree', 330, 8, 'machree'], ['Mucho Bien', 220, 8, 'mucho'], ['Blue’s’our', 280, 6, 'blue'],
+  ['Tropilita', 180, 6, 'tropilita'], ['Better Taste', 280, 12, 'better'], ['Soju Spritz', 280, 8, 'soju'], ['Eden Garden', 220, 8, 'eden'],
+  ['Spraoi', 330, 8, 'spraoi'], ['French 69', 175, 6, 'french69'], ['Kiss Me', 250, 8, 'kissme'], ['Cherry Lady', 250, 10, 'cherry'],
   ['Fridge Cigarette', 180, 6, 'fridge']
 ];
+/** Where the backend serves each cocktail's photo, by slug: the src its <img> has. */
+const photos = async request => Object.fromEntries((await (await request.get(`${sharedBackendUrl()}/public/cocktails`)).json())
+  .map(c => [c.slug, `${sharedBackendUrl()}/${c.photo.path}`]));
 const DRINK = { machree: '#e5383b', fridge: '#ec8b00', blue: '#2fa4f0' };   // tokens: --d-berry, --d-amber, --d-curacao
 
 // the prototype's dwell time: 2.5s for the glass + 0.3s a word (line + what is under it), never under 6s, in 0.5s steps
@@ -55,8 +65,11 @@ const carousel = (page, lang) => page.getByRole('region', { name: L[lang].carous
 const indexSec = (page, lang) => page.getByRole('region', { name: L[lang].index });
 const slogan = (page, lang, i) => carousel(page, lang).getByText(L[lang].slides[i][0], { exact: true });
 
-/** Bring the carousel on screen with the mouse resting above it, on the story (so nothing holds it by accident). */
+/** Bring the carousel on screen with the mouse resting above it, on the story (so nothing holds it by accident). Its
+ *  drinks are waited for first: they come from the backend, and a test that moves the page's clock on before they are
+ *  in would run out the load's own time limit. */
 async function showCarousel(page, lang) {
+  await H.waitUntilFilled(carousel(page, lang));
   await page.evaluate(() => { const f = document.getElementById('cocktails'); scrollTo(0, f.getBoundingClientRect().top + scrollY - 260); });
   await page.mouse.move(8, 120);
 }
@@ -81,10 +94,10 @@ async function showRunningCarousel(page, lang) {
   await expect.poll(() => hairlineRuns(page, lang)).toBe(true);
 }
 
-/** The preview glass a visitor sees beside the index: the large image that is fully shown. */
+/** The preview glass a visitor sees beside the index: the large image that is fully shown (its src). */
 const shownPreview = (page, lang) => indexSec(page, lang).evaluate(sec =>
   [...sec.querySelectorAll('img')].filter(i => i.getBoundingClientRect().width > 200 && getComputedStyle(i).opacity === '1')
-    .map(i => i.getAttribute('src').split('/').pop()));
+    .map(i => i.getAttribute('src')));
 
 /** How a name and its row are drawn. */
 const look = loc => loc.evaluate(el => {
@@ -296,20 +309,22 @@ for (const lang of ['bg', 'en']) {
       await expect(page).toHaveURL(new RegExp(`${T.menuPath.replace(/\//g, '\\/')}$`));
     });
 
-    test('focusing a drink name swaps the preview and lights that name (the name only) in its drink colour', async ({ page, browserName }) => {
+    test('focusing a drink name swaps the preview and lights that name (the name only) in its drink colour', async ({ page, browserName, request }) => {
       test.skip(browserName === 'webkit', H.WEBKIT_TAB);   // (tests/17-parity.spec.js focuses the names directly, in every engine)
+      const photo = await photos(request);
       await H.openPage(page, home(lang), { now: NOW });
+      await H.waitUntilFilled(page);
       const idx = indexSec(page, lang);
       const rows = idx.getByRole('listitem');
       await idx.getByRole('link', { name: T.fullMenu }).focus();
       await page.keyboard.press('Tab');
       // the next stop is the first drink's name, a link to its card on the menu (the rows themselves take no focus)
       await expect(rows.nth(0).getByRole('link')).toBeFocused();
-      await expect.poll(() => shownPreview(page, lang)).toEqual(['taratorw.webp']);
+      await expect.poll(() => shownPreview(page, lang)).toEqual([photo.tarator]);
       const before = await look(rows.nth(1));
       await page.keyboard.press('Tab');
       await expect(rows.nth(1).getByRole('link')).toBeFocused();
-      await expect.poll(() => shownPreview(page, lang)).toEqual(['macr.webp']);
+      await expect.poll(() => shownPreview(page, lang)).toEqual([photo.machree]);
       const lit = litColour(page, DRINK.machree);
       await expect.poll(async () => (await look(rows.nth(1))).color).toBe(await lit);
       const after = await look(rows.nth(1));
@@ -323,24 +338,27 @@ for (const lang of ['bg', 'en']) {
       expect(await rows.nth(1).getByRole('link').evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe('none');
     });
 
-    test('pointing at a row does the same', async ({ page }) => {
+    test('pointing at a row does the same', async ({ page, request }) => {
+      const photo = await photos(request);
       await H.openPage(page, home(lang), { now: NOW });
+      await H.waitUntilFilled(page);
       const idx = indexSec(page, lang);
       const rows = idx.getByRole('listitem');
       const before = await look(rows.nth(12));
       await rows.nth(12).hover();
-      await expect.poll(() => shownPreview(page, lang)).toEqual(['fridge.webp']);
+      await expect.poll(() => shownPreview(page, lang)).toEqual([photo.fridge]);
       await expect.poll(async () => (await look(rows.nth(12))).color).toBe(await litColour(page, DRINK.fridge));
       const after = await look(rows.nth(12));
       expect(after.shadow).not.toBe('none');
       expect(after.row).toBe(before.row);
-      await rows.nth(2).hover();
-      await expect.poll(() => shownPreview(page, lang)).toEqual(['blue.webp']);
-      await expect.poll(async () => (await look(rows.nth(2))).color).toBe(await litColour(page, DRINK.blue));
+      await rows.nth(3).hover();
+      await expect.poll(() => shownPreview(page, lang)).toEqual([photo.blue]);
+      await expect.poll(async () => (await look(rows.nth(3))).color).toBe(await litColour(page, DRINK.blue));
       expect((await look(rows.nth(12))).shadow).toBe('none');
     });
 
-    test('on a phone each row shows its glass as a thumbnail', async ({ page }) => {
+    test('on a phone each row shows its glass as a thumbnail', async ({ page, request }) => {
+      const photo = await photos(request);
       await page.setViewportSize(H.VIEWPORTS.phone);
       await H.openPage(page, home(lang), { now: NOW });
       const rows = indexSec(page, lang).getByRole('listitem');
@@ -349,7 +367,7 @@ for (const lang of ['bg', 'en']) {
         const img = rows.nth(i).locator('img');
         await expect(img).toBeVisible();
         await expect.poll(() => img.evaluate(el => el.complete && el.naturalWidth > 0)).toBe(true);
-        expect(await img.getAttribute('src')).toContain(`/cocktails/${INDEX[i][3]}.webp`);
+        expect(await img.getAttribute('src')).toBe(photo[INDEX[i][3]]);
       }
     });
   });
@@ -358,6 +376,7 @@ for (const lang of ['bg', 'en']) {
     test('every image in the three sections: lazy, with width/height, decorative ones with empty alt, and it loads', async ({ page }) => {
       const log = H.watchNetwork(page);
       await H.openPage(page, home(lang), { now: NOW });
+      await H.waitUntilFilled(page);
       const imgs = [];
       for (const sec of [page.getByRole('region', { name: T.story }), carousel(page, lang), indexSec(page, lang)]) {
         imgs.push(...await sec.locator('img').evaluateAll(els => els.map(i => ({ src: i.getAttribute('src'), loading: i.getAttribute('loading'), w: i.getAttribute('width'), h: i.getAttribute('height'), alt: i.getAttribute('alt') }))));
@@ -366,7 +385,8 @@ for (const lang of ['bg', 'en']) {
       for (const i of imgs) {
         expect(i.w && i.h, `${i.src} width/height`).toBeTruthy();
         expect(i.alt, `${i.src} alt`).toBe('');   // all are decorative: the drink's name is always in the text beside it
-        expect(i.src).toMatch(lang === 'bg' ? /^assets\/img\// : /^\.\.\/assets\/img\//);
+        // the award is the site's own; the cocktails' photos come from the backend (#41)
+        if (!i.src.startsWith(`${sharedBackendUrl()}/photos/`)) expect(i.src).toMatch(lang === 'bg' ? /^assets\/img\// : /^\.\.\/assets\/img\//);
       }
       // all three sections sit below the hero: every image waits until it is near the screen
       for (const i of imgs) expect(i.loading, i.src).toBe('lazy');
@@ -379,27 +399,19 @@ for (const lang of ['bg', 'en']) {
   test.describe(`${LANG} · without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
 
-    test('all 13 cocktails are listed with name, ingredients, ml and price, and the carousel shows its first drink', async ({ page }) => {
+    // the cocktails come from the backend (#41), which needs the script
+    test('the carousel says the cocktails aren\'t available and gives the reservation phone; the index stays out of sight; the story reads without a count', async ({ page }) => {
       await H.openPage(page, home(lang));
-      const idx = indexSec(page, lang);
-      const rows = idx.getByRole('listitem');
-      await expect(rows).toHaveCount(13);
-      for (let i = 0; i < 13; i++) {
-        const [name, ml, eur] = INDEX[i];
-        await expect(rows.nth(i).getByText(name, { exact: true })).toBeVisible();
-        await expect(rows.nth(i).getByText(`${ml} ml`)).toBeVisible();
-        await expect(rows.nth(i).getByText(lang === 'bg' ? `${eur} €` : `€${eur}`)).toBeVisible();
-        expect((await rows.nth(i).innerText()).split(',').length).toBeGreaterThan(1);   // the ingredients
-      }
       const car = carousel(page, lang);
       await car.scrollIntoViewIfNeeded();
-      await expect(slogan(page, lang, 0)).toBeVisible();
-      await expect(car.getByText(T.slides[0][1], { exact: true })).toBeVisible();
-      await expect(slogan(page, lang, 1)).toBeHidden();
+      await expect(car.getByText(T.unavailable)).toBeVisible();
+      await expect(car.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
+      await expect(car.getByRole('group')).toHaveCount(0);
       // no dead controls: without the script there is nothing for them to do
       await expect(car.getByRole('button')).toHaveCount(0);
+      await expect(page.locator('#index')).toBeHidden();
       const story = page.getByRole('region', { name: T.story });
-      for (const p of T.say) await expect(story.getByText(p, { exact: true })).toBeVisible();
+      for (const p of [T.say[0], T.sayNoCount]) await expect(story.getByText(p, { exact: true })).toBeVisible();
     });
   });
 
@@ -408,6 +420,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: axe stays clean after using the carousel and the index`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, home(lang), { now: NOW });
+        await H.waitUntilFilled(page);
         // the controls are found page-wide here, not inside their named sections: in Playwright's Firefox, querying inside
         // a region named by aria-labelledby and then running axe crashes the page (see patchFirefoxLocators in helpers.js)
         await page.locator('#cocktails').scrollIntoViewIfNeeded();
@@ -422,8 +435,9 @@ for (const lang of ['bg', 'en']) {
 test('BG and EN: the same 13 drinks in the same order with the same ml and prices, in the index and the carousel', async ({ page }) => {
   const read = async lang => {
     await H.openPage(page, home(lang), { now: NOW });
+    await H.waitUntilFilled(page);
     const rows = await indexSec(page, lang).getByRole('listitem').evaluateAll(els => els.map(li => li.textContent.replace(/\s+/g, ' ')));
-    // every slide, the twelve waiting ones too (they are in the HTML, hidden until their turn)
+    // every slide, the twelve waiting ones too (they are on the page, hidden until their turn)
     const slides = await carousel(page, lang).locator('[role="group"]').evaluateAll(els => els.map(g => {
       const w = document.createTreeWalker(g, NodeFilter.SHOW_TEXT), out = [];
       while (w.nextNode()) out.push(w.currentNode.data);
@@ -442,5 +456,6 @@ test('BG and EN: the same 13 drinks in the same order with the same ml and price
   expect(en.index).toEqual(bg.index);
   expect(bg.carousel).toHaveLength(13);
   expect(en.carousel).toEqual(bg.carousel);
-  expect([...bg.carousel].sort()).toEqual([...bg.index].sort());
+  // one order for both, the bar's (#41)
+  expect(bg.carousel).toEqual(bg.index);
 });
