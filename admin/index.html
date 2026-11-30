@@ -100,6 +100,102 @@
 <!-- [#39 venue] -->
 <section class="ad-sec" id="venue" aria-labelledby="venue-h" data-section hidden>
   <h1 class="ad-h1" id="venue-h">Заведение</h1>
+  <p class="ad-voice">Работното време, happy hour и контактите: сайтът ги показва навсякъде оттук.</p>
+
+  <!-- the field names are the backend's (weeklySchedule.monday.opensAt, contacts.address.bg …), so its refusals land
+       on them. A save replaces all of it. The weekdays' rows are built by admin.js -->
+  <form class="ad-form" id="venue-form" aria-labelledby="venue-h" novalidate>
+    <fieldset class="ad-group" aria-describedby="venue-week-hint">
+      <legend class="ad-h2">Работно време</legend>
+      <p class="ad-hint" id="venue-week-hint">Затваря след полунощ? Напиши часа, както е: 03:00. В почивен ден отбележи „Затворено“.</p>
+      <div class="ad-week" id="venue-week"></div>
+    </fieldset>
+
+    <fieldset class="ad-group">
+      <legend class="ad-h2" lang="en">Happy hour</legend>
+      <div class="ad-grid ad-grid-3">
+        <div class="ad-field">
+          <label for="vh-from">От</label>
+          <input id="vh-from" name="happyHour.from" type="time" required aria-describedby="vh-from-err">
+          <p class="ad-err" id="vh-from-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vh-to">До</label>
+          <input id="vh-to" name="happyHour.to" type="time" required aria-describedby="vh-to-err">
+          <p class="ad-err" id="vh-to-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vh-off">Отстъпка, %</label>
+          <input id="vh-off" name="happyHour.discountPercent" inputmode="numeric" autocomplete="off" required aria-describedby="vh-off-err">
+          <p class="ad-err" id="vh-off-err"></p>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="ad-group">
+      <legend class="ad-h2">Контакти</legend>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="vc-phone">Телефон за резервации</label>
+          <input id="vc-phone" name="contacts.reservationPhone" type="tel" autocomplete="off" required aria-describedby="vc-phone-hint vc-phone-err">
+          <p class="ad-hint" id="vc-phone-hint">С кода на държавата: +359 899 666 633.</p>
+          <p class="ad-err" id="vc-phone-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-email">Имейл</label>
+          <input id="vc-email" name="contacts.generalEmail" type="email" autocomplete="off" required aria-describedby="vc-email-err">
+          <p class="ad-err" id="vc-email-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-events-email">Имейл за събития</label>
+          <input id="vc-events-email" name="contacts.eventsEmail" type="email" autocomplete="off" required aria-describedby="vc-events-email-err">
+          <p class="ad-err" id="vc-events-email-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-events-phone">Телефон за събития</label>
+          <input id="vc-events-phone" name="contacts.eventsPhone" type="tel" autocomplete="off" required aria-describedby="vc-events-phone-hint vc-events-phone-err">
+          <p class="ad-hint" id="vc-events-phone-hint">С кода на държавата: +359 883 30 50 55.</p>
+          <p class="ad-err" id="vc-events-phone-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-address-bg">Адрес на български</label>
+          <input id="vc-address-bg" name="contacts.address.bg" autocomplete="off" required aria-describedby="vc-address-bg-hint vc-address-bg-err">
+          <p class="ad-hint" id="vc-address-bg-hint">Улица, пощенски код и град, със запетая между тях: ул. „Славянска“ 15, 1000 София.</p>
+          <p class="ad-err" id="vc-address-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-address-en">Адрес на английски</label>
+          <input id="vc-address-en" name="contacts.address.en" lang="en" autocomplete="off" required aria-describedby="vc-address-en-hint vc-address-en-err">
+          <p class="ad-hint" id="vc-address-en-hint">По същия начин: 15 Slavyanska St, 1000 Sofia.</p>
+          <p class="ad-err" id="vc-address-en-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-maps">Линк към Google Maps</label>
+          <input id="vc-maps" name="contacts.mapsUrl" type="url" autocomplete="off" required aria-describedby="vc-maps-hint vc-maps-err">
+          <p class="ad-hint" id="vc-maps-hint">Бутоните „Маршрут“ водят там.</p>
+          <p class="ad-err" id="vc-maps-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-instagram">Instagram</label>
+          <input id="vc-instagram" name="contacts.instagramHandle" autocomplete="off" required aria-describedby="vc-instagram-hint vc-instagram-err">
+          <p class="ad-hint" id="vc-instagram-hint">Само името, без @ и без линк: oscarclub_official.</p>
+          <p class="ad-err" id="vc-instagram-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="vc-facebook">Линк към Facebook</label>
+          <input id="vc-facebook" name="contacts.facebookUrl" type="url" autocomplete="off" required aria-describedby="vc-facebook-hint vc-facebook-err">
+          <p class="ad-hint" id="vc-facebook-hint">Сайтът пише името на страницата от края на линка: …/OscarClub.sf → OscarClub.sf.</p>
+          <p class="ad-err" id="vc-facebook-err"></p>
+        </div>
+      </div>
+    </fieldset>
+
+    <p class="ad-err" id="venue-form-err" role="alert"></p>
+    <div class="ad-actions"><button class="ad-btn" type="submit">Запази</button></div>
+  </form>
+  <p class="ad-say" id="venue-said" role="status"></p>
+  <p class="ad-err" id="venue-load-err" role="alert"></p>
+  <p class="ad-actions" id="venue-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
 </section>
 <!-- [/#39 venue] -->
 

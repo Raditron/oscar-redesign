@@ -1,7 +1,7 @@
 // #17 Parity fixes from the review (#16): the behaviour and layout items, checked the way a visitor meets them.
 // Language switch keeps your place (P10), index names link to their cards on the menu, one live region per page,
 // contact values never break mid-word (P2), one gold action on a phone (P8), the header mark unlit (P9), no separator
-// left at a line end (P3, P11, P12), the now-line never through tonight's label (P4), footer hairline (P16), nothing of
+// left at a line end (P3, P11; P12 went with #39), the now-line never through tonight's label (P4), footer hairline (P16), nothing of
 // the glass under the slate's line (P17), reduced motion (P15). Both languages.
 const { test, expect } = require('@playwright/test');
 const H = require('./helpers');
@@ -190,6 +190,7 @@ test.describe('P8 one gold action on screen', () => {
       test(`home ${lang.toUpperCase()} · ${vp}: with the thumb bar on screen, the call is the only gold action; Directions is a text link`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, H.page(lang, 'home').path);
+        await H.waitUntilFilled(page);
         for (const g of await goldControls(page)) expect(g.href, `gold control "${g.text}"`).toBe(TEL);
         const dirs = page.locator('#visit').getByRole('link', { name: T[lang].dirs });
         await dirs.scrollIntoViewIfNeeded();
@@ -202,6 +203,7 @@ test.describe('P8 one gold action on screen', () => {
     }
     test(`home ${lang.toUpperCase()} · desktop: no thumb bar, so the visit section's Directions is its gold action`, async ({ page }) => {
       await H.openPage(page, H.page(lang, 'home').path);
+      await H.waitUntilFilled(page);
       const gold = await goldControls(page);
       expect(gold.map(g => g.href)).toEqual([TEL, expect.stringMatching(/^https:\/\/www\.google\.com\/maps\/dir\//)]);
     });
@@ -227,6 +229,7 @@ test.describe('no separator left at the end (or start) of a line', () => {
 
     test(`P3 ${home.name}: the "·" between the phone number and the DM link shows only when both share a line`, async ({ page }) => {
       await H.openPage(page, home.path);
+      await H.waitUntilFilled(page);
       const alt = page.getByRole('region', { name: 'allow yourself to be yourself.' }).getByRole('link', { name: '+359 899 666 633' }).locator('xpath=..');
       const sep = alt.getByText('·', { exact: true });
       let wrapped = 0;
@@ -242,6 +245,7 @@ test.describe('no separator left at the end (or start) of a line', () => {
 
     test(`P11 ${home.name}: in the slate, a hairline stands only between two items on the same row`, async ({ page }) => {
       await H.openPage(page, home.path, { now: '2026-11-20T22:00' });
+      await H.waitUntilFilled(page);
       const items = page.getByRole('region', { name: 'allow yourself to be yourself.' }).getByRole('list').getByRole('listitem');
       for (const width of [860, 900, 1000, 1100, 1200, 1440]) {
         await page.setViewportSize({ width, height: 900 });
@@ -258,32 +262,8 @@ test.describe('no separator left at the end (or start) of a line', () => {
         for (const [i, r] of res.entries()) expect(r.drawn, `item ${i + 2} at ${width}px: hairline drawn = same row`).toBe(r.same);
       }
     });
-
-    test.describe(`${home.name} without JavaScript`, () => {
-      test.use({ javaScriptEnabled: false });
-      // P12 in the header (right-aligned), and the same week line in the hero slate (the menu head has none since #23)
-      for (const [where, kind, find] of [
-        ['header', 'home', pw => H.headerStatus(pw)],
-        ['hero slate', 'home', pw => pw.getByRole('region', { name: 'allow yourself to be yourself.' }).getByRole('listitem').first()]
-      ]) {
-        test(`P12 ${where}: the week's hours never leave a "·" at the end or start of a line`, async ({ page }) => {
-          await H.openPage(page, H.page(lang, kind).path);
-          const seps = find(page).getByText('·', { exact: true });
-          for (const width of [320, 360, 390, 430, 560, 760, 860, 900, 1000, 1100, 1440]) {
-            await page.setViewportSize({ width, height: 900 });
-            await expect(seps).toHaveCount(2);
-            for (let i = 0; i < 2; i++) {
-              // the two parts of the week the "·" stands between (it trails the one before, or leads the one after)
-              const one = await seps.nth(i).evaluate((sep, f) => {
-                const part = sep.parentElement, lead = part.firstChild === sep;
-                return new Function('a', 'b', `return (${f})(a, b)`)(lead ? part.previousElementSibling : part, lead ? part : part.nextElementSibling);
-              }, sameLine.toString());
-              expect(await drawnAt(seps.nth(i)), `"·" ${i + 1} drawn at ${width}px`).toBe(one);
-            }
-          }
-        });
-      }
-    });
+    // (P12, the week's hours as one line without JavaScript in the header and the slate, went with #39: the hours come
+    // from the backend, so the HTML holds no week to show)
   }
 });
 
@@ -328,6 +308,7 @@ test.describe('P16 / P17 hairlines', () => {
 
     test(`P17 home ${lang.toUpperCase()} at 1440px: nothing of the glass shows under the slate's hairline`, async ({ page }) => {
       await H.openPage(page, H.page(lang, 'home').path, { now: '2026-11-20T22:00' });
+      await H.waitUntilFilled(page);
       const hero = page.getByRole('region', { name: 'allow yourself to be yourself.' });
       // once the sign has switched on and the glass has risen into place
       await hero.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).filter(x => x.effect.getComputedTiming().iterations !== Infinity).map(x => x.finished)));

@@ -54,33 +54,6 @@ async function imageInfo(pw, path) {
   return { status: res.status(), type: res.headers()['content-type'], size };
 }
 
-/**
- * The week of hours as the page prints it without JavaScript (the header's fallback line), e.g.
- *   "Пн–Ср и Нд 18:00–23:30 · Чт до 02:00 · Пт–Сб до 03:00"  /  "Mon–Wed & Sun 18:00–23:30 · Thu to 02:00 · Fri–Sat to 03:00"
- * → { Monday: { opens: '18:00', closes: '23:30' }, Thursday: { closes: '02:00' }, … }
- */
-function parseWeek(text, lang) {
-  const abbr = { bg: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] }[lang];
-  const weekOrder = [1, 2, 3, 4, 5, 6, 0];
-  const day = a => { const i = abbr.indexOf(a.trim()); expect(i, `day "${a}" in "${text}"`).toBeGreaterThanOrEqual(0); return i; };
-  const week = {};
-  for (const seg of text.trim().split(/\s*·\s*/)) {
-    const m = seg.match(/^(.+?)\s+(?:(\d\d:\d\d)\s*–\s*(\d\d:\d\d)|(?:до|to)\s+(\d\d:\d\d))$/);
-    expect(m, `hours segment "${seg}"`).toBeTruthy();
-    const hours = m[2] ? { opens: m[2], closes: m[3] } : { closes: m[4] };
-    for (const part of m[1].split(/\s+(?:и|&)\s+/)) {
-      const [a, b] = part.split('–');
-      const from = weekOrder.indexOf(day(a)), to = b ? weekOrder.indexOf(day(b)) : from;
-      for (let k = from; k <= to; k++) {
-        const name = SCHEMA_DAYS[weekOrder[k]];
-        expect(week[name], `${name} listed once in "${text}"`).toBeUndefined();
-        week[name] = hours;
-      }
-    }
-  }
-  return week;
-}
-
 /** The structure Google's local-business and schema.org rules ask for, checked offline. */
 function expectValidBar(bar, pageInfo) {
   expect(bar['@context']).toBe('https://schema.org');
@@ -170,11 +143,11 @@ test.describe('structured data (JSON-LD)', () => {
     const p = H.page(lang, 'home');
 
     test.describe(`${p.name}`, () => {
-      // read the page as a search engine without JavaScript does: the header shows the whole week as text
-      test.use({ javaScriptEnabled: false });
-
+      // #39: the bar's phone, address, hours and profiles in the block come from the venue settings, added by the
+      // page's script (search engines run it): read once they are in
       test('declares the bar, and its phone, address, hours, menu and socials match the page', async ({ page }) => {
         await H.openPage(page, p.path);
+        await H.waitUntilFilled(page);
         const blocks = await readJsonLd(page);
         const bars = blocks.filter(b => b['@type'] === 'BarOrPub');
         expect(bars, 'one BarOrPub').toHaveLength(1);
@@ -192,8 +165,7 @@ test.describe('structured data (JSON-LD)', () => {
         const a = bar.address;
         await expect(footer.getByText(`${a.streetAddress}, ${a.postalCode} ${a.addressLocality}`, { exact: true })).toBeVisible();
 
-        // hours: the week the page prints, day by day
-        const week = parseWeek(await page.getByRole('banner').getByRole('status').innerText(), lang);
+        // hours, day by day
         const declared = {};
         for (const s of asArray(bar.openingHoursSpecification)) {
           for (const d of asArray(s.dayOfWeek)) {
@@ -203,17 +175,8 @@ test.describe('structured data (JSON-LD)', () => {
           }
         }
         expect(Object.keys(declared).sort()).toEqual([...SCHEMA_DAYS].sort());
-        expect(Object.keys(week).sort()).toEqual([...SCHEMA_DAYS].sort());
-        for (const d of SCHEMA_DAYS) {
-          expect(declared[d].closes, `${d} closes`).toBe(week[d].closes);
-          if (week[d].opens) expect(declared[d].opens, `${d} opens`).toBe(week[d].opens);
-        }
-        // the open the page prints once ("18:00–23:30") holds for the nights it gives only a close for ("до 02:00")
-        const opens = new Set(Object.values(week).filter(h => h.opens).map(h => h.opens));
-        expect(opens.size).toBe(1);
-        for (const d of SCHEMA_DAYS) expect(declared[d].opens).toBe([...opens][0]);
 
-        // …and the week of hours in the visit section, row by row: each day's open and close as the table prints them
+        // the week of hours in the visit section, row by row: each day's open and close as the table prints them
         const table = page.getByRole('table', { name: lang === 'bg' ? 'Работно време' : 'Opening hours' });
         const rows = table.getByRole('row');
         await expect(rows).toHaveCount(7);

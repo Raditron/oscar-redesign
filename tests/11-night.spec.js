@@ -15,7 +15,8 @@ const T = {
     musicAlt: 'DJ пуска музика под медния полилей в Оскар клуб',
     days: ['Понеделник', 'Вторник', 'Сряда', 'Четвъртък', 'Петък', 'Събота', 'Неделя'],
     copyMail: 'Копирай имейла за събития', copyTel: 'Копирай телефона за събития', copied: 'Копирано',
-    access: /Входът и паркингът са достъпни с инвалидна количка/, directions: 'Маршрут'
+    access: /Входът и паркингът са достъпни с инвалидна количка/, directions: 'Маршрут',
+    unavailable: { venue: 'Работното време и контактите не са достъпни в момента. Маса запазваш на +359 899 666 633.', events: 'Контактите за събития не са достъпни в момента. Обади ни се на +359 899 666 633.' }
   },
   en: {
     music: 'Saturdays often have a DJ.', events: 'Party somewhere else? The bar comes with you.', visit: 'Slavyanska 15', hours: 'Opening hours',
@@ -23,7 +24,8 @@ const T = {
     musicAlt: 'A DJ playing under the copper chandelier at Oscar Club',
     days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
     copyMail: 'Copy the events email', copyTel: 'Copy the events phone number', copied: 'Copied',
-    access: /wheelchair-accessible entrance and car park/, directions: 'Directions'
+    access: /wheelchair-accessible entrance and car park/, directions: 'Directions',
+    unavailable: { venue: 'Opening hours and contacts aren’t available right now. Book a table on +359 899 666 633.', events: 'The events contacts aren’t available right now. Call us on +359 899 666 633.' }
   }
 };
 
@@ -59,7 +61,8 @@ test.describe('the three sections', () => {
       await expect(events.getByRole('link', { name: EVENTS_TEL })).toHaveAttribute('href', 'tel:+359883305055');
 
       const visit = section(page, lang, 'visit');
-      await expect(visit.getByRole('heading', { level: 2 })).toHaveText(t.visit);
+      // (as read: the heading also holds the "Посещение" / "Visit" it shows when the address can't be had, #39)
+      await expect(visit.getByRole('heading', { level: 2 })).toHaveAccessibleName(t.visit);
       await expect(visit.getByRole('heading', { level: 3, name: t.hours })).toBeVisible();
       // the address is the directions link, and so is the button
       await expect(visit.getByRole('link', { name: t.visit })).toHaveAttribute('href', DIR);
@@ -97,6 +100,7 @@ test.describe('the week of hours: tonight is marked (Sofia time)', () => {
       const night = weekdayOf(c.serviceNight);
       test(`${lang.toUpperCase()} · ${c.when} → ${T.en.days[night]}`, async ({ page }) => {
         await H.openPage(page, H.page(lang, 'home').path, { now: c.sofiaTime });
+        await H.waitUntilFilled(section(page, lang, 'visit'));
         await expect(week(page, lang).getByRole('row')).toHaveCount(7);
         expect(await markedRows(page, lang)).toEqual([T[lang].days[night]]);
       });
@@ -112,6 +116,7 @@ test.describe('the week of hours: tonight is marked (Sofia time)', () => {
 
   test('the brass bar is on tonight only', async ({ page }) => {
     await H.openPage(page, '/en/index.html', { now: '2026-11-21T02:50' });
+    await H.waitUntilFilled(section(page, 'en', 'visit'));
     const colours = await week(page, 'en').getByRole('row').evaluateAll(rows => rows.map(r => getComputedStyle(r.querySelector('td i') || r).backgroundColor));
     expect(colours.filter(c => c === 'rgb(232, 201, 106)')).toHaveLength(1);   // --brass-hi
     expect(colours[4]).toBe('rgb(232, 201, 106)');                               // Friday
@@ -121,32 +126,29 @@ test.describe('the week of hours: tonight is marked (Sofia time)', () => {
     // the browser runs in New York. 23:30 UTC on Fri 20 Nov = 01:30 on Saturday in Sofia: still Friday night
     await page.clock.setFixedTime(new Date('2026-11-20T23:30:00Z'));
     await H.openPage(page, '/en/index.html');
+    await H.waitUntilFilled(section(page, 'en', 'visit'));
     expect(await markedRows(page, 'en')).toEqual(['Friday']);
   });
 });
 
+// #39: the week and the contacts come from the backend, so without JavaScript the events and visit sections each say
+// they aren't available and give the reservation phone; no week, no contact, no copy button
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   for (const lang of ['bg', 'en']) {
-    test(`${lang.toUpperCase()}: the full week, no row marked, every contact a working link, no copy buttons`, async ({ page }) => {
+    test(`${lang.toUpperCase()}: no week and no contacts; events and visit each give the reservation phone instead`, async ({ page }) => {
       await H.openPage(page, H.page(lang, 'home').path, { now: '2026-11-20T23:00' });
       const t = T[lang];
-      const rows = week(page, lang).getByRole('row');
-      await expect(rows).toHaveCount(7);
-      for (const [i, day] of t.days.entries()) {
-        await expect(rows.nth(i)).toBeVisible();
-        await expect(rows.nth(i).getByRole('rowheader')).toHaveText(day);
-        await expect(rows.nth(i)).toContainText(i === 3 ? '18:00 – 02:00' : i === 4 || i === 5 ? '18:00 – 03:00' : '18:00 – 23:30');
+      await expect(week(page, lang)).toHaveCount(0);
+      for (const [id, said] of [['events', t.unavailable.events], ['visit', t.unavailable.venue]]) {
+        const part = page.locator(`#${id}`);
+        await expect(part.getByText(said)).toBeVisible();
+        await expect(part.getByRole('link')).toHaveText(['+359 899 666 633']);
+        await expect(part.getByRole('link')).toHaveAttribute('href', 'tel:+359899666633');
+        await expect(part.getByRole('button')).toHaveCount(0);
       }
-      expect(await markedRows(page, lang)).toEqual([]);
-      const events = section(page, lang, 'events');
-      await expect(events.getByRole('link', { name: EVENTS_MAIL })).toBeVisible();
-      await expect(events.getByRole('link', { name: EVENTS_TEL })).toBeVisible();
-      await expect(events.getByRole('button')).toHaveCount(0);
-      const visit = section(page, lang, 'visit');
-      for (const name of [t.visit, t.directions, '+359 899 666 633', 'oscarclub.sf@gmail.com', '@oscarclub_official', 'OscarClub.sf']) {
-        await expect(visit.getByRole('link', { name, exact: true })).toBeVisible();
-      }
+      // the visit section's fixed lines stay
+      await expect(page.locator('#visit').getByText(t.access)).toBeVisible();
     });
   }
 });
@@ -179,6 +181,7 @@ test.describe('copy buttons on the events contacts', () => {
 
   test('works from the keyboard, and the same copy twice is said again', async ({ page, browserName }) => {
     await H.openPage(page, '/en/index.html');
+    await H.waitUntilFilled(page);
     const events = section(page, 'en', 'events');
     const btn = events.getByRole('button', { name: T.en.copyTel });
     await btn.focus();
@@ -216,6 +219,7 @@ test.describe('the gold room', () => {
   for (const lang of ['bg', 'en']) {
     test(`${lang.toUpperCase()}: gold is a surface only in the events room, and the ink on it is AA`, async ({ page }) => {
       await H.openPage(page, H.page(lang, 'home').path);
+      await H.waitUntilFilled(page);
       await page.locator('#events').evaluate(() => {}); // page ready
       const result = await page.evaluate(() => {
         const rgb = s => (s.match(/[\d.]+/g) || []).map(Number);
@@ -253,6 +257,7 @@ test.describe('BG and EN parity', () => {
     const links = {};
     for (const lang of ['bg', 'en']) {
       await H.openPage(page, H.page(lang, 'home').path);
+      await H.waitUntilFilled(page);
       links[lang] = await page.locator('#music a, #events a, #visit a').evaluateAll(as => as.map(a => a.getAttribute('href')));
     }
     expect(links.en).toEqual(links.bg);
@@ -264,6 +269,7 @@ test.describe('BG and EN parity', () => {
     const values = {};
     for (const lang of ['bg', 'en']) {
       await H.openPage(page, H.page(lang, 'home').path);
+      await H.waitUntilFilled(page);
       values[lang] = await page.locator('#events').getByRole('button').evaluateAll(bs => bs.map(b => b.dataset.copy));
     }
     expect(values.bg).toEqual([EVENTS_MAIL, EVENTS_TEL]);
@@ -278,6 +284,7 @@ test.describe('accessibility', () => {
       test(`${lang.toUpperCase()} home at ${vp}: axe clean with tonight marked and a copy confirmed`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, H.page(lang, 'home').path, { now: '2026-11-20T23:10' });
+        await H.waitUntilFilled(page);
         // the copy is pressed and its confirmation awaited in the page itself, without Playwright's role queries: in
         // Playwright's Firefox, role queries followed by an axe run crash the page (see patchFirefoxLocators in helpers.js)
         await page.evaluate(name => [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === name).click(), T[lang].copyMail);
@@ -290,6 +297,7 @@ test.describe('accessibility', () => {
   test('the copy buttons and contacts get a visible focus ring', async ({ page, browserName }) => {
     test.skip(browserName === 'webkit', H.WEBKIT_TAB);
     await H.openPage(page, '/index.html');
+    await H.waitUntilFilled(page);
     const seen = await H.tabThrough(page, 120);
     const mine = seen.filter(s => /Копирай|events@|883 30|Маршрут|oscarclub\.sf|OscarClub\.sf|Славянска/.test(s.name));
     expect(mine.length).toBeGreaterThanOrEqual(7);

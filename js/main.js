@@ -1,6 +1,7 @@
 /* Oscar Club — the one behaviour script. Progressive enhancement, but for one thing: the content that comes from the
-   backend (today the Saturday gig list) is fetched by this script, so without it those parts of the page say the
-   content isn't available and give the reservation phone. Everything else on the page is complete without it.
+   backend (the Saturday gig list; the venue settings: hours, happy hour, contacts) is fetched by this script, so
+   without it those parts of the page say the content isn't available and give the reservation phone. Everything else
+   on the page is complete without it.
    Loaded with `defer` on all four pages, after js/config.js, so the DOM is ready when it runs. No framework, no
    third-party code.
 
@@ -9,18 +10,23 @@
      OC.t({ bg, en })         the string for the current language (anything else is returned as is)
      OC.reducedMotion()       true when the visitor prefers reduced motion
      OC.toMin('18:00')        minutes since midnight → 1080
-     OC.hours                 the week, Sofia time: [{ d, open, close }], d 0 = Sunday … 6 = Saturday.
-                              close <= open means the night runs past midnight (Thu 02:00, Fri/Sat 03:00)
-     OC.hoursFor(d)           that weekday's row of OC.hours
+     OC.hours                 the week, Sofia time, from the venue settings: [{ d, open, close }], d 0 = Sunday … 6 =
+                              Saturday, a closed day left out. close <= open means the night runs past midnight (Thu
+                              02:00, Fri/Sat 03:00). null until the venue settings are in (and when they can't be had)
+     OC.hoursFor(d)           that weekday's row of OC.hours (undefined on a closed day)
      OC.dayNames[lang][d]     weekday names, d 0 = Sunday
      OC.sofiaNow()            { d, m }: weekday (0 = Sunday) and minutes since midnight in Europe/Sofia,
                               whatever the visitor's own timezone. Honours the clock override below
      OC.nightOf(now?)         the weekday whose night it is. After midnight, until the previous night's late close,
                               that is still the previous day (Fri 01:30 → Thursday). Use it to mark "today" in the week
-     OC.status(now?)          { state: 'open' | 'soon' | 'closed', label, detail, happy? } for the current language.
-                              'soon' = closes within 45 minutes. Logic lifted from the prototype (site.js), plus the
-                              happy hour (#24): during OC.happyHour the open line says so ({ happy: true })
-     OC.happyHour             { from: '18:00', to: '20:00', off: 50 }: every night, Sofia time
+     OC.status(now?)          { state: 'open' | 'soon' | 'closed', label, detail, happy? } for the current language, or
+                              null while the hours aren't known. 'soon' = closes within 45 minutes. Logic lifted from
+                              the prototype (site.js), plus the happy hour (#24): during OC.happyHour the open line
+                              says so ({ happy: true }). The rule for which night a moment belongs to (OC.nightOf, and
+                              the same here) is the backend's ServiceNight, kept twice on purpose so the line can change
+                              without asking the server; tests/11-night.spec.js runs the backend's cases against it
+     OC.happyHour             { from: '18:00', to: '20:00', off: 50 }: every night, Sofia time, from the venue settings;
+                              null until they are in
      OC.renderStatus(el)      fill one status element (see "status" below); OC.renderAllStatus() fills them all
      OC.backend               the backend's base URL: OC_BACKEND from js/config.js, or the override below. '' for none
      OC.load(path)            GET one of the backend's public reads, e.g. OC.load('/public/events'): a Promise of its
@@ -47,17 +53,15 @@
    Backend override (tests): window.OC_API = 'http://127.0.0.1:5123', set before this file runs, replaces the address
    in js/config.js ('' for none). Never a URL parameter, so nobody can point the live site at another backend.
 
-   Status elements: any element with [data-oc-status]. In the HTML it holds the no-JS fallback (the week's hours). Only
-   the header's carries role="status": one live region per page, so a screen reader hears a change once, not from every
+   Status elements: any element with [data-oc-status], empty in the HTML (the hours come from the backend). Only the
+   header's carries role="status": one live region per page, so a screen reader hears a change once, not from every
    copy of the line; the others (hero slate, visit) are plain text filled the same way.
-   On load and then every minute this script replaces its content with the open-now line:
+   Once the hours are in, and then every minute, this script fills it with the open-now line:
      <i class="v2-dot"></i><b>Open now</b> <span class="det">until 03:00</span>
    and sets data-state="open|soon|closed" on the element (CSS colours the dot from it). The space between <b> and
    <span> is for screen readers (it collapses inside the inline-flex line). Content only changes when the status
-   text changes, so screen readers hear it once, not every minute.
-   Example (no-JS fallback inside, as in the header):
-     <p class="v2-now" role="status" data-oc-status><span class="v2-now-week"><span>Пн–Ср и Нд 18:00–23:30<i> · </i></span>
-       <span>Чт до 02:00<i> · </i></span> <span>Пт–Сб до 03:00</span></span></p>
+   text changes, so screen readers hear it once, not every minute. As in the header:
+     <p class="v2-now in-hdr" role="status" data-oc-status></p>
 
    Per-ticket code goes in the regions at the end of this file. Keep each region's code inside its own block { … }
    so names never collide, and edit only inside your own markers. */
@@ -71,18 +75,19 @@ OC.lang = (document.documentElement.lang || 'bg').slice(0, 2) === 'en' ? 'en' : 
 OC.t = o => (o && typeof o === 'object' && 'bg' in o) ? o[OC.lang] : o;
 OC.reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- opening hours, Sofia time (data.js) ---------- */
-OC.hours = [
-  { d: 1, open: '18:00', close: '23:30' }, { d: 2, open: '18:00', close: '23:30' }, { d: 3, open: '18:00', close: '23:30' },
-  { d: 4, open: '18:00', close: '02:00' }, { d: 5, open: '18:00', close: '03:00' }, { d: 6, open: '18:00', close: '03:00' },
-  { d: 0, open: '18:00', close: '23:30' }
-];
+/* ---------- opening hours and happy hour, Sofia time: the venue settings' ----------
+   [#39 venue] sets both from the venue settings, fills the open-now lines and sends 'oc:hours'. Until then, and when
+   the venue settings can't be had, they are null, and the open-now lines stay empty. */
+OC.hours = null;
+OC.happyHour = null;
 OC.dayNames = {
   bg: ['Неделя', 'Понеделник', 'Вторник', 'Сряда', 'Четвъртък', 'Петък', 'Събота'],
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 };
+// "opens on Friday": Bulgarian says "във" before a word that starts with "в"
+const ON_DAY_BG = ['в неделя', 'в понеделник', 'във вторник', 'в сряда', 'в четвъртък', 'в петък', 'в събота'];
 const toMin = OC.toMin = s => +s.slice(0, 2) * 60 + +s.slice(3);
-OC.hoursFor = d => OC.hours.find(h => h.d === d);
+OC.hoursFor = d => (OC.hours || []).find(h => h.d === d);
 
 /* ---------- the clock: live Sofia time, or a frozen override ---------- */
 const parseNow = s => {
@@ -106,12 +111,25 @@ OC.nightOf = (now = OC.sofiaNow()) => {
 };
 
 /* ---------- open-now status: lifted from the prototype (design-system/site.js, OC.status) ----------
-   One addition (#24): from 18:00 to 20:00 on the evening's own night the open line reads "Happy hour −50% · until
-   20:00" instead of "Open now · until …". The state stays 'open' (same dot); the closing time comes back at 20:00 */
-OC.happyHour = { from: '18:00', to: '20:00', off: 50 };
+   One addition (#24): during the happy hour, on the evening's own night, the open line reads "Happy hour −50% · until
+   20:00" instead of "Open now · until …". The state stays 'open' (same dot); the closing time comes back when it ends.
+   And one for closed days (#39): closed, it names the next day the bar opens ("opens Friday at 18:00").
+   Null while the hours aren't known. */
+const opensNext = now => {
+  const L = OC.lang === 'bg', today = OC.hoursFor(now.d);
+  if (today && now.m < toMin(today.open)) return L ? `отваря днес в ${today.open}` : `opens today at ${today.open}`;
+  for (let k = 1; k <= 7; k++) {
+    const d = (now.d + k) % 7, h = OC.hoursFor(d);
+    if (!h) continue;
+    if (k === 1) return L ? `отваря утре в ${h.open}` : `opens tomorrow at ${h.open}`;
+    return L ? `отваря ${ON_DAY_BG[d]} в ${h.open}` : `opens ${OC.dayNames.en[d]} at ${h.open}`;
+  }
+  return '';   // closed all week
+};
 OC.status = (now = OC.sofiaNow()) => {
+  if (!OC.hours) return null;
   const L = OC.lang === 'bg';
-  const today = OC.hoursFor(now.d), yest = OC.hoursFor((now.d + 6) % 7), tom = OC.hoursFor((now.d + 1) % 7);
+  const today = OC.hoursFor(now.d), yest = OC.hoursFor((now.d + 6) % 7);
   let until = null;
   if (yest && toMin(yest.close) <= toMin(yest.open) && now.m < toMin(yest.close)) until = { at: yest.close, left: toMin(yest.close) - now.m };
   else if (today && now.m >= toMin(today.open)) {
@@ -124,14 +142,13 @@ OC.status = (now = OC.sofiaNow()) => {
     return { state: 'open', happy: true, label: `Happy hour −${hh.off}%`, detail: L ? `до ${hh.to}` : `until ${hh.to}` };
   }
   if (until) return { state: 'open', label: L ? 'Отворено' : 'Open now', detail: L ? `до ${until.at}` : `until ${until.at}` };
-  const later = today && now.m < toMin(today.open);
-  const at = later ? today.open : tom.open;
-  return { state: 'closed', label: L ? 'Затворено' : 'Closed', detail: L ? `отваря ${later ? 'днес' : 'утре'} в ${at}` : `opens ${later ? 'today' : 'tomorrow'} at ${at}` };
+  return { state: 'closed', label: L ? 'Затворено' : 'Closed', detail: opensNext(now) };
 };
 
 /* ---------- status elements ---------- */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 OC.renderStatus = (el, s = OC.status()) => {
+  if (!s) return;   // the hours aren't known (yet)
   /* the happy-hour label: "Happy hour" is English on the BG pages too; a screen reader hears "−50%" as a discount */
   const label = s.happy
     ? `<span lang="en">Happy hour</span> −${OC.happyHour.off}%<span class="vh"> ${OC.t({ bg: 'отстъпка', en: 'off' })}</span>`
@@ -143,7 +160,7 @@ OC.renderStatus = (el, s = OC.status()) => {
 };
 OC.renderAllStatus = () => {
   const s = OC.status();
-  document.querySelectorAll('[data-oc-status]').forEach(el => OC.renderStatus(el, s));
+  if (s) document.querySelectorAll('[data-oc-status]').forEach(el => OC.renderStatus(el, s));
 };
 OC.renderAllStatus();
 if (!override) setInterval(OC.renderAllStatus, 60 * 1000);
@@ -433,9 +450,11 @@ if (location.hash.length > 1) {
 // [#11 events] copy-to-clipboard on the events contacts
 {
   /* The copy buttons ship hidden: without script (or without any way to copy) the contacts are plain tel:/mailto:
-     links. The result is said once in the role="status" line under the contacts, and shown there for a few seconds. */
+     links. Here they show at once, so the room they take is there from the start; each stands on its contact's line,
+     a [data-oc-spot] that stays unseen until the venue settings are in ([#39 venue] gives each button its data-copy).
+     The result is said once in the role="status" line under the contacts, and shown there for a few seconds. */
   const status = document.querySelector('[data-copy-status]');
-  const buttons = document.querySelectorAll('button[data-copy]');
+  const buttons = document.querySelectorAll('button[data-oc-copy]');
   const asyncCopy = !!(navigator.clipboard && navigator.clipboard.writeText);
   const legacyCopy = v => {
     const ta = document.createElement('textarea');
@@ -471,34 +490,107 @@ if (location.hash.length > 1) {
 }
 // [/#11 events]
 
-// [#11 hours] mark tonight's row in the week (OC.nightOf) and the now-line
+// [#11 hours] the week of opening hours as a picture, from the venue settings; tonight's row and the now-line
 {
-  /* Without script no row is marked and the whole week stands as it is. With it, the night it is now (after midnight on
-     a late night that is still the previous day) gets the brass bar and aria-current="date", and while the bar is open
-     an ivory line shows where in the night we are. The open-now line beside the heading is [data-oc-status] (skeleton). */
-  const rows = document.querySelectorAll('#visit tr[data-day]');
-  if (rows.length) {
+  /* In the HTML each weekday is a row, its name and an empty bar. Once the hours are in (OC.hours, from the venue
+     settings: 'oc:hours') the bars are drawn on one axis, from the earliest opening to the latest close, in whole hours (18:00 →
+     03:00 for the bar's usual week): each night's fill runs from its opening to its close, past midnight on a late
+     night, with its hours written on it; a closed day reads "Closed". The axis is labelled every three hours and at its
+     end, the happy hour is hatched where it falls on each open night, and the line under the week names the nights
+     that run past midnight, grouped by when they close ("Петък и събота до 03:00.").
+     Then the night it is now (after midnight on a late night that is still the previous day) gets the brass bar and
+     aria-current="date", and while the bar is open an ivory line shows where in the night we are. The open-now line
+     beside the heading is [data-oc-status] (above). */
+  const wrap = document.querySelector('#visit .v2-week-wrap');
+  if (wrap) {
+    const rows = [...wrap.querySelectorAll('tr[data-day]')];
+    const summary = wrap.nextElementSibling;
     const nowTitle = OC.t({ bg: 'сега', en: 'now' });
+    // the share of the axis as CSS: 0.61111 → '61.111%'
+    const pct = x => `${+(x * 100).toFixed(3)}%`;
+    const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    let axis = null;   // { start, span } in minutes after the evening's midnight, once drawn
+
+    // the nights the bar opens, in minutes after their evening's midnight: a close past midnight is 1440 + it
+    const nightsOf = hours => hours.map(({ d, open, close }) => {
+      const o = toMin(open), c = toMin(close);
+      return { d, open, close, from: o, to: c <= o ? c + 1440 : c };
+    });
+
+    // "Четвъртък до 02:00. Петък и събота до 03:00." / "Thursdays until 02:00. Fridays and Saturdays until 03:00."
+    const lateNights = nights => {
+      const groups = new Map();   // close → weekdays, in the week's order (Monday first)
+      rows.forEach(tr => {
+        const d = +tr.dataset.day, n = nights.find(x => x.d === d);
+        if (n && n.to > 1440) groups.set(n.close, [...(groups.get(n.close) || []), d]);
+      });
+      const and = OC.t({ bg: ' и ', en: ' and ' });
+      const list = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')}${and}${names[names.length - 1]}` : names[0]);
+      return [...groups].map(([close, days]) => (OC.lang === 'bg'
+        ? `${list(days.map((d, i) => (i ? OC.dayNames.bg[d].toLowerCase() : OC.dayNames.bg[d])))} до ${close}.`
+        : `${list(days.map(d => `${OC.dayNames.en[d]}s`))} until ${close}.`)).join(' ');
+    };
+
+    const draw = () => {
+      const nights = nightsOf(OC.hours), hh = OC.happyHour;
+      if (nights.length) {
+        const start = Math.floor(Math.min(...nights.map(n => n.from)) / 60) * 60;
+        const end = Math.ceil(Math.max(...nights.map(n => n.to)) / 60) * 60;
+        axis = { start, span: end - start };
+        wrap.style.setProperty('--hours', String(axis.span / 60));
+        // every three hours, and the end; a label closer than an hour and a half to the end would crowd it
+        const marks = [];
+        for (let m = start; m < end - 90; m += 180) marks.push(m);
+        marks.push(end);
+        wrap.querySelector('.v2-axis').replaceChildren(...marks.map(m => {
+          const label = Object.assign(document.createElement('span'), { textContent: clock(m) });
+          label.style.left = pct((m - start) / axis.span);
+          return label;
+        }));
+      }
+      rows.forEach(tr => {
+        const n = nights.find(x => x.d === +tr.dataset.day), bar = tr.querySelector('.v2-bar');
+        const hours = Object.assign(document.createElement('span'), { className: 'tnum' });
+        bar.classList.toggle('is-closed', !n);
+        if (!n) {
+          hours.textContent = OC.t({ bg: 'Затворено', en: 'Closed' });
+          bar.replaceChildren(hours);
+          return;
+        }
+        hours.textContent = `${n.open} – ${n.close}`;
+        bar.replaceChildren(document.createElement('i'), hours);
+        bar.style.setProperty('--a', pct((n.from - axis.start) / axis.span));
+        bar.style.setProperty('--w', pct((n.to - n.from) / axis.span));
+        // the happy hour, within the night's own hours
+        const a = Math.max(toMin(hh.from), n.from), b = Math.min(toMin(hh.to), n.to);
+        bar.style.setProperty('--ha', pct(b > a ? (a - axis.start) / axis.span : 0));
+        bar.style.setProperty('--hw', pct(b > a ? (b - a) / axis.span : 0));
+      });
+      summary.textContent = lateNights(nights);
+    };
+
     const mark = () => {
-      const now = OC.sofiaNow(), night = OC.nightOf(now), open = OC.status(now).state !== 'closed';
+      const now = OC.sofiaNow(), status = OC.status(now);
+      if (!status) return;
+      const night = OC.nightOf(now), open = status.state !== 'closed';
       rows.forEach(tr => {
         const on = +tr.dataset.day === night;
         tr.classList.toggle('today', on);
         if (on) tr.setAttribute('aria-current', 'date'); else tr.removeAttribute('aria-current');
         const bar = tr.querySelector('.v2-bar');
-        let line = bar && bar.querySelector('.v2-nowline');
-        if (bar && on && open) {
-          const m = night === now.d ? now.m : now.m + 1440;   /* 18:00 → 03:00 is the bar's full width */
+        let line = bar.querySelector('.v2-nowline');
+        if (on && open && axis) {
+          const m = night === now.d ? now.m : now.m + 1440;
           if (!line) {
             line = document.createElement('em');
             line.className = 'v2-nowline'; line.title = nowTitle; line.setAttribute('aria-hidden', 'true');
             bar.appendChild(line);
           }
-          line.style.setProperty('--x', `${Math.max(0, Math.min(100, (m - 1080) / 540 * 100))}%`);
+          line.style.setProperty('--x', pct(Math.max(0, Math.min(1, (m - axis.start) / axis.span))));
         } else if (line) line.remove();
       });
     };
-    mark();
+    addEventListener('oc:hours', () => { draw(); mark(); });
     if (OC.clock === 'live') setInterval(mark, 60 * 1000);
   }
 }
@@ -617,6 +709,132 @@ if (location.hash.length > 1) {
 
 // [#39 venue] the venue settings (hours, happy hour, contacts) wherever the page shows them, from the backend
 {
+  /* GET /public/venue-settings answers the bar's details: weeklySchedule and happyHour (taken here as OC.hours and
+     OC.happyHour, for the open-now status and [#11 hours]) and contacts { reservationPhone, generalEmail, eventsEmail,
+     eventsPhone, address { bg, en }, mapsUrl, instagramHandle, facebookUrl }.
+     Each part of the page that shows them is a box, [data-oc-venue], filled by OC.fill. Inside it each value goes where
+     an attribute names it, the same name as the backend's where there is one:
+       data-oc-text="…"   the text:  reservationPhone, generalEmail, eventsEmail, eventsPhone (as written);
+                          address (whole), street, streetName and houseNumber (cut from it); instagram ("@handle");
+                          facebook (the page's name: the link's path); discount ("−50%"); happyHour ("18:00–20:00")
+       data-oc-href="…"   the link:  reservationPhone, eventsPhone (tel:), generalEmail, eventsEmail (mailto:), maps,
+                          instagram (the profile), instagramMessage (a message to it), facebook
+       data-oc-copy="…"   what a copy button copies: eventsEmail, eventsPhone
+     A [data-oc-spot] (a link, a line, a row) keeps its place, empty, until the box is filled (CSS), so nothing moves
+     when the details land; when they can't be had it stays empty, and the box's "unavailable" note gives the
+     reservation phone.
+     The address is written "<street>, <postcode> <city>" (the admin panel's hint says so): "ул. „Славянска“ 15, 1000
+     София", "15 Slavyanska St, 1000 Sofia". The visit section's heading takes the street's name and number from it,
+     without the "ул." or "St": "Славянска" / "15". */
+  const PATH = '/public/venue-settings';
+  // the week as the venue settings name its days, Monday first; d is the weekday's number, as in OC.hours (0 = Sunday)
+  const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((key, i) => ({ key, d: (i + 1) % 7 }));
+
+  /* The hours and the happy hour, for the open-now lines (above) and the week ([#11 hours]): weeklySchedule { monday:
+     { opensAt, closesAt } or null on a closed day, … } and happyHour { from, to, discountPercent } become OC.hours (a
+     closed day has no row) and OC.happyHour; then the open-now lines are filled and 'oc:hours' is sent */
+  const takeHours = ({ weeklySchedule, happyHour }) => {
+    OC.hours = WEEK.filter(({ key }) => weeklySchedule[key])
+      .map(({ key, d }) => ({ d, open: weeklySchedule[key].opensAt, close: weeklySchedule[key].closesAt }));
+    OC.happyHour = { from: happyHour.from, to: happyHour.to, off: happyHour.discountPercent };
+    OC.renderAllStatus();
+    dispatchEvent(new Event('oc:hours'));
+  };
+  OC.load(PATH).then(takeHours, () => { /* not to be had: the open-now lines stay empty, and each box says so */ });
+
+  // words for the kind of street, left out of the heading: "ул.", "бул.", "St", "Blvd" …
+  const STREET_KIND = /^(ул|улица|бул|булевард|пл|площад|st|str|street|blvd|boulevard|ave|avenue|rd|road|sq|square)\.?$/i;
+  const placeOf = address => {
+    const cut = address.lastIndexOf(', ');
+    const street = cut < 0 ? address : address.slice(0, cut), rest = cut < 0 ? '' : address.slice(cut + 2);
+    const [, postcode = '', city = rest] = /^(\d\S*)\s+(.+)$/.exec(rest) || [];
+    const words = street.split(/\s+/);
+    const houseNumber = words.find(w => /^\d/.test(w)) || '';
+    const streetName = words.filter(w => w !== houseNumber && !STREET_KIND.test(w)).join(' ').replace(/[„“”"«»]/g, '') || street;
+    return { street, postcode, city, streetName, houseNumber };
+  };
+  // "+359 899 666 633" → "tel:+359899666633"
+  const tel = phone => `tel:${phone.replace(/[^\d+]/g, '')}`;
+  // the Facebook page's name, from its link: "https://www.facebook.com/OscarClub.sf" → "OscarClub.sf". A link that
+  // names no page that way (".../profile.php?id=…", ".../pages/…/123") reads "Facebook"
+  const facebookName = link => {
+    try {
+      const name = new URL(link).pathname.replace(/^\/+|\/+$/g, '');
+      return /^[\w.-]+$/.test(name) && !/\.php$/i.test(name) ? name : 'Facebook';
+    } catch (_) { return 'Facebook'; }
+  };
+  /** Where each contact leads, by its name in data-oc-href. */
+  const linksOf = ({ reservationPhone, generalEmail, eventsEmail, eventsPhone, mapsUrl, instagramHandle, facebookUrl }) => ({
+    reservationPhone: tel(reservationPhone), eventsPhone: tel(eventsPhone),
+    generalEmail: `mailto:${generalEmail}`, eventsEmail: `mailto:${eventsEmail}`,
+    maps: mapsUrl, facebook: facebookUrl,
+    instagram: `https://www.instagram.com/${instagramHandle}/`, instagramMessage: `https://ig.me/m/${instagramHandle}`
+  });
+  /** Every value the page shows, written for its language, by where it goes: { text, href, copy }. */
+  const valuesOf = ({ happyHour, contacts }) => {
+    const { reservationPhone, generalEmail, eventsEmail, eventsPhone, instagramHandle, facebookUrl } = contacts;
+    const address = OC.t(contacts.address), place = placeOf(address);
+    return {
+      text: {
+        reservationPhone, generalEmail, eventsEmail, eventsPhone,
+        address, street: place.street, streetName: place.streetName, houseNumber: place.houseNumber,
+        instagram: `@${instagramHandle}`, facebook: facebookName(facebookUrl),
+        discount: `−${happyHour.discountPercent}%`, happyHour: `${happyHour.from}–${happyHour.to}`
+      },
+      href: linksOf(contacts),
+      copy: { eventsEmail, eventsPhone }
+    };
+  };
+  // the box itself as well as what is inside it: a box can be a single link
+  const within = ({ box, selector }) => [...(box.matches(selector) ? [box] : []), ...box.querySelectorAll(selector)];
+  const valueFor = ({ values, key }) => {
+    if (!(key in values)) throw new Error(`no venue value "${key}"`);   // a mistake in the HTML: the part shows as unavailable
+    return values[key];
+  };
+  const fillBox = ({ box, venue }) => {
+    const { text, href, copy } = valuesOf(venue);
+    within({ box, selector: '[data-oc-text]' }).forEach(el => { el.textContent = valueFor({ values: text, key: el.dataset.ocText }); });
+    // An element becomes a link as it gets its address, and browsers keep a link's colours apart (for :visited): the
+    // gold button's colour transition would run as it lands, under reduced motion too. So it lands with none
+    within({ box, selector: '[data-oc-href]' }).forEach(el => {
+      el.style.transition = 'none';
+      el.href = valueFor({ values: href, key: el.dataset.ocHref });
+      void getComputedStyle(el).backgroundColor;   // the new style, taken now, while there is nothing to animate
+      el.style.transition = '';
+    });
+    within({ box, selector: '[data-oc-copy]' }).forEach(el => { el.dataset.copy = valueFor({ values: copy, key: el.dataset.ocCopy }); });
+  };
+  document.querySelectorAll('[data-oc-venue]').forEach(box => OC.fill(box, PATH, venue => fillBox({ box, venue })));
+
+  /* The home page's structured data (JSON-LD, BarOrPub): the HTML holds what the venue settings don't (the name, the
+     images, geo, the map, the menu, the country); the telephone, the street, postcode and city, the opening hours and
+     the profiles (sameAs) are added from them. Days with the same hours in a row, Monday first, make one
+     OpeningHoursSpecification; a closed day has none. When the settings can't be had the block stays as it is. */
+  const openingHours = weeklySchedule => {
+    const specs = [];   // { days, until (the last day's place in WEEK), opens, closes }
+    WEEK.forEach(({ key, d }, i) => {
+      const day = weeklySchedule[key], last = specs[specs.length - 1], name = OC.dayNames.en[d];
+      if (!day) return;
+      if (last && last.until === i - 1 && last.opens === day.opensAt && last.closes === day.closesAt) {
+        last.days.push(name);
+        last.until = i;
+      } else specs.push({ days: [name], until: i, opens: day.opensAt, closes: day.closesAt });
+    });
+    return specs.map(({ days, opens, closes }) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: days.length > 1 ? days : days[0], opens, closes }));
+  };
+  const barSchema = [...document.querySelectorAll('script[type="application/ld+json"]')].find(s => /"BarOrPub"/.test(s.textContent));
+  if (barSchema) {
+    OC.load(PATH).then(({ weeklySchedule, contacts }) => {
+      const href = linksOf(contacts), place = placeOf(OC.t(contacts.address)), data = JSON.parse(barSchema.textContent);
+      Object.assign(data, {
+        telephone: href.reservationPhone.slice('tel:'.length),
+        address: { ...data.address, streetAddress: place.street, addressLocality: place.city, postalCode: place.postcode },
+        openingHoursSpecification: openingHours(weeklySchedule),
+        sameAs: [href.instagram, href.facebook]
+      });
+      barSchema.textContent = JSON.stringify(data, null, 2);
+    }, () => {});
+  }
 }
 // [/#39 venue]
 

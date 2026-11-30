@@ -145,6 +145,8 @@ test.describe('when the session has run out', () => {
     await openAdmin(page, privateBackend.url);
     await H.signIn({ page, password: privateBackend.password });
     await expect(eventsSection(page)).toBeVisible();
+    // every section has loaded what it holds (#39 – #41): one still loading when the session runs out would ask first
+    await page.waitForLoadState('networkidle');
     // the shift is over: a session lasts 8 hours
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
 
@@ -175,6 +177,7 @@ test.describe('when the session has run out', () => {
     await openAdmin(page, privateBackend.url);
     await H.signIn({ page, password: privateBackend.password });
     await expect(eventsSection(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');   // every section has loaded what it holds, as above
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
     await fillEvent(page, { date: '2026-12-12', bg: 'Суинг с Бо', en: 'Swing with Bo', fee: '12,50' });
     await eventForm(page).getByRole('button', { name: 'Добави събитие' }).click();

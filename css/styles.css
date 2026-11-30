@@ -218,21 +218,12 @@ body{margin:0;background:#000}
 .v2-btn:hover{background:var(--ivory)}
 .v2-btn:active{transform:translateY(1px)}
 
-/* open-now status. Markup: <p class="v2-now" data-oc-status>[no-JS: the week's hours]</p> (role="status" in the header only);
+/* open-now status. Markup: <p class="v2-now" data-oc-status></p>, empty in the HTML (role="status" in the header only);
    js/main.js fills it with <i class="v2-dot"></i><b>label</b><span class="det">detail</span> and sets data-state */
 .v2-now{display:inline-flex;align-items:baseline;gap:8px;font-size:14px;color:var(--ivory-2);white-space:nowrap}
 .v2-now b{font-weight:600;color:var(--ivory)}
 .v2-dot{width:7px;height:7px;border-radius:50%;background:var(--c);flex:none;align-self:center;position:relative}
 .v2-now[data-state="open"]{--c:var(--open)}.v2-now[data-state="soon"]{--c:var(--soon)}.v2-now[data-state="closed"]{--c:var(--closed)}
-/* the no-JS fallback: the week's hours, allowed to wrap between its three parts */
-.v2-now-week{white-space:normal;line-height:1.35}
-.v2-now-week>span{white-space:nowrap}
-/* left-aligned (hero slate): when the week wraps, no "·" is left at a line end or start. Each part after the
-   first leads with its "·" in a padding of its own (--sep); the line is pulled --sep to the left and clipped there, so
-   the "·" of a part that starts a line is not drawn. (The header, right-aligned, does the mirror image: see chrome) */
-.v2-slate .v2-now-week{--sep:1.1em;display:flex;flex-wrap:wrap;margin-left:calc(var(--sep) * -1);clip-path:inset(-4px -4px -4px var(--sep))}
-.v2-slate .v2-now-week>span{position:relative;padding-left:var(--sep)}
-.v2-slate .v2-now-week i{position:absolute;top:0;left:0;width:var(--sep);height:auto;border-radius:0;background:none;font-style:normal;text-align:center}
 
 /* content from the backend (js/main.js, OC.fill): the "unavailable" note says the content isn't there and gives the
    reservation phone. It shows when the backend can't be reached and without JS; never while the content loads, nor
@@ -256,13 +247,6 @@ body{margin:0;background:#000}
 .v2-nav a:hover,.v2-nav a[aria-current="page"]{color:var(--ivory)}
 .v2-hdr-end{margin-left:auto;display:flex;align-items:center;gap:clamp(12px,2cqi,28px)}
 .v2-hdr .v2-now .det{display:none}
-.v2-hdr .v2-now-week{font-size:12.5px;text-align:right}
-/* no JS: when the week wraps, no "·" is left at a line end. Each part carries its separator after it, in a padding of
-   its own (--sep); the parts run right-aligned and the box is pulled --sep past its right edge and clipped there, so the
-   separator of whichever part ends a line falls outside and is not drawn */
-.v2-hdr .v2-now-week{--sep:1.1em;display:flex;flex-wrap:wrap;justify-content:flex-end;margin-right:calc(var(--sep) * -1);clip-path:inset(-4px var(--sep) -4px -4px)}
-.v2-hdr .v2-now-week>span{position:relative;padding-right:var(--sep)}
-.v2-hdr .v2-now-week i{position:absolute;top:0;right:0;width:var(--sep);font-style:normal;text-align:center}
 .v2-tel{display:none;font:500 14.5px/1 var(--f-body);text-decoration:none;color:var(--ivory)}
 .v2-tel:hover{color:var(--brass-hi)}
 /* language: two plain links to the same page in the other language; the current one is ivory */
@@ -584,10 +568,16 @@ body{margin:0;background:#000}
 
 /* [#11 hours] v2.css "7 · visit": the week as a picture (.v2-week-wrap … .v2-nowline) */
 .v2-hours-h{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;margin-bottom:24px}
-/* the open-now line here is filled by script; without it the week below says everything, so the empty line goes */
-.v2-hours-h .v2-now:empty{display:none}
 .v2-hours>.v2-dim{margin-top:16px;font-size:14px}
-/* every night starts at 18:00, the bars show how late it runs (18:00 → 03:00 across the full width) */
+/* the late nights, written in by script. Until then the line holds the room they take in the bar's usual week (the
+   figures zeroed; unseen, as a [data-oc-spot]), so it wraps where they will, on a phone too */
+.v2-hours>.v2-dim:empty::before{content:"Четвъртък до 00:00. Петък и събота до 00:00."}
+.v2-hours>.v2-dim:lang(en):empty::before{content:"Thursdays until 00:00. Fridays and Saturdays until 00:00."}
+/* the bars show when each night starts and how late it runs, on one axis from the earliest opening to the latest close
+   (18:00 → 03:00 across the full width for the bar's usual week). js/main.js draws them from the venue settings: it sets
+   --hours (the axis's length, in hours) on .v2-week-wrap, and on each bar --a and --w (where its night starts, and how
+   long it runs) and --ha and --hw (the same for the happy hour). A week closed every day has no axis: the bars keep the
+   usual week's nine hour lines */
 .v2-week-wrap{position:relative;padding-top:26px}
 .v2-axis{position:absolute;top:0;left:calc(7.5em + 16px);right:0;height:18px;font-size:12.5px;color:var(--ivory-3);font-variant-numeric:tabular-nums}
 .v2-axis span{position:absolute;transform:translateX(-50%)}
@@ -595,9 +585,11 @@ body{margin:0;background:#000}
 .v2-week{width:100%;border-collapse:collapse}
 .v2-week th{width:7.5em;padding:6px 16px 6px 0;text-align:left;font-weight:500;font-size:14.5px;color:var(--ivory-2);white-space:nowrap}
 .v2-week td{padding:6px 0}
-.v2-bar{position:relative;height:30px;background:repeating-linear-gradient(90deg,var(--hair) 0 1px,transparent 1px calc(100% / 9))}
+.v2-bar{position:relative;height:30px;background:repeating-linear-gradient(90deg,var(--hair) 0 1px,transparent 1px calc(100% / var(--hours,9)))}
 .v2-bar i{position:absolute;top:0;bottom:0;left:var(--a);width:var(--w);background:color-mix(in srgb,var(--ivory) 13%,transparent);border-radius:1px}
 .v2-bar span{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:13.5px;color:var(--ivory);white-space:nowrap}
+/* a closed day: no fill, only the word, quieter */
+.v2-bar.is-closed span{color:var(--ivory-2)}
 /* tonight (marked by script, aria-current="date"): today's hours are brass */
 .v2-week tr.today th{color:var(--ivory);font-weight:600}
 .v2-week tr.today .v2-bar i{background:var(--brass-hi)}
@@ -605,12 +597,14 @@ body{margin:0;background:#000}
 /* the now-line passes behind tonight's label, never through it: the label sits above the line on a patch of the bar's
    own brass (4px either side), so the line shows above and below the hours and the hours stay whole */
 .v2-week tr.today .v2-bar span{z-index:2;line-height:1;background:var(--brass-hi);box-shadow:-4px 0 0 var(--brass-hi),4px 0 0 var(--brass-hi)}
+/* tonight closed: no brass to sit on, the word in ivory */
+.v2-week tr.today .v2-bar.is-closed span{background:none;box-shadow:none;color:var(--ivory)}
 .v2-nowline{position:absolute;top:-5px;bottom:-5px;left:var(--x);width:2px;background:var(--ivory);box-shadow:0 0 0 2px var(--bg)}
-/* happy hour, 18:00–20:00 every night (#22): the first two of the axis's nine hours, hatched in the bar's own ink (ivory
-   on the dark bars, the on-brass ink on tonight's brass), so no new colour comes in. Stacking: bar, hatch, now-line,
-   label (tonight's label keeps its brass patch above the now-line). The hatch is fine and faint, so the hours read
-   through it */
-.v2-bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:calc(100% * 2 / 9);pointer-events:none;
+/* happy hour, every night (#22): its hours on each open night's bar (--ha, --hw: the first two of nine for 18:00–20:00),
+   hatched in the bar's own ink (ivory on the dark bars, the on-brass ink on tonight's brass), so no new colour comes in.
+   Stacking: bar, hatch, now-line, label (tonight's label keeps its brass patch above the now-line). The hatch is fine
+   and faint, so the hours read through it */
+.v2-bar::after{content:"";position:absolute;top:0;bottom:0;left:var(--ha,0);width:var(--hw,0);pointer-events:none;
   background:repeating-linear-gradient(-45deg,var(--hh-ink,color-mix(in srgb,var(--ivory) 22%,transparent)) 0 1.5px,transparent 1.5px 6px)}
 .v2-week tr.today .v2-bar{--hh-ink:color-mix(in srgb,var(--on-brass) 28%,transparent)}
 .v2-nowline{z-index:1}
@@ -627,8 +621,8 @@ body{margin:0;background:#000}
 .v2-addr{font:400 clamp(34px,6.2cqi,108px)/.95 var(--f-disp);text-transform:uppercase;letter-spacing:.02em;margin-left:-.04em}
 .v2-addr a{display:block;text-decoration:none}
 .v2-addr a:hover{text-decoration:underline;text-decoration-thickness:.02em;text-underline-offset:.12em}
-.v2-addr span{display:block}
-.v2-addr span:last-child{font-size:2.6em;line-height:.85;letter-spacing:0}
+.v2-addr a span{display:block}
+.v2-addr a span:last-child{font-size:2.6em;line-height:.85;letter-spacing:0}
 .v2-sign{position:relative;aspect-ratio:16/9;overflow:hidden;margin:0;max-width:560px}
 .v2-sign img{width:100%;height:100%;object-fit:cover;object-position:50% 0}
 .v2-visit-p{margin-top:clamp(20px,2.4cqi,36px)}
@@ -665,6 +659,9 @@ body{margin:0;background:#000}
 /* the lit title (.disp.h1, neon: it is a brand mark) and the happy-hour line, stacked left */
 .menu-head{padding-bottom:var(--s-6)}
 .menu-head .inner{display:grid;gap:var(--s-4);justify-items:start}
+/* when the venue settings can't be had, the note stands where the happy hour would be, in the room it keeps */
+.menu-head .v2-hh,.menu-head .v2-unavail{grid-area:2/1}
+.menu-head .v2-unavail{align-self:center}
 /* [/#12 menu-head] */
 
 /* [#12 catbar] components.css: .catnav and its chips */
@@ -798,6 +795,42 @@ body{margin:0;background:#000}
 /* [/#24 happy hour] */
 
 /* [#39 venue] the venue settings from the backend: hours, happy hour, contacts */
+/* A part of the page shown from them is a box, [data-oc-venue] (js/main.js, [#39 venue]). Each spot in it that shows a
+   value ([data-oc-spot]: a link, a line, a row) keeps its place, empty, until the box is filled, so nothing moves when
+   the values land. It stays that way when they can't be had, and without JS: the box's "unavailable" note gives the
+   reservation phone instead */
+[data-oc-venue]:not([data-oc-state="ready"]) [data-oc-spot],[data-oc-venue][data-oc-spot]:not([data-oc-state="ready"]){visibility:hidden}
+/* a value still to come holds one line of its own type, so the spot has its height before it lands */
+[data-oc-text]:empty::before{content:"\a0"}
+/* …and a phone number, set in tabular figures, holds the width of one, so the line it is on doesn't rewrap when it lands */
+[data-oc-text$="Phone"]:empty::before{content:"+000 000 000 000"}
+/* …and an email the width of the bar's events one, so the events copy button wraps under it, or not, as it will */
+[data-oc-text$="Email"]:empty::before{content:"xxxxx@xxxxxxxxxxxxxx.xxx"}
+/* an open-now line still to come holds one line too */
+[data-oc-status]:empty::before{content:"\a0"}
+/* From 860px the hero slate runs its items along a line: the venue's (open now, happy hour, address), then the ratings
+   and the award, which wrap to a second line. Until the venue's are filled they take less room, and the ratings would
+   come up beside them, to drop back as they land. So until then the ratings start the second line by themselves: a
+   margin as wide as the slate after them leaves no room on their line, and the award, pulled back as far (less its
+   own 28px), follows them all the same */
+@container site (min-width:860px){
+  [data-oc-venue]:not([data-oc-state="ready"]) .v2-slate>[data-oc-spot]+li:not([data-oc-spot]){margin-right:100%}
+  [data-oc-venue]:not([data-oc-state="ready"]) .v2-slate>li:not([data-oc-spot])+li:not([data-oc-spot]){margin-left:calc(28px - 100%)}
+}
+/* the header's right-hand group (status, phone, language) fills the header up to the nav, its items at its right
+   end: as the status and the phone land they grow leftward and the group itself stays where it is */
+.v2-hdr[data-oc-venue] .v2-hdr-end{flex:1 1 auto;justify-content:flex-end}
+/* The notes (.v2-unavail, shown by section 4's rule). The hero's stands where the call button and the phone line would
+   be, over the room they keep: the gold action's place says how to call. In the gold room it takes the room's ink */
+.v2-hero-act .v2-unavail{position:absolute;top:0;left:0;margin:0}
+.v2-events .v2-unavail{color:rgba(10,9,8,.82)}
+.v2-events .v2-unavail .v2-link{color:var(--on-brass)}
+.v2-visit-p + .v2-unavail{margin-top:12px}
+/* The visit section, as the music one does for the line-up (#34): when the venue settings can't be had, what would
+   show them goes, room and all (the week, the contacts' rows, the directions button), and the heading, the address,
+   reads "Посещение" / "Visit" instead (its own .v2-unavail). The lede, the storefront and the access row stay. Without
+   JS the home pages' <noscript> style does the same */
+.v2-visit[data-oc-state="unavailable"] :is([data-oc-spot],.v2-hours){display:none}
 /* [/#39 venue] */
 
 /* [#40 categories] shots, sets and spirits from the backend */

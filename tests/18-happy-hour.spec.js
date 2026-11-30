@@ -76,6 +76,7 @@ for (const P of H.PAGES) {
         test(`the week hatches 18:00–20:00 on every night, with a key (${vp})`, async ({ page }) => {
           await page.setViewportSize(H.VIEWPORTS[vp]);
           await H.openPage(page, P.path);
+          await H.waitUntilFilled(page);
           const bars = home(page, P.lang).locator('.v2-week .v2-bar');
           await expect(bars).toHaveCount(7);
           const marks = await bars.evaluateAll(els => els.map(el => {
@@ -113,13 +114,16 @@ for (const P of H.PAGES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(H.VIEWPORTS.phone.width);
     });
 
-    test('without JavaScript it is there all the same', async ({ browser }) => {
+    // #39: the happy hour comes from the backend, so without JavaScript its place is empty and the part's note gives the
+    // reservation phone (tests/39-venue.spec.js)
+    test('without JavaScript its place is empty, and the note there gives the reservation phone', async ({ browser }) => {
       const ctx = await browser.newContext({ javaScriptEnabled: false });
       const pw = await ctx.newPage();
       await H.openPage(pw, P.path);
-      const hh = line(pw, P.lang, P.kind);
-      await expect(hh).toBeVisible();
-      expect(await textOf(hh)).toBe(t.line);
+      const part = P.kind === 'home' ? pw.locator('#visit') : menuHead(pw, P.lang);
+      await expect(part.getByText('Happy hour', { exact: true })).toBeHidden();
+      await expect(part.getByText(/−\d+%/)).toHaveCount(0);
+      await expect(part.getByRole('link', { name: '+359 899 666 633' })).toBeVisible();
       await ctx.close();
     });
   });

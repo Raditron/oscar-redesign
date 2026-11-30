@@ -154,6 +154,26 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* ---------- the later sections: each edits only between its own markers ---------- */
 
 /* [#39 venue] */
+/* the Venue form: three groups of fields (the week, the happy hour, the contacts), each under its heading. A group is a
+   fieldset without its frame: no boxes */
+.ad-group{display:grid;gap:16px;min-width:0;margin:0;padding:0;border:0}
+.ad-group + .ad-group{margin-top:24px}
+.ad-group legend{float:left;width:100%;margin:0 0 4px;padding:0}   /* float: laid out as the first of the grid's rows */
+@media (min-width:600px){.ad-grid-3{grid-template-columns:repeat(3,1fr)}}
+/* the week: a weekday a row, hairlines between them. On a phone the name stands over its two times and «Затворено»;
+   from 600px all four share the row */
+.ad-week{display:grid}
+.ad-day{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;align-items:end;padding:12px 0;border-top:1px solid var(--hair)}
+.ad-day:last-child{border-bottom:1px solid var(--hair)}
+.ad-day-name{grid-column:1 / -1;font-weight:600}
+.ad-day .ad-check{grid-column:1 / -1}
+.ad-field input:disabled{color:var(--ivory-3);border-bottom-style:dashed;cursor:not-allowed}
+@media (min-width:600px){
+  .ad-day{grid-template-columns:9em 1fr 1fr auto}
+  .ad-day-name{grid-column:auto;align-self:center}
+  .ad-day .ad-check{grid-column:auto}
+}
+#venue-said{margin-top:20px}
 /* [/#39 venue] */
 
 /* [#40 categories] */

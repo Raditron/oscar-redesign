@@ -17,20 +17,22 @@ and none of the old site's files are renamed, moved or overwritten except the tw
   backend keeps them as files in a folder on its own disk and serves them. See
   [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
-The content moves to the backend one part at a time. Today the Saturday gig list on the home page comes from it; the
-menu, the hours and the contacts are still written in the HTML until their turn (see #29).
+The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
+hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu (the
+shots, the sets and the spirits).
 
 `js/config.js` holds the backend's address. It is committed empty, which the site survives (below): set it before
 uploading (see Hand-off).
 
 ### The admin panel
 
-`/admin/` is where the bar's staff edit the content (today the Saturday gig list: add, change, delete events). No
-page links to it, it carries `noindex` and it isn't listed in a robots.txt (that would advertise it); only its address
-leads there. One shared password signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out
-mid-edit the panel asks for the password again and keeps what was typed. The panel's own words are Bulgarian only;
-content is typed in Bulgarian and English side by side. It reads the backend's address from `js/config.js`, like the
-pages. Its page, stylesheet and script are in `admin/`, apart from the public pages' files.
+`/admin/` is where the bar's staff edit the content (today the Saturday gig list: add, change, delete events; and the
+venue: hours, happy hour, contacts). No page links to it, it carries `noindex` and it isn't listed in a robots.txt
+(that would advertise it); only its address leads there. One shared password signs in; the session lasts 8 hours and
+ends when the tab is closed; when it runs out mid-edit the panel asks for the password again and keeps what was typed.
+The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
+backend's address from `js/config.js`, like the pages. Its page, stylesheet and script are in `admin/`, apart from the
+public pages' files.
 
 ### What a guest's browser asks for
 
@@ -45,8 +47,9 @@ that shows it says the content isn't available and gives the reservation phone, 
 the HTML keeps on purpose, so a guest can always reach the bar. While the content is on its way nothing stands in for
 it (no spinner, no placeholder). When it lands, it pushes the page below it down: the gig list adds up to three rows.
 That is a known limit. Room kept for the rows would leave a gap, or close with the opposite jump, whenever nothing is
-upcoming. Chromium and Firefox keep what the guest is reading in place; Safari doesn't. A link to a part of the page
-(`/#visit`) holds its place in every browser.
+upcoming. The venue settings' values (the open-now line, the phone, the address …) keep their place while they load,
+so nothing moves when they land, and stay empty when they can't be had. Chromium and Firefox keep what the guest is
+reading in place; Safari doesn't. A link to a part of the page (`/#visit`) holds its place in every browser.
 
 Everything else works without JavaScript; the script adds behaviour on top (open-now status, carousel, cocktail index
 preview, menu filter and category bar, copy buttons).
@@ -96,10 +99,12 @@ npm run serve              # http://localhost:4173/index.html, this machine only
 
 Add `?now=YYYY-MM-DDTHH:MM` to set the clock in Sofia time, e.g. `/index.html?now=2026-11-20T01:30`.
 
-With `js/config.js` empty, the gig list says it isn't available. To see it filled, run a backend and put its address
-in `js/config.js` (don't commit it). The quickest is the one the test suite runs: the backend on an in-memory
-database filled by the seed, its clock stopped at `--now`, which decides which events are upcoming. The seed's two
-events are 31 October and 7 November 2026, so a moment before them lists both. It prints its address:
+With `js/config.js` empty, the gig list, the cocktails, the menu, the hours and the contacts say they aren't available.
+To see them filled, run
+a backend and put its address in `js/config.js` (don't commit it). The quickest is the one the test suite runs: the
+backend on an in-memory database filled by the seed, its clock stopped at `--now`, which decides which events are
+upcoming. The seed's two events are 31 October and 7 November 2026, so a moment before them lists both. It prints
+its address:
 
 ```
 cd backend
@@ -181,7 +186,7 @@ URL answering with its original bytes while the four pages become the new ones.
 
 Before packaging for the bar, set the backend's address in `js/config.js` (the package is a copy of the working
 tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. Shipped empty, the site works, but the gig
-list says it isn't available.
+list, the cocktails, the menu, the hours and the contacts say they aren't available.
 
 Whoever hosts the backend: its `PHOTOS_DIR` (the cocktail photos) must be on a disk the host keeps across deploys,
 backed up along with the database, which doesn't hold the photos; and only one copy of the backend may run. See

@@ -59,16 +59,15 @@ test.describe('open-now status (Sofia time)', () => {
   });
 });
 
+// #39: the hours come from the backend, so without JavaScript the status region has nothing to say: it is there,
+// empty, and the page's "unavailable" note gives the reservation phone (tests/39-venue.spec.js)
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   for (const p of H.PAGES) {
-    test(`${p.name}: the status region shows the week's hours`, async ({ page }) => {
+    test(`${p.name}: the status region is there, and empty`, async ({ page }) => {
       await H.openPage(page, p.path);
-      const status = H.headerStatus(page);
-      await expect(status).toBeVisible();
-      await expect(status).toHaveText(p.lang === 'bg'
-        ? 'Пн–Ср и Нд 18:00–23:30 · Чт до 02:00 · Пт–Сб до 03:00'
-        : 'Mon–Wed & Sun 18:00–23:30 · Thu to 02:00 · Fri–Sat to 03:00');
+      await expect(H.headerStatus(page)).toHaveCount(1);
+      await expect(H.headerStatus(page)).toHaveText('');
     });
   }
 });
@@ -200,6 +199,7 @@ test.describe('accessibility', () => {
       test(`${p.name} · ${vp}: axe finds no serious or critical violations`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, p.path, { now: '2026-11-20T01:00' });
+        await H.waitUntilFilled(page);
         await H.expectNoSeriousA11yViolations(page);
       });
     }
@@ -225,6 +225,7 @@ test.describe('accessibility', () => {
         test.skip(browserName === 'webkit', H.WEBKIT_TAB);
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, p.path);
+        await H.waitUntilFilled(page);
         const stops = await H.tabThrough(page);
         expect(stops.length).toBeGreaterThan(5);
         expect(stops.filter(s => !s.ring), 'focused without a visible ring').toEqual([]);

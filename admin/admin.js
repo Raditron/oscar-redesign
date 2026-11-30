@@ -497,6 +497,183 @@
 
   // [#39 venue] the Venue section: opening hours, happy hour, contacts
   {
+    /* One form for the bar's venue settings, as GET /admin/venue-settings gives them and PUT replaces them whole:
+       weeklySchedule { monday: { opensAt, closesAt } or null when closed, … }, happyHour { from, to, discountPercent },
+       contacts { reservationPhone, generalEmail, eventsEmail, eventsPhone, address { bg, en }, mapsUrl,
+       instagramHandle, facebookUrl }. Each field is named by its path in that body, the way the backend names a field
+       it refuses, so a refusal lands next to its field. */
+    const form = $('#venue-form');
+    const field = name => form.elements[name];
+    const said = $('#venue-said');
+    const DAYS = [['monday', 'Понеделник'], ['tuesday', 'Вторник'], ['wednesday', 'Сряда'], ['thursday', 'Четвъртък'],
+      ['friday', 'Петък'], ['saturday', 'Събота'], ['sunday', 'Неделя']];
+    // The contacts, each by its path under `contacts` in the body, with what to say next to it when it is wrong
+    const PHONE = 'Напиши телефона с кода на държавата, например +359 899 666 633.';
+    const LINK = 'Постави целия линк: започва с https://.';
+    const CONTACTS = {
+      reservationPhone: PHONE,
+      generalEmail: 'Напиши имейл адрес, например oscarclub.sf@gmail.com.',
+      eventsEmail: 'Напиши имейл адрес, например events@oscarclubsofia.com.',
+      eventsPhone: PHONE,
+      'address.bg': 'Напиши адреса на български: улица, пощенски код и град, например ул. „Славянска“ 15, 1000 София.',
+      'address.en': 'Напиши адреса на английски: улица, пощенски код и град, например 15 Slavyanska St, 1000 Sofia.',
+      mapsUrl: LINK,
+      instagramHandle: 'Напиши само името в Instagram, без @ и без линк, например oscarclub_official.',
+      facebookUrl: LINK
+    };
+    const CONTACT_PATHS = Object.keys(CONTACTS);
+
+    /** A weekday's row: its name, when it opens and closes, and «Затворено», which sets the two times aside. */
+    function dayRow({ key, name }) {
+      const timeField = ({ part, label }) => {
+        const input = el('input');
+        Object.assign(input, { type: 'time', id: `vd-${key}-${part}`, name: `weeklySchedule.${key}.${part}` });
+        input.setAttribute('aria-describedby', `${input.id}-err`);
+        const caption = el('label', '', label);
+        caption.htmlFor = input.id;
+        return el('div', 'ad-field', caption, input, Object.assign(el('p', 'ad-err'), { id: `${input.id}-err` }));
+      };
+      const closed = Object.assign(el('input'), { type: 'checkbox', name: `weeklySchedule.${key}.closed` });
+      closed.addEventListener('change', () => showClosed(key));
+      const row = el('div', 'ad-day',
+        Object.assign(el('span', 'ad-day-name', name), { id: `vd-${key}` }),
+        timeField({ part: 'opensAt', label: 'Отваря' }),
+        timeField({ part: 'closesAt', label: 'Затваря' }),
+        el('label', 'ad-check', closed, ' Затворено'));
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-labelledby', `vd-${key}`);
+      return row;
+    }
+    $('#venue-week').append(...DAYS.map(([key, name]) => dayRow({ key, name })));
+
+    // a closed day's times stay as they were, out of use, so unticking «Затворено» brings them back
+    function showClosed(key) {
+      const closed = field(`weeklySchedule.${key}.closed`).checked;
+      ['opensAt', 'closesAt'].forEach(part => { field(`weeklySchedule.${key}.${part}`).disabled = closed; });
+    }
+
+    // What to say next to each field, by its name (the backend's). A day's own name is for a day that opens and
+    // closes at the same time; the happy hour's own, for one that doesn't start before it ends
+    const FIELDS = {};
+    const explainField = ({ name, text, input = field(name) }) => { FIELDS[name] = { input, message: text }; };
+    DAYS.forEach(([key]) => {
+      explainField({ name: `weeklySchedule.${key}.opensAt`, text: 'Напиши часа, в който отваря, например 18:00.' });
+      explainField({ name: `weeklySchedule.${key}.closesAt`, text: 'Напиши часа, в който затваря, например 03:00.' });
+      explainField({ name: `weeklySchedule.${key}`, text: 'Отваря и затваря в един и същи час. Ако денят е почивен, отбележи „Затворено“.', input: field(`weeklySchedule.${key}.opensAt`) });
+    });
+    explainField({ name: 'happyHour.from', text: 'Напиши кога започва, например 18:00.' });
+    explainField({ name: 'happyHour.to', text: 'Напиши кога свършва, например 20:00.' });
+    explainField({ name: 'happyHour', text: 'Happy hour започва, преди да свърши, в същата вечер.', input: field('happyHour.from') });
+    explainField({ name: 'happyHour.discountPercent', text: 'Напиши отстъпката като цяло число от 1 до 100.' });
+    explainField({ name: 'contacts.address', text: 'Напиши адреса на двата езика.', input: field('contacts.address.bg') });
+    CONTACT_PATHS.forEach(path => explainField({ name: `contacts.${path}`, text: CONTACTS[path] }));
+
+    const valueOf = name => field(name).value.trim();
+    const isClosed = key => field(`weeklySchedule.${key}.closed`).checked;
+    // the discount as a whole number from 1 to 100, or undefined for anything else
+    const percent = () => {
+      const typed = valueOf('happyHour.discountPercent');
+      return /^\d{1,3}$/.test(typed) && +typed >= 1 && +typed <= 100 ? +typed : undefined;
+    };
+
+    /** Put the venue settings in the form; null empties it (none saved yet, or signing out). */
+    function showVenue(venue) {
+      form.reset();
+      DAYS.forEach(([key]) => {
+        const hours = venue && venue.weeklySchedule[key];
+        field(`weeklySchedule.${key}.closed`).checked = Boolean(venue) && hours === null;
+        field(`weeklySchedule.${key}.opensAt`).value = hours ? hours.opensAt : '';
+        field(`weeklySchedule.${key}.closesAt`).value = hours ? hours.closesAt : '';
+        showClosed(key);
+      });
+      if (!venue) return;
+      field('happyHour.from').value = venue.happyHour.from;
+      field('happyHour.to').value = venue.happyHour.to;
+      field('happyHour.discountPercent').value = String(venue.happyHour.discountPercent);
+      // 'address.bg' → venue.contacts.address.bg
+      CONTACT_PATHS.forEach(path => { field(`contacts.${path}`).value = path.split('.').reduce((o, k) => o[k], venue.contacts); });
+    }
+
+    // An address the site can take apart: "<street>, <postcode> <city>". The site cuts it at the last ", " and reads a
+    // postcode that starts with a figure, then the city (js/main.js, [#39 venue]); the backend only asks for some text
+    const isAddress = text => {
+      const cut = text.lastIndexOf(', ');
+      return cut > 0 && /^\d\S*\s+\S/.test(text.slice(cut + 2));
+    };
+
+    /** What is wrong without asking the backend, by the backend's names, in the form's order: so all of it is fixed in one pass. */
+    function fieldsToFix() {
+      const empty = name => valueOf(name) === '' && name;
+      const notAnAddress = name => !isAddress(valueOf(name)) && name;
+      return [
+        ...DAYS.flatMap(([key]) => (isClosed(key) ? [] : [empty(`weeklySchedule.${key}.opensAt`), empty(`weeklySchedule.${key}.closesAt`)])),
+        empty('happyHour.from'), empty('happyHour.to'), percent() === undefined && 'happyHour.discountPercent',
+        ...CONTACT_PATHS.map(path => (path.startsWith('address.') ? notAnAddress : empty)(`contacts.${path}`))
+      ].filter(Boolean);
+    }
+
+    function venueFromForm() {
+      const times = key => ({ opensAt: valueOf(`weeklySchedule.${key}.opensAt`), closesAt: valueOf(`weeklySchedule.${key}.closesAt`) });
+      // each contact's value at its path: 'address.bg' → contacts.address.bg
+      const contacts = {};
+      CONTACT_PATHS.forEach(path => {
+        const keys = path.split('.'), last = keys.pop();
+        keys.reduce((o, k) => (o[k] = o[k] || {}), contacts)[last] = valueOf(`contacts.${path}`);
+      });
+      return {
+        weeklySchedule: Object.fromEntries(DAYS.map(([key]) => [key, isClosed(key) ? null : times(key)])),
+        happyHour: { from: valueOf('happyHour.from'), to: valueOf('happyHour.to'), discountPercent: percent() },
+        contacts
+      };
+    }
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      said.textContent = '';
+      clearMessages(form);
+      const toFix = fieldsToFix();
+      if (toFix.length) { showFieldErrors({ fields: FIELDS, names: toFix }); return; }
+      const res = await busy({ form, work: () => callAsAdmin({ method: 'PUT', path: '/admin/venue-settings', body: venueFromForm() }) });
+      const formSays = text => { $('#venue-form-err').textContent = text; };
+      if (res.status === 200) {
+        showVenue(res.body);
+        said.textContent = 'Промените са запазени. Сайтът ги показва от следващото отваряне на страница.';
+      } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
+        if (!showFieldErrors({ fields: FIELDS, names: res.body.details.map(d => d.field) })) formSays(`Не е запазено: ${failureReason(400)}`);
+      } else if (res.timedOut) {
+        // it may have been saved before the time ran out; what was typed stays for a second try
+        formSays('Сървърът не отговори навреме и не е ясно дали е запазено. Опитай пак: записът замества всичко наведнъж.');
+      } else {
+        formSays(`Не е запазено: ${failureReason(res.status)}`);
+      }
+    });
+
+    /** Fetch the venue settings and show them. None saved yet (404 VENUE_SETTINGS_NOT_FOUND): an empty form to fill. */
+    async function loadVenue() {
+      // out of sight until it holds what the bar keeps: what is typed before then would be written over, and a form
+      // left empty by a failed load would replace the bar's details with whatever is typed into it
+      form.hidden = true;
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/venue-settings' });
+      const none = codeOf(res) === 'VENUE_SETTINGS_NOT_FOUND';
+      const loaded = res.status === 200 || none;
+      $('#venue-load-err').textContent = loaded ? '' : `Данните за заведението не се заредиха: ${failureReason(res.status)}`;
+      $('#venue-retry').hidden = loaded;
+      form.hidden = !loaded;
+      if (!loaded) return;
+      showVenue(none ? null : res.body);
+      said.textContent = none ? 'Още няма записани данни за заведението: попълни всичко и запази.' : '';
+    }
+
+    $('#venue-retry button').addEventListener('click', loadVenue);
+
+    // Signing out: an empty form, no answer left on screen
+    function clearVenue() {
+      showVenue(null);
+      clearMessages(form);
+      said.textContent = '';
+    }
+
+    registerSection({ id: 'venue', load: loadVenue, clear: clearVenue });
   }
   // [/#39 venue]
 

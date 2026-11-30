@@ -61,7 +61,8 @@ test.describe('one request per endpoint, however many parts of the page need it'
     await H.waitUntilFilled(page.getByRole('region', { name: 'В събота често има DJ.' }), { state: 'unavailable' });
     await addPartNeedingEvents({ page, id: 'second' });
     await H.waitUntilFilled(page.locator('#second'), { state: 'unavailable' });
-    // every part of the page has settled: the parts with content of their own are in, only the events failed
+    // every part of the page has settled: the parts with content of their own (the venue settings' parts, #39, among
+    // them) are in, only the events failed
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     expect(requests, 'requests for /public/events').toBe(1);
   });

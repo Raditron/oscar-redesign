@@ -270,10 +270,11 @@ for (const lang of ['bg', 'en']) {
       await expect(sig.getByRole('article')).toHaveCount(0);
       // the filter needs script, so it isn't offered as dead buttons
       await expect(page.getByRole('group', { name: L.filter })).toBeHidden();
-      // the title, with no week of hours under it (the header carries the week without script)
+      // the title; no hours anywhere without script (#39: they come from the backend), the title's note gives the
+      // reservation phone instead
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(L.title);
-      await expect(page.getByRole('main').getByRole('region', { name: L.title })).not.toContainText('18:00–23:30');
-      await expect(page.getByRole('banner')).toContainText('18:00–23:30');
+      await expect(page.getByRole('main').getByRole('region', { name: L.title }).getByRole('link', { name: '+359 899 666 633' })).toBeVisible();
+      await expect(page.getByRole('banner')).not.toContainText('18:00');
       await expect(catbar(page, lang).getByRole('link')).toHaveText([L.sigLink, L.shotsLink]);
       await catbar(page, lang).getByRole('link', { name: L.shotsLink }).click();
       await expect(page).toHaveURL(/#shots$/);

@@ -13,12 +13,15 @@ const T = {
 const musicSection = (page, lang) => page.getByRole('region', { name: T[lang].music });
 const instagram = section => section.getByRole('link', { name: /@oscarclub_official/ });
 
-/** The music section says the line-up isn't available and gives the reservation phone, as a link that calls it. */
+/**
+ * The music section says the line-up isn't available and gives the reservation phone, as a link that calls it. (The
+ * Instagram line under it comes with the venue settings since #39: whether it is there depends on those, not on the
+ * line-up; tests/39-venue.spec.js.)
+ */
 async function expectUnavailable(music, lang) {
   await expect(music.getByText(T[lang].unavailable)).toBeVisible();
   await expect(music.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
   await expect(music.getByRole('list')).toHaveCount(0);
-  await expect(instagram(music)).toBeVisible();
 }
 
 // Four upcoming Events (the suite's moment is Sunday 22 November 2026), added out of order, one with free entry and

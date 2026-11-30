@@ -72,6 +72,8 @@ for (const P of H.PAGES) {
     if (P.kind === 'home') {
       test('in the first screen: the slate\'s second item, right after the hours', async ({ page }) => {
         await H.openPage(page, P.path, { now: MON('22:00') });
+        // the happy hour's item keeps its place, unseen, until the venue settings land (#39)
+        await H.waitUntilFilled(page.getByRole('region', { name: SLOGAN }));
         const items = page.getByRole('region', { name: SLOGAN }).getByRole('list').getByRole('listitem');
         expect(await textOf(items.nth(1))).toBe(t.said);
       });
@@ -93,6 +95,8 @@ for (const P of H.PAGES) {
     test('while it is on, the open-now lines say so and when it ends', async ({ page }) => {
       for (const at of ['18:00', '19:10', '19:59']) {
         await H.openPage(page, P.path, { now: MON(at) });
+        // the open-now lines are written all at once, when the hours land (#39)
+        await expect(H.headerStatus(page)).toHaveAttribute('data-state', 'open');
         const lines = page.locator('[data-oc-status]');
         const n = await lines.count();
         expect(n).toBeGreaterThan(0);
@@ -106,6 +110,7 @@ for (const P of H.PAGES) {
       // the header's live region on a phone: the short line still says it
       await page.setViewportSize(H.VIEWPORTS.phone);
       await H.openPage(page, P.path, { now: MON('19:10') });
+      await expect(H.headerStatus(page)).toHaveAttribute('data-state', 'open');
       expect(await seenText(H.headerStatus(page))).toBe(t.liveSeen);
     });
 
@@ -133,14 +138,17 @@ for (const P of H.PAGES) {
       }
     });
 
-    test('without JavaScript every block is there all the same', async ({ browser }) => {
+    // #39: the discount and its hours come from the backend, so without JavaScript no block says them; the part each
+    // stands in gives the reservation phone in its note instead (tests/39-venue.spec.js)
+    test('without JavaScript no block says a discount, and the parts give the reservation phone instead', async ({ browser }) => {
       const ctx = await browser.newContext({ javaScriptEnabled: false });
       const pw = await ctx.newPage();
       await H.openPage(pw, P.path);
-      for (const [where, b] of blocks(pw, P)) {
-        await expect(b, where).toBeVisible();
-        expect(await textOf(b), where).toBe(t.said);
-      }
+      await expect(pw.getByText(/−\d+%/)).toHaveCount(0);
+      const parts = P.kind === 'home'
+        ? [pw.getByRole('region', { name: SLOGAN }), pw.locator('#visit')]
+        : [pw.getByRole('region', { name: t.menu, exact: true })];
+      for (const part of parts) await expect(part.getByRole('link', { name: '+359 899 666 633' })).toBeVisible();
       await ctx.close();
     });
   });

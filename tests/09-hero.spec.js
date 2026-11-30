@@ -11,14 +11,14 @@ const COPY = {
   bg: {
     call: 'Обади се за маса', phone: '+359 899 666 633', dm: 'или пиши в Instagram', dirs: 'Маршрут',
     address: 'ул. „Славянска“ 15', ratings: '4,7 Google (671 отзива) · 4,8 Tripadvisor (141 отзива)', ratingsSeen: '4,7 Google (671) · 4,8 Tripadvisor (141)', award: 'Бранд на годината 2024',
-    week: 'Пн–Ср и Нд 18:00–23:30 · Чт до 02:00 · Пт–Сб до 03:00',
+    unavailable: 'Работното време и контактите не са достъпни в момента. Маса запазваш на +359 899 666 633.',
     // Fri 22:00 in Sofia: open until 03:00
     status: 'Отворено до 03:00'
   },
   en: {
     call: 'Call to book a table', phone: '+359 899 666 633', dm: 'or message us on Instagram', dirs: 'Directions',
     address: '15 Slavyanska St', ratings: '4.7 Google (671 reviews) · 4.8 Tripadvisor (141 reviews)', ratingsSeen: '4.7 Google (671) · 4.8 Tripadvisor (141)', award: 'Brand of the Year 2024',
-    week: 'Mon–Wed & Sun 18:00–23:30 · Thu to 02:00 · Fri–Sat to 03:00',
+    unavailable: 'Opening hours and contacts aren’t available right now. Book a table on +359 899 666 633.',
     status: 'Open now until 03:00'
   }
 };
@@ -151,15 +151,19 @@ for (const lang of ['bg', 'en']) {
       expect(lit, 'UI elements with a glow').toEqual([]);
     });
 
-    test('without JavaScript the hero is whole: the week\'s hours, the call and every link', async ({ browser }) => {
+    // #39: the hours, the call, the DM and the address come from the backend, so without JavaScript the hero gives the
+    // reservation phone in its note instead; the ratings and the award are the design's own and stay
+    test('without JavaScript the hero gives the reservation phone in its note; the ratings and the award stay', async ({ browser }) => {
       const ctx = await browser.newContext({ javaScriptEnabled: false });
       const pw = await ctx.newPage();
       await H.openPage(pw, P.path);
-      await expect(slate(pw).getByRole('listitem').first()).toHaveText(C.week);
-      await expect(hero(pw).getByRole('link', { name: C.call })).toHaveAttribute('href', TEL);
-      await expect(hero(pw).getByRole('link', { name: C.dm })).toHaveAttribute('href', DM);
-      await expect(hero(pw).getByRole('link', { name: C.dirs })).toBeVisible();
-      expect(await textOf(slate(pw).getByRole('listitem').nth(3))).toBe(C.ratings);   // #24: the happy hour is item 2
+      await expect(hero(pw).getByText(C.unavailable)).toBeVisible();
+      await expect(hero(pw).getByRole('link', { name: C.phone })).toHaveAttribute('href', TEL);
+      for (const name of [C.call, C.dm, C.dirs]) await expect(hero(pw).getByRole('link', { name })).toHaveCount(0);
+      const items = slate(pw).getByRole('listitem');
+      await expect(items).toHaveCount(2);
+      expect(await textOf(items.nth(0))).toBe(C.ratings);
+      expect(await textOf(items.nth(1))).toBe(C.award);
       await ctx.close();
     });
 
@@ -221,6 +225,7 @@ for (const lang of ['bg', 'en']) {
       test(`axe: no serious or critical violations (${vp})`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path, { now: FRI_22 });
+        await H.waitUntilFilled(page);
         await H.expectNoSeriousA11yViolations(page);
       });
     }
@@ -228,6 +233,7 @@ for (const lang of ['bg', 'en']) {
     test('every hero link and the call button are reachable by keyboard with a visible ring', async ({ page, browserName }) => {
       test.skip(browserName === 'webkit', H.WEBKIT_TAB);
       await H.openPage(page, P.path, { now: FRI_22 });
+      await H.waitUntilFilled(page);
       const seen = await H.tabThrough(page);
       for (const name of [C.call, C.phone, C.dm, C.dirs]) {
         const hit = seen.filter(s => s.name.includes(name));
@@ -241,6 +247,7 @@ for (const lang of ['bg', 'en']) {
 test.describe('hero parity', () => {
   const heroFacts = async (pw, path) => {
     await H.openPage(pw, path, { now: FRI_22 });
+    await H.waitUntilFilled(pw);
     const links = await hero(pw).getByRole('link').evaluateAll(as => as.map(a => ({ href: a.getAttribute('href'), target: a.getAttribute('target') })));
     const items = await slate(pw).getByRole('listitem').evaluateAll(lis => lis.map(li => ({
       links: [...li.querySelectorAll('a')].map(a => a.getAttribute('href')),
