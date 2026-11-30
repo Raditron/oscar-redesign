@@ -39,6 +39,7 @@ test.describe('P10 the language switch keeps your place', () => {
     for (const [kind, id] of [['home', 'music'], ['home', 'visit'], ['menu', 'shots'], ['menu', 'nx0']]) {
       test(`${H.page(lang, kind).name}: reading #${id}, the switch opens ${to.toUpperCase()} at #${id}`, async ({ page }) => {
         await H.openPage(page, H.page(lang, kind).path);
+        await H.waitUntilFilled(page);
         await page.locator(`#${id}`).evaluate(el => el.scrollIntoView());
         await page.evaluate(() => scrollBy(0, 40));
         if (kind === 'menu') await langLink(page, lang, to).click();
@@ -52,6 +53,7 @@ test.describe('P10 the language switch keeps your place', () => {
     test(`${H.page(lang, 'menu').name}: reading an open accordion, the other menu opens it at the same place`, async ({ page }) => {
       await page.setViewportSize(H.VIEWPORTS.phone);
       await H.openPage(page, H.page(lang, 'menu').path);
+      await H.waitUntilFilled(page);
       await page.getByRole('navigation', { name: T[lang].cats }).locator('a[href="#whisky"]').click();
       await expect(page.locator('#whisky')).toHaveJSProperty('open', true);
       await langLink(page, lang, to).click();

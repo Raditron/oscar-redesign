@@ -51,19 +51,7 @@
     {
       "@type": "MenuSection",
       "name": "Спиртни напитки, вино и бира",
-      "url": "https://oscarclubsofia.com/mainmenu/#spirits",
-      "hasMenuSection": [
-        { "@type": "MenuSection", "name": "Водка" },
-        { "@type": "MenuSection", "name": "Джин" },
-        { "@type": "MenuSection", "name": "Текила" },
-        { "@type": "MenuSection", "name": "Шотландско уиски" },
-        { "@type": "MenuSection", "name": "Ирландско уиски" },
-        { "@type": "MenuSection", "name": "Бърбън" },
-        { "@type": "MenuSection", "name": "Дижестив" },
-        { "@type": "MenuSection", "name": "Вино" },
-        { "@type": "MenuSection", "name": "Бира" },
-        { "@type": "MenuSection", "name": "Безалкохолни" }
-      ]
+      "url": "https://oscarclubsofia.com/mainmenu/#spirits"
     }
   ]
 }
@@ -118,19 +106,10 @@
 <!-- [#12 catbar] -->
 <div class="catnav">
   <div class="inner">
+    <!-- the two sections' chips are fixed; one chip per spirits category follows them, from the backend (js/main.js) -->
     <nav class="chips" aria-label="Категории">
       <a class="chip" href="#cocktails">Авторски коктейли</a>
       <a class="chip" href="#shots">Шотове</a>
-      <a class="chip" href="#vodka">Водка</a>
-      <a class="chip" href="#gin">Джин</a>
-      <a class="chip" href="#tequila">Текила</a>
-      <a class="chip" href="#whisky">Шотландско уиски</a>
-      <a class="chip" href="#irish">Ирландско уиски</a>
-      <a class="chip" href="#bourbon">Бърбън</a>
-      <a class="chip" href="#digestif">Дижестив</a>
-      <a class="chip" href="#wine">Вино</a>
-      <a class="chip" href="#beer">Бира</a>
-      <a class="chip" href="#soft">Безалкохолни</a>
     </nav>
   </div>
 </div>
@@ -215,126 +194,35 @@
 <!-- [/#12 cocktails] -->
 
 <!-- [#13 shots] -->
+<!-- The shots and the sets come from the backend (js/main.js, [#40 categories]): the kicker and the lede give the shots'
+     pour, the heading their count and price, and each category of the two sections is a list of rows under them, the
+     sets' under their own heading. Each part stays hidden until it has something to show; the note shows instead when
+     the backend can't be reached, and without JS -->
 <section class="sec band" id="shots" aria-labelledby="shots-h">
   <div class="inner">
-    <div class="sec-h">
-      <p class="kick">25 ml</p>
-      <h2 class="disp h2" id="shots-h">21 шота. Всеки е 3 €.</h2>
-      <p class="lede">По 25 ml. Сетовете са отделно, най-долу.</p>
+    <div class="sec-h" hidden>
+      <p class="kick" hidden></p>
+      <h2 class="disp h2" id="shots-h" hidden></h2>
+      <p class="lede" hidden></p>
     </div>
-    <!-- one price, said once in the heading and again on every row -->
-    <div class="mlist cols">
-      <div class="mrow"><span class="nm">Adios</span> <span class="pr tnum">3 €</span> <span class="sub">Jägermeister, малинов шнапс, Aftershock</span></div>
-      <div class="mrow"><span class="nm">B-68</span> <span class="pr tnum">3 €</span> <span class="sub">Kahlúa, Baileys, абсент</span></div>
-      <div class="mrow"><span class="nm">Strawberry NI</span> <span class="pr tnum">3 €</span> <span class="sub">ром, ягода, Baileys</span></div>
-      <div class="mrow"><span class="nm">B-52</span> <span class="pr tnum">3 €</span> <span class="sub">Kahlúa, Baileys, Cointreau</span></div>
-      <div class="mrow"><span class="nm">Blow Job</span> <span class="pr tnum">3 €</span> <span class="sub">Kahlúa, Baileys, бита сметана</span></div>
-      <div class="mrow"><span class="nm">Bolivian Kiss</span> <span class="pr tnum">3 €</span> <span class="sub">Agwa de Bolivia, лайм</span></div>
-      <div class="mrow"><span class="nm">Brain Tumor</span> <span class="pr tnum">3 €</span> <span class="sub">Carpano Dry, гренадин, Baileys</span></div>
-      <div class="mrow"><span class="nm">Brave Bull</span> <span class="pr tnum">3 €</span> <span class="sub">текила, Kahlúa, какаов ликьор</span></div>
-      <div class="mrow"><span class="nm">Hot Jump</span> <span class="pr tnum">3 €</span> <span class="sub">самбука, ром, Tabasco</span></div>
-      <div class="mrow"><span class="nm">Slippery Nipple</span> <span class="pr tnum">3 €</span> <span class="sub">самбука, Baileys, гренадин</span></div>
-      <div class="mrow"><span class="nm">Sticky Fingers</span> <span class="pr tnum">3 €</span> <span class="sub">Aftershock Red, уиски</span></div>
-      <div class="mrow"><span class="nm">Coco-Loco</span> <span class="pr tnum">3 €</span> <span class="sub">водка, какао, Frangelico</span></div>
-      <div class="mrow"><span class="nm">Thin Red Line</span> <span class="pr tnum">3 €</span> <span class="sub">текила, самбука, Tabasco</span></div>
-      <div class="mrow"><span class="nm">Viagra</span> <span class="pr tnum">3 €</span> <span class="sub">мента, амарето, Baileys, какао</span></div>
-      <div class="mrow"><span class="nm">Cool Kiss</span> <span class="pr tnum">3 €</span> <span class="sub">Aftershock Red, Baileys</span></div>
-      <div class="mrow"><span class="nm">Goodbye Johnnie</span> <span class="pr tnum">3 €</span> <span class="sub">текила, ананасов ром</span></div>
-      <div class="mrow"><span class="nm">Hammer</span> <span class="pr tnum">3 €</span> <span class="sub">Aftershock Black, абсент</span></div>
-      <div class="mrow"><span class="nm">K-For</span> <span class="pr tnum">3 €</span> <span class="sub">ментов шнапс, Jägermeister</span></div>
-      <div class="mrow"><span class="nm">No Name</span> <span class="pr tnum">3 €</span> <span class="sub">Baileys, Licor 43, Cointreau</span></div>
-      <div class="mrow"><span class="nm">Peach Lady</span> <span class="pr tnum">3 €</span> <span class="sub">праскова, ананасов ром, гренадин</span></div>
-      <div class="mrow"><span class="nm">Red Devil</span> <span class="pr tnum">3 €</span> <span class="sub">Aftershock Red, абсент</span></div>
-    </div>
-    <h3 class="disp h3 sets-h">Сетове</h3>
-    <div class="mlist">
-      <div class="mrow"><span class="nm">Booster Dose · 6 шота</span> <span class="pr tnum">18 €</span> <span class="sub">никой не знае</span></div>
-      <div class="mrow"><span class="nm">Revolution · 8 шота</span> <span class="pr tnum">20 €</span> <span class="sub">уиски, амарето, водка, блу кюрасао, ром, гренадин</span></div>
-    </div>
+    <div data-oc-shots></div>
+    <p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p>
   </div>
 </section>
 <!-- [/#13 shots] -->
 
 <!-- [#13 accordions] -->
-<!-- native <details>/<summary>: they open with Enter or Space and work without JavaScript. The ids are the category bar's
-     targets (#12); js/main.js opens the one you jump to. The first one starts open, as in the prototype -->
+<!-- One native <details>/<summary> per spirits category, from the backend (js/main.js, [#40 categories]): they open with
+     Enter or Space. Each one's id is its category's slug, the category bar's target (#12); js/main.js opens the one you
+     jump to. The first one starts open, as in the prototype. The heading's pour sentence comes with them -->
 <section class="sec" id="spirits" aria-labelledby="sp-h">
   <div class="inner">
     <div class="sec-h">
       <p class="kick">Спиртни напитки и още</p>
-      <h2 class="disp h2" id="sp-h">Уиски, джин, вино, бира. Мерим по 50 ml, текилата по 25.</h2>
+      <h2 class="disp h2" id="sp-h">Уиски, джин, вино, бира.<span hidden></span></h2>
     </div>
-    <div class="mcats">
-    <details class="mcat" id="vodka" open>
-      <summary><span class="t">Водка</span> <span class="meta tnum">50 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Skyy</span> <span class="pr tnum">5 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="gin">
-      <summary><span class="t">Джин</span> <span class="meta tnum">50 ml · 2</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Bickens</span> <span class="pr tnum">5 €</span></div>
-        <div class="mrow"><span class="nm">Rocu</span> <span class="pr tnum">8 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="tequila">
-      <summary><span class="t">Текила</span> <span class="meta tnum">25 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Espolòn Silver / Reposado</span> <span class="pr tnum">3 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="whisky">
-      <summary><span class="t">Шотландско уиски</span> <span class="meta tnum">50 ml · 7</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Loch Lomond</span> <span class="pr tnum">7 €</span></div>
-        <div class="mrow"><span class="nm">Tamnavulin 12</span> <span class="pr tnum">7 €</span></div>
-        <div class="mrow"><span class="nm">Jura 10</span> <span class="pr tnum">9 €</span></div>
-        <div class="mrow"><span class="nm">Loch Lomond 12</span> <span class="pr tnum">10 €</span></div>
-        <div class="mrow"><span class="nm">Glen Grant 12</span> <span class="pr tnum">10 €</span></div>
-        <div class="mrow"><span class="nm">Auchentoshan 12</span> <span class="pr tnum">10 €</span></div>
-        <div class="mrow"><span class="nm">anCnoc</span> <span class="pr tnum">12 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="irish">
-      <summary><span class="t">Ирландско уиски</span> <span class="meta tnum">50 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Kilbeggan</span> <span class="pr tnum">5 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="bourbon">
-      <summary><span class="t">Бърбън</span> <span class="meta tnum">50 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Jim Beam</span> <span class="pr tnum">5 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="digestif">
-      <summary><span class="t">Дижестив</span> <span class="meta tnum">25 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Averna</span> <!-- OWNER NOTE: the old site prices Averna in leva; put the euro price here once the bar confirms it --><span class="pr tbd">—</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="wine">
-      <summary><span class="t">Вино</span> <span class="meta tnum">750 ml · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Cinzano</span> <span class="pr tnum">35 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="beer">
-      <summary><span class="t">Бира</span> <span class="meta tnum">0,5 l · 1</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Schöfferhofer</span> <span class="pr tnum">5 €</span></div>
-      </div>
-    </details>
-    <details class="mcat" id="soft">
-      <summary><span class="t">Безалкохолни</span> <span class="meta tnum">3</span> <span class="chev"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></summary>
-      <div class="mlist">
-        <div class="mrow"><span class="nm">Coca-Cola · 330 ml</span> <span class="pr tnum">3 €</span></div>
-        <div class="mrow"><span class="nm">Crodo lemon / orange / mojito · 330 ml</span> <span class="pr tnum">3 €</span></div>
-        <div class="mrow"><span class="nm">Red Bull · 250 ml</span> <span class="pr tnum">4 €</span> <span class="sub">енергийна напитка, също без захар и с вкусове</span></div>
-      </div>
-    </details>
-    </div>
+    <div class="mcats" data-oc-spirits></div>
+    <p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p>
   </div>
 </section>
 <!-- [/#13 accordions] -->

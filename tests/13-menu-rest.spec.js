@@ -1,6 +1,7 @@
 // #13 Menu, the rest: shots and shot sets, the spirits / wine / beer accordions (native disclosure) and the NX0 partner
 // sticker at the foot of the menu. Both languages, with and without JavaScript.
-// The expected drinks and prices come straight from the prototype's data (design-system/data.js), the menu's source of truth.
+// The shots, sets and drinks come from the backend (#40), which the seed fills with the menu as it was: the expected
+// drinks and prices come straight from the prototype's data (design-system/data.js), the menu's source of truth.
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,11 +20,13 @@ const DATA = (() => {
 const T = {
   bg: {
     shotsH: '21 шота. Всеки е 3 €.', setsH: 'Сетове', shotsWord: 'шота', spH: 'Уиски, джин, вино, бира. Мерим по 50 ml, текилата по 25.',
-    nx0H: 'Касовата бележка тук струва нещо.', get: 'Изтегли NX0', cats: 'Категории', call: 'Обади се'
+    nx0H: 'Касовата бележка тук струва нещо.', get: 'Изтегли NX0', cats: 'Категории', call: 'Обади се',
+    spWords: 'Уиски, джин, вино, бира.', unavailable: 'Тази част от менюто не е достъпна в момента. Маса запазваш на +359 899 666 633.'
   },
   en: {
     shotsH: '21 shots. Every one is €3.', setsH: 'Sets', shotsWord: 'shots', spH: 'Whisky, gin, wine, beer. We pour 50 ml, tequila 25.',
-    nx0H: 'Your receipt here is worth something.', get: 'Download NX0', cats: 'Categories', call: 'Call'
+    nx0H: 'Your receipt here is worth something.', get: 'Download NX0', cats: 'Categories', call: 'Call',
+    spWords: 'Whisky, gin, wine, beer.', unavailable: 'This part of the menu isn’t available right now. Book a table on +359 899 666 633.'
   }
 };
 const CATS = DATA.menu.map(m => m.id);   // vodka gin tequila whisky irish bourbon digestif wine beer soft
@@ -94,6 +97,7 @@ for (const lang of ['bg', 'en']) {
   test.describe(`${P.name}`, () => {
     test('shots: 21 at 3 € each, then the two sets, every one from the menu and nothing else', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const shots = page.getByRole('region', { name: L.shotsH });
       await expect(shots.getByRole('heading', { level: 2 })).toHaveText(L.shotsH);
       await expect(shots.getByRole('heading', { level: 3 })).toHaveText(L.setsH);
@@ -109,6 +113,7 @@ for (const lang of ['bg', 'en']) {
 
     test('spirits, wine and beer: ten accordions in the menu order, every drink and price, the first one open', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const sp = page.getByRole('region', { name: L.spH });
       await expect(sp.getByRole('heading', { level: 2 })).toHaveText(L.spH);
       // the accordions, in order, each named by its category (and its serving and count)
@@ -137,6 +142,7 @@ for (const lang of ['bg', 'en']) {
 
     test('the accordions open and close with Enter and with Space', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const gin = page.locator('#gin');
       const summary = gin.locator('summary');
       const bickens = page.locator('#spirits').getByText('Bickens', { exact: true });
@@ -163,6 +169,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: category links for shots and every accordion land with the heading visible, and open the accordion`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         const nav = page.getByRole('navigation', { name: L.cats });
         for (const id of ['shots', ...CATS]) {
           await page.evaluate(() => scrollTo(0, 0));
@@ -187,7 +194,8 @@ for (const lang of ['bg', 'en']) {
 
     test('a link straight to an accordion (#whisky) opens it on arrival', async ({ page }) => {
       await page.setViewportSize(H.VIEWPORTS.phone);
-      await page.goto(P.path + '#whisky');
+      // the page opens on the link; the accordion arrives from the backend after
+      await H.openPage(page, P.path + '#whisky');
       await expect(page.locator('#whisky')).toHaveJSProperty('open', true);
       await expect(page.locator('#whisky').getByText('Auchentoshan 12', { exact: true })).toBeVisible();
     });
@@ -279,6 +287,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: no control on the menu page is painted gold`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         const gold = await page.evaluate(() => {
           const rgb = c => (c.match(/[\d.]+/g) || []).map(Number);
@@ -298,6 +307,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: axe stays clean with every accordion open and the NX0 strip in view`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         await page.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
         await page.locator('#nx0').scrollIntoViewIfNeeded();
         await H.expectNoSeriousA11yViolations(page);
@@ -306,6 +316,7 @@ for (const lang of ['bg', 'en']) {
 
     test('the headings run in order: shots (h2) › sets (h3), spirits (h2), NX0 (h2)', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const heads = await page.locator('#shots, #spirits, #nx0').getByRole('heading').evaluateAll(hs => hs.map(h => `${h.tagName} ${h.textContent.trim()}`));
       expect(heads).toEqual([`H2 ${L.shotsH}`, `H3 ${L.setsH}`, `H2 ${L.spH}`, `H2 ${L.nx0H}`]);
     });
@@ -313,29 +324,24 @@ for (const lang of ['bg', 'en']) {
 
   test.describe(`${P.name} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
-    // an accordion's state is read from its open attribute here: with JavaScript off, Firefox can't read DOM properties
 
-    test('every shot, set and drink is in the page, and the accordions still open by click and keyboard', async ({ page }) => {
+    // the shots, the sets and the spirits come from the backend (#40), which needs the script
+    test('the shots and the spirits say they aren\'t available and give the reservation phone; the NX0 strip is all there', async ({ page }) => {
       await H.openPage(page, P.path);
-      expect(await priceRows(page, 'shots')).toEqual(expectedShots(lang));
-      expect(await priceRows(page, 'spirits')).toEqual(expectedSpirits());
-      await expect(page.locator('#vodka')).toHaveAttribute('open', '');
-      await expect(page.locator('#spirits').getByText('Skyy', { exact: true })).toBeVisible();
-      // click
-      await page.locator('#wine > summary').click();
-      await expect(page.locator('#wine')).toHaveAttribute('open', '');
-      await expect(page.locator('#spirits').getByText('Cinzano', { exact: true })).toBeVisible();
-      // Enter and Space
-      await page.locator('#beer > summary').focus();
-      await page.keyboard.press('Enter');
-      await expect(page.locator('#beer')).toHaveAttribute('open', '');
-      await expect(page.locator('#spirits').getByText('Schöfferhofer', { exact: true })).toBeVisible();
-      await page.keyboard.press('Space');
-      await expect(page.locator('#beer')).not.toHaveAttribute('open');
-      // the category bar still jumps to an accordion (it lands on its row, ready to open)
-      await page.getByRole('navigation', { name: L.cats }).locator('a[href="#soft"]').click();
-      await expect(page).toHaveURL(/#soft$/);
-      await expect(page.locator('#soft > summary')).toBeInViewport();
+      for (const id of ['shots', 'spirits']) {
+        const section = page.locator(`#${id}`);
+        await expect(section.getByText(L.unavailable), `#${id}`).toBeVisible();
+        await expect(section.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', PHONE);
+        expect(await priceRows(page, id), `#${id}: rows`).toEqual([]);
+      }
+      // what is left of the headings is the words; every number in them is the data's
+      await expect(page.locator('#spirits').getByRole('heading', { level: 2 })).toHaveText(L.spWords);
+      await expect(page.locator('#shots').getByRole('heading')).toHaveCount(0);
+      await expect(page.locator('#spirits details')).toHaveCount(0);
+      // the category bar still jumps to the shots, landing on the note
+      await page.getByRole('navigation', { name: L.cats }).locator('a[href="#shots"]').click();
+      await expect(page).toHaveURL(/#shots$/);
+      await expect(page.locator('#shots').getByText(L.unavailable)).toBeInViewport();
       // the NX0 strip is all there
       await expect(page.getByRole('region', { name: L.nx0H }).getByRole('link', { name: 'NX0', exact: true })).toBeVisible();
       await expect(page.getByRole('region', { name: L.nx0H }).getByRole('link', { name: L.get, exact: true })).toHaveAttribute('href', 'https://nx0.ai/en/downloads');
@@ -347,6 +353,7 @@ test('BG and EN list the same shots, sets and drinks, in the same order, at the 
   const read = async lang => {
     const pw = await browser.newPage();
     await H.openPage(pw, H.page(lang, 'menu').path);
+    await H.waitUntilFilled(pw);
     const strip = rows => rows.map(r => ({ name: r.name.replace(/ · \d+ (шота|shots)$/, ''), price: r.price }));
     const out = {
       shots: strip(await priceRows(pw, 'shots')),

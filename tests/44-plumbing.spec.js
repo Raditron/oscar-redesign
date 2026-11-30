@@ -124,6 +124,7 @@ const categoryChip = ({ page, name }) => page.getByRole('navigation', { name: '�
 test.describe('the language switch takes in content that arrives after start-up', () => {
   test('reading an open accordion that came from the backend, the switch opens the other menu at it', async ({ page }) => {
     await H.openPage(page, '/mainmenu/index.html');
+    await H.waitUntilFilled(page);   // the menu's own categories first (#40)
     await addLateCategory({ page, accordion: '<details class="mcat" id="late" open><summary>Късно</summary><div style="height:1200px"></div></details>' });
     await H.waitUntilFilled(page.locator('#spirits'));
     await page.locator('#late').evaluate(el => el.scrollIntoView());
@@ -133,6 +134,7 @@ test.describe('the language switch takes in content that arrives after start-up'
 
   test('a card that lands where the visitor is reading, with nothing else moving the page, is taken in at once', async ({ page }) => {
     await H.openPage(page, '/mainmenu/index.html');
+    await H.waitUntilFilled(page);   // the menu's own categories first (#40)
     await holdStill(page);
     await page.locator('[data-oc-grid]').evaluate(grid => grid.scrollIntoView());
     await expect(toEnglish(page), 'the switch carries the part the scroll brought up').toHaveAttribute('href', /#[\w-]+$/);
@@ -146,6 +148,7 @@ test.describe('the category bar takes in categories that arrive after start-up',
   test('a link straight to one opens it once it has arrived, and the bar marks its chip; closed again, a later landing leaves it closed', async ({ page }) => {
     await page.setViewportSize(H.VIEWPORTS.phone);
     await H.openPage(page, '/mainmenu/index.html#late');
+    await H.waitUntilFilled(page);   // the menu's own categories first (#40)
     await expect(page.locator('#late')).toHaveCount(0);
     await addLateCategory({
       page,
@@ -166,6 +169,7 @@ test.describe('the category bar takes in categories that arrive after start-up',
 
   test('a category that lands at the line the bar reads at, with nothing else moving the page, gets its chip marked', async ({ page }) => {
     await H.openPage(page, '/mainmenu/index.html');
+    await H.waitUntilFilled(page);   // the menu's own categories first (#40)
     await holdStill(page);
     await page.locator('#vodka').evaluate(el => el.scrollIntoView());   // just under the bar
     await expect(categoryChip({ page, name: 'Водка' })).toHaveAttribute('aria-current', 'true');
@@ -200,18 +204,19 @@ async function expectOnlySection({ page, name }) {
 }
 
 /**
- * Serve the panel with code of the test's own in the later sections' slots of admin.js, where those sections' code will
- * sit: `code` maps a slot (venue, categories, cocktails) to the JavaScript put at the head of its block. The file may
- * come with LF or CRLF line endings, as git checked it out; the added line ends the way the file's lines do.
+ * Serve the panel with code of the test's own in the later sections' slots of admin.js, where those sections' code
+ * sits: `code` maps a slot (venue, categories, cocktails) to the JavaScript that takes the place of what its block holds
+ * (a section's own code would register the section a second time). The file may come with LF or CRLF line endings, as
+ * git checked it out; the added line ends the way the file's lines do.
  */
 async function withSlotCode({ page, code }) {
   await page.route('**/admin/admin.js', async route => {
     const res = await route.fetch();
     let body = await res.text();
     for (const [slot, js] of Object.entries(code)) {
-      const head = new RegExp(`// \\[#\\d+ ${slot}\\][^\\r\\n]*\\r?\\n\\s*\\{(\\r?\\n)`);
-      if (!head.test(body)) throw new Error(`admin.js has no [${slot}] slot`);
-      body = body.replace(head, (start, eol) => `${start}${js}${eol}`);
+      const block = new RegExp(`(// \\[#\\d+ ${slot}\\][^\\r\\n]*\\r?\\n\\s*\\{(\\r?\\n))[\\s\\S]*?(\\s*\\}\\r?\\n\\s*// \\[/#\\d+ ${slot}\\])`);
+      if (!block.test(body)) throw new Error(`admin.js has no [${slot}] slot`);
+      body = body.replace(block, (all, start, eol, end) => `${start}${js}${eol}${end}`);
     }
     await route.fulfill({ response: res, body });
   });

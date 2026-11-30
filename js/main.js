@@ -34,7 +34,7 @@
                                 OC.fill(header, '/public/venue-settings', v => …);
                                 OC.fill(footer, '/public/venue-settings', v => …);
      OC.euros(cents)          Money (whole cents, as the backend sends it) written for the current language:
-                              1500 → '15 €' / '€15', 1250 → '12,50 €' / '€12.50'
+                              1500 → '15 €' / '€15', 1250 → '12,50 €' / '€12.50'; null (unconfirmed) → '—'
    Content that arrives after start-up needs nothing more: the language switch and the category bar look up the page's
    parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). A link
    straight to a category (#whisky) opens its accordion once it has arrived.
@@ -194,8 +194,10 @@ OC.fill = (box, path, render) => {
     dispatchEvent(new Event('oc:filled'));   // heard below: a link to a part of a page, the language switch, the catbar
   });
 };
-// The admin panel's euros() writes amounts the way the Bulgarian pages do: keep the two in step
+// The admin panel's euros() writes amounts the way the Bulgarian pages do: keep the two in step. Null is the one
+// difference: the panel shows it its own way where it comes up (an empty price box, «свободен вход»), never as '—'
 OC.euros = cents => {
+  if (cents === null) return '—';   // a price the bar hasn't confirmed: a dash where the price goes, never a guess
   const n = cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100);
   return OC.lang === 'bg' ? `${n.replace('.', ',')} €` : `€${n}`;
 };
@@ -507,6 +509,7 @@ if (location.hash.length > 1) {
 
 // [#12 catbar] the category bar follows the scroll
 // (#44 added the re-scan for content that arrives after start-up: findLinks(), awaited, and the oc:filled listener)
+// (#40 added `current = null` in that listener: when content lands, the marked chip is centred again)
 {
   const bar = document.querySelector('.catnav');
   const row = bar && bar.querySelector('nav');
@@ -553,8 +556,9 @@ if (location.hash.length > 1) {
     addEventListener('scroll', queue, { passive: true });
     addEventListener('resize', queue);
     document.addEventListener('toggle', queue, true);   // an accordion opening moves everything below it
-    // content from the backend has landed: the category awaited may be there now, and what sits where has moved
-    addEventListener('oc:filled', () => { if (awaited) openTarget(awaited); queue(); });
+    // content from the backend has landed: the category awaited may be there now, and what sits where has moved. Chips
+    // may have come too, and a row that now scrolls sideways brings the marked chip to the middle again
+    addEventListener('oc:filled', () => { if (awaited) openTarget(awaited); current = null; queue(); });
     spy();
   }
 }
@@ -595,8 +599,8 @@ if (location.hash.length > 1) {
 
 // [#13 accordions]
 {
-  // Nothing to do: the accordions are native <details>/<summary>, so they open with a click, Enter or Space, and without
-  // script. Opening the one the category bar jumps to is done in [#12 catbar].
+  // Nothing to do: the accordions are native <details>/<summary>, built from the backend in [#40 categories], so they
+  // open with a click, Enter or Space. Opening the one the category bar jumps to is done in [#12 catbar].
 }
 // [/#13 accordions]
 
@@ -612,6 +616,149 @@ if (location.hash.length > 1) {
 
 // [#40 categories] shots, sets and spirits on the menu, from the backend
 {
+  /* GET /public/categories answers { shots: [], sets: [], spirits: [] }, each section's categories in the bar's order:
+       { slug, name: { bg, en }, servingSize: { bg, en } | null, items: [{ name: { bg, en }, note: { bg, en } | null, price }] }
+     with only the items guests see, in order; price is whole cents, or null while the bar hasn't confirmed it ("—").
+     A category with no item to show is left off the page. Two parts of the page show them, from the one request:
+       the shots section   the heading's count and price, the shots' pour (kicker, lede), then a list per category: the
+                           shots' first (in two columns, no heading of its own: the section's heading counts them), every
+                           other one under its name, the sets' last. With no shot to show, the heading, kicker and lede
+                           are left off too, and the sets show alone
+       the spirits         one accordion per category, its id the category's slug, so the category bar (one chip each,
+                           after the two fixed ones) and links such as #whisky reach it; a slug that is an id the page
+                           already has gets neither, so no id is ever there twice. The heading's pour sentence
+     Each part also lists its section's categories in the menu's structured data (the JSON-LD in the head). */
+  const shotsBox = document.getElementById('shots');
+  const spiritsBox = document.getElementById('spirits');
+  const groups = shotsBox && shotsBox.querySelector('[data-oc-shots]');
+  const accordions = spiritsBox && spiritsBox.querySelector('[data-oc-spirits]');
+  if (groups && accordions) {
+    const node = ({ tag, className, text = '' }) => Object.assign(document.createElement(tag), { className, textContent: text });
+    const withItems = categories => categories.filter(category => category.items.length > 0);
+    // an element's text, and the element hidden while it has none
+    const showText = ({ el, text }) => { el.textContent = text; el.hidden = !text; };
+
+    // one row: the name, a dotted leader (CSS), the price (an unconfirmed one plain ivory, not gold), the note under it
+    const row = ({ name, note, price }) => {
+      const r = node({ tag: 'div', className: 'mrow' });
+      r.append(node({ tag: 'span', className: 'nm', text: OC.t(name) }), ' ',
+        node({ tag: 'span', className: price === null ? 'pr tbd' : 'pr tnum', text: OC.euros(price) }));
+      if (note) r.append(' ', node({ tag: 'span', className: 'sub', text: OC.t(note) }));
+      return r;
+    };
+    const rowList = ({ items, className }) => {
+      const list = node({ tag: 'div', className });
+      list.append(...items.map(row));
+      return list;
+    };
+
+    // The menu's structured data (its JSON-LD, in the head) names the page's sections; each part puts its section's
+    // categories in under it, by name, in the menu's order
+    const menuData = [...document.querySelectorAll('script[type="application/ld+json"]')]
+      .find(script => { try { return JSON.parse(script.textContent)['@type'] === 'Menu'; } catch (_) { return false; } });
+    const listInMenuData = ({ anchor, categories }) => {
+      const data = menuData && JSON.parse(menuData.textContent);
+      const section = data && [].concat(data.hasMenuSection || []).find(s => String(s.url).endsWith(anchor));
+      if (!section || !categories.length) return;
+      section.hasMenuSection = categories.map(category => ({ '@type': 'MenuSection', name: OC.t(category.name) }));
+      menuData.textContent = JSON.stringify(data, null, 2);
+    };
+
+    /* ---- the shots section ---- */
+    // the count in each language's grammar: "1 шот", "21 шота"; "1 shot", "21 shots"
+    const shotCount = n => (n === 1 ? OC.t({ bg: `${n} шот`, en: `${n} shot` }) : OC.t({ bg: `${n} шота`, en: `${n} shots` }));
+    /* How many shots there are and what they cost. One price for all: "21 шота. Всеки е 3 €."; several: "21 шота от 3
+       до 5 €." (the cocktails' heading's way). A shot whose price isn't confirmed counts, but its price doesn't; with
+       none confirmed the heading gives the count alone */
+    const shotsHeading = items => {
+      const count = shotCount(items.length);
+      const prices = items.map(item => item.price).filter(price => price !== null);
+      if (!prices.length) return `${count}.`;
+      const low = Math.min(...prices), high = Math.max(...prices);
+      if (low === high) return OC.t({ bg: `${count}. Всеки е ${OC.euros(low)}.`, en: `${count}. Every one is ${OC.euros(low)}.` });
+      // in Bulgarian a range gives the sign once, at its end ("от 3 до 4,50 €"); in English each price has its own
+      const bgLow = OC.euros(low).replace(' €', '');
+      return OC.t({ bg: `${count} от ${bgLow} до ${OC.euros(high)}.`, en: `${count}, ${OC.euros(low)} to ${OC.euros(high)}.` });
+    };
+
+    OC.fill(shotsBox, '/public/categories', menu => {
+      const shots = withItems(menu.shots), sets = withItems(menu.sets);
+      // the heading, the kicker and the lede are the shots': with none to show they stay hidden, and the sets show alone
+      if (shots.length) {
+        const first = shots.find(category => category.servingSize);
+        const pour = first ? OC.t(first.servingSize) : '';
+        shotsBox.querySelector('.sec-h').hidden = false;
+        showText({ el: shotsBox.querySelector('.kick'), text: pour });
+        showText({ el: shotsBox.querySelector('#shots-h'), text: shotsHeading(shots.flatMap(category => category.items)) });
+        showText({
+          el: shotsBox.querySelector('.sec-h .lede'),
+          text: [
+            pour && OC.t({ bg: `По ${pour}.`, en: `${pour} each.` }),
+            sets.length > 0 && OC.t({ bg: 'Сетовете са отделно, най-долу.', en: 'The sets are separate, at the bottom.' })
+          ].filter(Boolean).join(' ')
+        });
+      }
+      const groupHeading = category => node({ tag: 'h3', className: 'disp h3 sets-h', text: OC.t(category.name) });
+      shots.forEach((category, i) => {
+        if (i > 0) groups.append(groupHeading(category));
+        groups.append(rowList({ items: category.items, className: 'mlist cols' }));
+      });
+      sets.forEach(category => groups.append(groupHeading(category), rowList({ items: category.items, className: 'mlist' })));
+      listInMenuData({ anchor: '#shots', categories: [...shots, ...sets] });
+    });
+
+    /* ---- the spirits ---- */
+    const chips = document.querySelector('.catnav nav');
+    const CHEVRON = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    // its summary: the name, then the pour and how many there are ("50 ml · 7"), or the count alone
+    const accordion = ({ category, id, open }) => {
+      const details = node({ tag: 'details', className: 'mcat' });
+      if (id) details.id = id;
+      details.open = open;
+      const summary = document.createElement('summary');
+      const meta = [category.servingSize && OC.t(category.servingSize), category.items.length].filter(Boolean).join(' · ');
+      const chevron = node({ tag: 'span', className: 'chev' });
+      chevron.innerHTML = CHEVRON;
+      summary.append(node({ tag: 'span', className: 't', text: OC.t(category.name) }), ' ',
+        node({ tag: 'span', className: 'meta tnum', text: meta }), ' ', chevron);
+      details.append(summary, rowList({ items: category.items, className: 'mlist' }));
+      return details;
+    };
+
+    /* The heading's pour sentence, with the numbers from the categories: the pour most of them share, and tequila's
+       (the category with the slug "tequila", which the sentence names) when it differs, by its amount alone when the
+       unit is the same: "Мерим по 50 ml, текилата по 25." Without a pour the heading stays as the HTML has it. */
+    const pourSentence = categories => {
+      const pours = categories.filter(c => c.servingSize).map(c => OC.t(c.servingSize));
+      const count = pour => pours.filter(p => p === pour).length;
+      const usual = pours.reduce((best, pour) => (count(pour) > count(best) ? pour : best), pours[0]);
+      if (!usual) return '';
+      const tequila = categories.find(c => c.slug === 'tequila' && c.servingSize);
+      const tequilaPour = tequila && OC.t(tequila.servingSize);
+      // a pour's number and its unit, its last word: '25 ml' → { amount: '25', unit: 'ml' }; '25ml' is all amount
+      const amountAndUnit = pour => { const m = /^(.*?)\s+(\S+)$/.exec(pour); return m ? { amount: m[1], unit: m[2] } : { amount: pour, unit: '' }; };
+      const tequilaWords = tequilaPour && tequilaPour !== usual
+        && (amountAndUnit(tequilaPour).unit === amountAndUnit(usual).unit ? amountAndUnit(tequilaPour).amount : tequilaPour);
+      return tequilaWords
+        ? OC.t({ bg: ` Мерим по ${usual}, текилата по ${tequilaWords}.`, en: ` We pour ${usual}, tequila ${tequilaWords}.` })
+        : OC.t({ bg: ` Мерим по ${usual}.`, en: ` We pour ${usual}.` });
+    };
+
+    OC.fill(spiritsBox, '/public/categories', menu => {
+      const categories = withItems(menu.spirits);
+      categories.forEach((category, i) => {
+        const id = document.getElementById(category.slug) ? '' : category.slug;
+        accordions.append(accordion({ category, id, open: i === 0 }));
+        if (id && chips) {
+          const chip = node({ tag: 'a', className: 'chip', text: OC.t(category.name) });
+          chip.setAttribute('href', `#${id}`);
+          chips.append(chip);
+        }
+      });
+      showText({ el: spiritsBox.querySelector('#sp-h span'), text: pourSentence(categories) });
+      listInMenuData({ anchor: '#spirits', categories });
+    });
+  }
 }
 // [/#40 categories]
 

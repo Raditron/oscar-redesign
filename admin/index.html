@@ -106,6 +106,76 @@
 <!-- [#40 categories] -->
 <section class="ad-sec" id="categories" aria-labelledby="categories-h" data-section hidden>
   <h1 class="ad-h1" id="categories-h">Категории</h1>
+  <p class="ad-voice">Шотовете, сетовете и спиртните напитки в менюто: всяка категория със своите редове.</p>
+
+  <form class="ad-form" id="category-form" aria-labelledby="category-form-h" novalidate>
+    <h2 class="ad-h2" id="category-form-h">Нова категория</h2>
+    <fieldset class="ad-set">
+      <legend class="vh">Категорията</legend>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="cat-section">Раздел</label>
+          <select id="cat-section" name="section" aria-describedby="cat-section-err">
+            <option value="shots">Шотове</option>
+            <option value="sets">Сетове</option>
+            <option value="spirits">Спиртни напитки</option>
+          </select>
+          <p class="ad-err" id="cat-section-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="cat-slug">Адрес в менюто</label>
+          <input id="cat-slug" name="slug" lang="en" autocomplete="off" spellcheck="false" required aria-describedby="cat-slug-hint cat-slug-err">
+          <p class="ad-hint" id="cat-slug-hint">Малки латински букви, цифри и тирета, например irish-whiskey. Попълва се от английското име.</p>
+          <p class="ad-err" id="cat-slug-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="cat-name-bg">Име на български</label>
+          <input id="cat-name-bg" name="name.bg" autocomplete="off" required aria-describedby="cat-name-bg-err">
+          <p class="ad-err" id="cat-name-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="cat-name-en">Име на английски</label>
+          <input id="cat-name-en" name="name.en" lang="en" autocomplete="off" required aria-describedby="cat-name-en-err">
+          <p class="ad-err" id="cat-name-en-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="cat-serving-bg">Мярка на български</label>
+          <input id="cat-serving-bg" name="servingSize.bg" autocomplete="off" aria-describedby="cat-serving-hint cat-serving-bg-err">
+          <p class="ad-hint" id="cat-serving-hint">Например 50 ml или 0,5 l. Празно: без мярка.</p>
+          <p class="ad-err" id="cat-serving-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="cat-serving-en">Мярка на английски</label>
+          <input id="cat-serving-en" name="servingSize.en" lang="en" autocomplete="off" aria-describedby="cat-serving-en-err">
+          <p class="ad-err" id="cat-serving-en-err"></p>
+        </div>
+      </div>
+    </fieldset>
+    <div class="ad-items">
+      <h3 class="ad-h2" id="cat-items-h">Редове</h3>
+      <p class="ad-hint">Празна цена: още не е потвърдена, и менюто показва „—“.</p>
+      <ol class="ad-item-list" id="cat-items" aria-labelledby="cat-items-h"></ol>
+      <p class="ad-actions"><button class="ad-quiet" type="button" data-add-item>Добави ред</button></p>
+    </div>
+    <p class="ad-err" id="category-form-err" role="alert"></p>
+    <div class="ad-actions">
+      <button class="ad-btn" type="submit">Добави категория</button>
+      <button class="ad-quiet" type="button" data-cancel-edit hidden>Откажи промяната</button>
+    </div>
+  </form>
+  <p class="ad-say" id="categories-said" role="status" tabindex="-1"></p>
+
+  <!-- one list per section, in the menu's order; admin.js fills them -->
+  <div class="ad-lists" id="category-lists">
+    <h2 class="ad-h2" id="cat-list-shots-h">Шотове</h2>
+    <ul class="ad-cats" id="cat-list-shots" aria-labelledby="cat-list-shots-h"></ul>
+    <h2 class="ad-h2" id="cat-list-sets-h">Сетове</h2>
+    <ul class="ad-cats" id="cat-list-sets" aria-labelledby="cat-list-sets-h"></ul>
+    <h2 class="ad-h2" id="cat-list-spirits-h">Спиртни напитки</h2>
+    <ul class="ad-cats" id="cat-list-spirits" aria-labelledby="cat-list-spirits-h"></ul>
+    <p class="ad-err" id="categories-load-err" role="alert"></p>
+    <p class="ad-actions" id="categories-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
+  </div>
 </section>
 <!-- [/#40 categories] -->
 

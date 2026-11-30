@@ -326,7 +326,9 @@
 
   /**
    * Whole cents → euros as the Bulgarian pages write them, without the sign: 1500 → '15', 1250 → '12,50'. OC.euros in
-   * js/main.js writes them for the public pages, and the panel doesn't load that file: keep the two in step.
+   * js/main.js writes them for the public pages, and the panel doesn't load that file: keep the two in step. Null is
+   * the one difference: OC.euros writes it '—', while here each caller shows it its own way (an empty price box,
+   * «свободен вход») and never passes it in.
    */
   function euros(cents) {
     const rest = cents % 100;
@@ -493,6 +495,423 @@
 
   // [#40 categories] the Categories section: shots, sets and spirits, and their items
   {
+    /* A category, as GET /admin/categories lists them (in the menu's order):
+         { id, slug, section: 'shots' | 'sets' | 'spirits', name: { bg, en }, servingSize: { bg, en } | null, position,
+           items: [{ id, name: { bg, en }, note: { bg, en } | null, price: cents | null, hidden }] }
+       A save sends it whole, its items in their order included, and the backend keeps exactly that: so an item is
+       added, changed, moved, hidden or removed in the form, and saved with the rest. A new item goes with id null.
+       position counts from 1 within a section; moving a category saves each one whose place changed, in turn. A hidden
+       item is named in its category's row in the list, and its «Покажи» saves the category at once with it shown. */
+    const catForm = $('#category-form');
+    const catFields = catForm.elements;
+    const itemList = $('#cat-items');
+    const catSaid = $('#categories-said');
+    const LISTS = { shots: $('#cat-list-shots'), sets: $('#cat-list-sets'), spirits: $('#cat-list-spirits') };
+    // the backend's rule for a slug (backend/src/domain/shared/slug.ts)
+    const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+    let categories = [];        // as last loaded
+    let editingCategory = null; // the category the form changes, or null for a new one
+    let slugTyped = false;      // once the admin types the slug, the English name stops filling it in
+    let items = [];             // the form's items: { key, id, name: { bg, en }, note: { bg, en }, price (as typed), hidden }
+    let itemInputs = new Map(); // key → that item's inputs, by the field's name ('name.bg', 'price' …)
+    let nextKey = 0;
+    let listSaving = false;     // a move or a «Покажи» is being saved: the list's arrows and «Покажи» wait till it's reloaded
+
+    const rowsWord = n => `${n} ${n === 1 ? 'ред' : 'реда'}`;
+    const hiddenWord = n => `${n} ${n === 1 ? 'скрит' : 'скрити'}`;
+    // the English name as a slug: 'Irish whiskey' → 'irish-whiskey'
+    const slugFrom = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    // a text in both languages, or null when both are left empty (a note, a serving size)
+    const bothOrNone = ({ bg, en }) => (bg.trim() === '' && en.trim() === '' ? null : { bg, en });
+    // what is typed in the category's own pair of boxes, by their name: typedPair('name') → { bg, en }
+    const typedPair = name => ({ bg: catFields[`${name}.bg`].value, en: catFields[`${name}.en`].value });
+    const lastPosition = section => Math.max(0, ...categories.filter(c => c.section === section).map(c => c.position));
+    // a category saved whole, over the one with its id
+    const saveCategory = ({ id, ...category }) => callAsAdmin({ method: 'PUT', path: `/admin/categories/${encodeURIComponent(id)}`, body: category });
+
+    /* ---- the up and down arrows: an item's in the form, a category's in its list ---- */
+    // what an arrow says to a screen reader: "По-нагоре: „Adios“"
+    const arrowWords = ({ direction, name }) => `${direction === 'up' ? 'По-нагоре' : 'По-надолу'}: „${name}“`;
+    function moveButton({ direction, name, disabled, onClick }) {
+      const b = el('button', `ad-move is-${direction}`, el('span', 'vh', arrowWords({ direction, name })));
+      b.type = 'button';
+      b.disabled = disabled;
+      b.addEventListener('click', onClick);
+      return b;
+    }
+    /** After a move by -1 (up) or 1 (down), the focus goes to the same arrow in `row`, the moved one at its new place.
+     *  At an end of the list that arrow is off, so the focus goes to the other one. */
+    function focusArrow({ row, by }) {
+      const [up, down] = row.querySelectorAll('.ad-move');
+      const sameArrow = by < 0 ? up : down, otherArrow = by < 0 ? down : up;
+      (sameArrow.disabled ? otherArrow : sameArrow).focus();
+    }
+
+    /* ---- the items in the form ---- */
+    const draftOf = item => ({
+      key: nextKey++,
+      id: item ? item.id : null,
+      name: item ? { ...item.name } : { bg: '', en: '' },
+      note: item && item.note ? { ...item.note } : { bg: '', en: '' },
+      price: item && item.price !== null ? euros(item.price) : '',
+      hidden: item ? item.hidden : false
+    });
+    const itemName = draft => draft.name.bg.trim() || 'нов ред';
+
+    /** One item's fields, in a group named by its place and Bulgarian name ("3. Adios"). */
+    function itemRow({ draft, index }) {
+      const inputs = {};
+      const field = ({ name, label, value, lang, inputMode, onInput }) => {
+        const input = el('input', '');
+        input.id = `cat-item-${draft.key}-${name.replace('.', '-')}`;
+        input.value = value;
+        input.autocomplete = 'off';
+        if (lang) input.lang = lang;
+        if (inputMode) input.inputMode = inputMode;
+        input.setAttribute('aria-describedby', `${input.id}-err`);
+        input.addEventListener('input', () => onInput(input.value));
+        inputs[name] = input;
+        const tag = el('label', '', label);
+        tag.htmlFor = input.id;
+        const err = el('p', 'ad-err');
+        err.id = `${input.id}-err`;
+        return el('div', 'ad-field', tag, input, err);
+      };
+      const legend = el('legend', 'ad-item-h', `${index + 1}. ${itemName(draft)}`);
+      const up = moveButton({ direction: 'up', name: itemName(draft), disabled: index === 0, onClick: () => moveItem({ draft, by: -1 }) });
+      const down = moveButton({ direction: 'down', name: itemName(draft), disabled: index === items.length - 1, onClick: () => moveItem({ draft, by: 1 }) });
+      const remove = button({ label: 'Премахни', screenReaderText: ` „${itemName(draft)}“`, onClick: () => removeItem(draft) });
+      // what names the item for a screen reader follows its Bulgarian name as it is typed
+      const renamed = () => {
+        legend.textContent = `${index + 1}. ${itemName(draft)}`;
+        up.firstChild.textContent = arrowWords({ direction: 'up', name: itemName(draft) });
+        down.firstChild.textContent = arrowWords({ direction: 'down', name: itemName(draft) });
+        remove.lastChild.textContent = ` „${itemName(draft)}“`;
+      };
+      const hidden = el('input', '');
+      hidden.type = 'checkbox';
+      hidden.checked = draft.hidden;
+      hidden.addEventListener('change', () => { draft.hidden = hidden.checked; });
+      itemInputs.set(draft.key, inputs);
+      return el('li', '', el('fieldset', 'ad-item', legend,
+        el('div', 'ad-grid',
+          field({ name: 'name.bg', label: 'Име на български', value: draft.name.bg, onInput: v => { draft.name.bg = v; renamed(); } }),
+          field({ name: 'name.en', label: 'Име на английски', value: draft.name.en, lang: 'en', onInput: v => { draft.name.en = v; } }),
+          field({ name: 'note.bg', label: 'Бележка на български', value: draft.note.bg, onInput: v => { draft.note.bg = v; } }),
+          field({ name: 'note.en', label: 'Бележка на английски', value: draft.note.en, lang: 'en', onInput: v => { draft.note.en = v; } })),
+        el('div', 'ad-item-end',
+          field({ name: 'price', label: 'Цена, €', value: draft.price, inputMode: 'decimal', onInput: v => { draft.price = v; } }),
+          el('label', 'ad-check', hidden, ' Скрит от сайта'),
+          el('span', 'ad-moves', up, down),
+          remove)));
+    }
+
+    function showItems() {
+      itemInputs = new Map();
+      itemList.replaceChildren(...items.map((draft, index) => itemRow({ draft, index })));
+    }
+
+    function moveItem({ draft, by }) {
+      const from = items.indexOf(draft), to = from + by;
+      if (to < 0 || to >= items.length) return;
+      [items[from], items[to]] = [items[to], items[from]];
+      showItems();
+      focusArrow({ row: itemList.children[to], by });
+    }
+
+    function removeItem(draft) {
+      const at = items.indexOf(draft);
+      items.splice(at, 1);
+      showItems();
+      const next = itemList.children[Math.min(at, items.length - 1)];
+      (next ? next.querySelector('input') : catForm.querySelector('[data-add-item]')).focus();
+    }
+
+    catForm.querySelector('[data-add-item]').addEventListener('click', () => {
+      items.push(draftOf(null));
+      showItems();
+      itemList.lastElementChild.querySelector('input').focus();
+    });
+
+    /* ---- the form ---- */
+    /** Put the form in "change this category" mode with what it holds, or back to an empty new one (null). */
+    function showCategoryInForm(category) {
+      editingCategory = category;
+      clearMessages(catForm);
+      catForm.reset();
+      slugTyped = Boolean(category);
+      items = category ? category.items.map(draftOf) : [];
+      if (category) {
+        catFields.section.value = category.section;
+        catFields.slug.value = category.slug;
+        catFields['name.bg'].value = category.name.bg;
+        catFields['name.en'].value = category.name.en;
+        catFields['servingSize.bg'].value = category.servingSize ? category.servingSize.bg : '';
+        catFields['servingSize.en'].value = category.servingSize ? category.servingSize.en : '';
+      }
+      showItems();
+      showCategoryFormMode();
+      if (category) {
+        catForm.scrollIntoView({ block: 'start' });
+        catFields['name.bg'].focus();
+      }
+    }
+
+    function showCategoryFormMode() {
+      $('#category-form-h').textContent = editingCategory ? 'Промяна на категория' : 'Нова категория';
+      catForm.querySelector('[type="submit"]').textContent = editingCategory ? 'Запази промените' : 'Добави категория';
+      catForm.querySelector('[data-cancel-edit]').hidden = !editingCategory;
+    }
+
+    catForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showCategoryInForm(null));
+    // a new category's slug follows its English name, until the admin types one of their own
+    catFields['name.en'].addEventListener('input', () => {
+      if (!slugTyped) catFields.slug.value = slugFrom(catFields['name.en'].value);
+    });
+    catFields.slug.addEventListener('input', () => { slugTyped = catFields.slug.value !== ''; });
+
+    /** What to tell the admin next to each field, by the backend's name for it (details[].field). */
+    function categoryFields() {
+      const both = 'Напиши името на двата езика.';
+      const serving = 'Напиши мярката на двата езика, или остави и двете празни.';
+      const fields = {
+        section: { input: catFields.section, message: 'Избери раздел.' },
+        slug: { input: catFields.slug, message: 'Напиши адреса с малки латински букви, цифри и тирета, например irish-whiskey.' },
+        name: { input: catFields['name.bg'], message: both },
+        'name.bg': { input: catFields['name.bg'], message: 'Напиши името на български.' },
+        'name.en': { input: catFields['name.en'], message: 'Напиши името на английски.' },
+        servingSize: { input: catFields['servingSize.bg'], message: serving },
+        'servingSize.bg': { input: catFields['servingSize.bg'], message: serving },
+        'servingSize.en': { input: catFields['servingSize.en'], message: serving }
+      };
+      items.forEach((draft, i) => {
+        const inputs = itemInputs.get(draft.key);
+        const note = 'Напиши бележката на двата езика, или остави и двете празни.';
+        Object.assign(fields, {
+          [`items.${i}`]: { input: inputs['name.bg'], message: 'Напиши реда: името на двата езика и цената.' },
+          [`items.${i}.id`]: { input: inputs['name.bg'], message: 'Този ред е изтрит междувременно. Откажи промяната и опитай пак.' },
+          [`items.${i}.name`]: { input: inputs['name.bg'], message: both },
+          [`items.${i}.name.bg`]: { input: inputs['name.bg'], message: 'Напиши името на български.' },
+          [`items.${i}.name.en`]: { input: inputs['name.en'], message: 'Напиши името на английски.' },
+          [`items.${i}.note`]: { input: inputs['note.bg'], message: note },
+          [`items.${i}.note.bg`]: { input: inputs['note.bg'], message: note },
+          [`items.${i}.note.en`]: { input: inputs['note.en'], message: note },
+          [`items.${i}.price`]: { input: inputs.price, message: 'Напиши цена в евро, например 3 или 4,50, или остави празно, докато не е потвърдена.' }
+        });
+      });
+      return fields;
+    }
+
+    /**
+     * The fields the panel can see are wrong without asking the backend, by the backend's names, in the form's order,
+     * so the admin fixes everything in one pass. A price that can't be read is never sent: it would have to become
+     * "unconfirmed" or a guess.
+     */
+    function categoryFieldsToFix() {
+      const empty = name => catFields[name].value.trim() === '';
+      // of a pair given in one language only, the empty one, by its name: 'servingSize.en'
+      const missingHalf = ({ pair, prefix }) => (pair.bg.trim() === '') !== (pair.en.trim() === '') && `${prefix}.${pair.bg.trim() === '' ? 'bg' : 'en'}`;
+      return [
+        !SLUG.test(catFields.slug.value.trim()) && 'slug',
+        empty('name.bg') && 'name.bg',
+        empty('name.en') && 'name.en',
+        missingHalf({ pair: typedPair('servingSize'), prefix: 'servingSize' }),
+        ...items.flatMap((draft, i) => [
+          draft.name.bg.trim() === '' && `items.${i}.name.bg`,
+          draft.name.en.trim() === '' && `items.${i}.name.en`,
+          missingHalf({ pair: draft.note, prefix: `items.${i}.note` }),
+          eurosToCents(draft.price) === undefined && `items.${i}.price`
+        ])
+      ].filter(Boolean);
+    }
+
+    /**
+     * The category as the form holds it, as the backend takes it. A new one, or one moved to another section, goes last;
+     * one that stays keeps its place as last loaded (it may have been moved with the arrows since the form opened).
+     */
+    function categoryBody() {
+      const section = catFields.section.value;
+      const loaded = editingCategory && (categories.find(c => c.id === editingCategory.id) || editingCategory);
+      const stays = loaded && loaded.section === section;
+      return {
+        slug: catFields.slug.value.trim(),
+        section,
+        name: typedPair('name'),
+        servingSize: bothOrNone(typedPair('servingSize')),
+        position: stays ? loaded.position : lastPosition(section) + 1,
+        items: items.map(draft => ({
+          id: draft.id, name: { ...draft.name }, note: bothOrNone(draft.note), price: eurosToCents(draft.price), hidden: draft.hidden
+        }))
+      };
+    }
+
+    catForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      catSaid.textContent = '';
+      clearMessages(catForm);
+      const toFix = categoryFieldsToFix();
+      if (toFix.length) { showFieldErrors({ fields: categoryFields(), names: toFix }); return; }
+      const body = categoryBody();
+      const res = await busy({
+        form: catForm,
+        work: () => (editingCategory
+          ? saveCategory({ ...body, id: editingCategory.id })
+          : callAsAdmin({ method: 'POST', path: '/admin/categories', body }))
+      });
+      const formErr = $('#category-form-err');
+      if (res.status === 200 || res.status === 201) {
+        catSaid.textContent = editingCategory ? 'Промените са запазени.' : 'Категорията е добавена.';
+        showCategoryInForm(null);
+        loadCategories();
+      } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
+        if (!showFieldErrors({ fields: categoryFields(), names: res.body.details.map(d => d.field) })) {
+          formErr.textContent = `Не е запазено: ${failureReason(res.status)}`;
+        }
+      } else if (codeOf(res) === 'DUPLICATE_SLUG') {
+        markInvalid({ input: catFields.slug, message: 'Друга категория вече има този адрес. Избери друг.' });
+        catFields.slug.focus();
+      } else if (codeOf(res) === 'CATEGORY_NOT_FOUND') {
+        // deleted meanwhile (another tab, another phone): what was typed stays, and can be added as a new category
+        editingCategory = null;
+        items.forEach(draft => { draft.id = null; });
+        showCategoryFormMode();
+        formErr.textContent = 'Тази категория вече е изтрита. Написаното остава: можеш да я добавиш като нова.';
+        loadCategories();
+      } else if (res.timedOut) {
+        formErr.textContent = 'Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.';
+        loadCategories();
+      } else {
+        formErr.textContent = `Не е запазено: ${failureReason(res.status)}`;
+      }
+    });
+
+    /* ---- the lists ---- */
+    /** Fetch the categories and show each section's, in the menu's order. Resolves to whether they loaded. */
+    async function loadCategories() {
+      const lists = $('#category-lists');
+      lists.setAttribute('aria-busy', 'true');
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/categories' });
+      lists.removeAttribute('aria-busy');
+      const loaded = res.status === 200;
+      $('#categories-load-err').textContent = loaded ? '' : `Категориите не се заредиха: ${failureReason(res.status)}`;
+      $('#categories-retry').hidden = loaded;
+      if (!loaded) return false;
+      categories = res.body;
+      Object.entries(LISTS).forEach(([section, list]) => {
+        const inSection = categories.filter(c => c.section === section);
+        list.replaceChildren(...inSection.map((category, i) => categoryRow({ category, first: i === 0, last: i === inSection.length - 1 })));
+      });
+      return true;
+    }
+
+    $('#categories-retry button').addEventListener('click', loadCategories);
+
+    function categoryRow({ category, first, last }) {
+      // each button says which category it acts on, for a screen reader going from button to button
+      const which = ` „${category.name.bg}“`;
+      const en = el('span', 'ad-cat-en', category.name.en);
+      en.lang = 'en';
+      const hiddenItems = category.items.filter(item => item.hidden);
+      const meta = [
+        category.servingSize && category.servingSize.bg,
+        rowsWord(category.items.length) + (hiddenItems.length ? `, ${hiddenWord(hiddenItems.length)}` : ''),
+        // a spirits category is an accordion of its own on the menu, reached at its slug
+        category.section === 'spirits' && `#${category.slug}`
+      ].filter(Boolean).join(' · ');
+      // each hidden item by name, and the one click that puts it back on the site
+      const offSite = hiddenItems.length > 0 && el('span', 'ad-cat-off',
+        `${hiddenItems.length === 1 ? 'Скрит' : 'Скрити'} от сайта: `,
+        ...hiddenItems.map(item => el('span', 'ad-cat-off-item', `${item.name.bg} `,
+          button({ label: 'Покажи', screenReaderText: ` „${item.name.bg}“`, onClick: () => showOnSite({ category, item }) }), ' ')));
+      const li = el('li', '',
+        el('span', 'ad-cat-name', category.name.bg, en),
+        el('span', 'ad-cat-meta', meta),
+        ...(offSite ? [offSite] : []),
+        el('span', 'ad-cat-acts',
+          el('span', 'ad-moves',
+            moveButton({ direction: 'up', name: category.name.bg, disabled: first, onClick: () => moveCategory({ category, by: -1 }) }),
+            moveButton({ direction: 'down', name: category.name.bg, disabled: last, onClick: () => moveCategory({ category, by: 1 }) })),
+          button({ label: 'Промени', screenReaderText: which, onClick: () => showCategoryInForm(category) }),
+          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteCategory(category) })));
+      li.dataset.category = category.id;
+      return li;
+    }
+
+    /**
+     * One place up (by -1) or down (by 1) within its section. Each category whose place changed is saved whole, in
+     * turn, at its new position counted from 1; as everywhere in the panel, the last save wins. Then the list is
+     * reloaded, and the keyboard goes on from the same arrow at the category's new place.
+     */
+    async function moveCategory({ category, by }) {
+      if (listSaving) return;
+      const inSection = categories.filter(c => c.section === category.section);
+      const from = inSection.indexOf(category), to = from + by;
+      if (from < 0 || to < 0 || to >= inSection.length) return;
+      [inSection[from], inSection[to]] = [inSection[to], inSection[from]];
+      listSaving = true;
+      catSaid.textContent = '';
+      let refused = null, saved = 0;
+      for (const [i, c] of inSection.entries()) {
+        if (c.position === i + 1) continue;
+        const res = await saveCategory({ ...c, position: i + 1 });
+        if (res.status !== 200) { refused = res; break; }
+        saved += 1;
+      }
+      // once one category is saved at its new place, a refusal after it leaves the order half done: the list shows it
+      catSaid.textContent = !refused ? 'Подредбата е запазена.'
+        : saved ? `Подредбата може да е запазена само отчасти: ${failureReason(refused.status)}`
+          : `Подредбата не е запазена: ${failureReason(refused.status)}`;
+      await loadCategories();
+      listSaving = false;
+      const row = [...LISTS[category.section].children].find(li => li.dataset.category === category.id);
+      if (row) focusArrow({ row, by });
+    }
+
+    /** Say how it went, then rebuild the lists. The rebuild takes with it the button that had the focus, so the
+     *  keyboard goes on from the answer. Resolves once the lists are back. */
+    function answerThenReload(text) {
+      catSaid.textContent = text;
+      catSaid.focus();
+      return loadCategories();
+    }
+
+    /**
+     * Back on the site in one click: the category saved whole, as last loaded, with `item` no longer hidden. Not while
+     * a move is being saved: the category as last loaded still has its old place, and saving it would undo the move.
+     */
+    async function showOnSite({ category, item }) {
+      if (listSaving) return;
+      listSaving = true;
+      const res = await saveCategory({ ...category, items: category.items.map(i => (i.id === item.id ? { ...i, hidden: false } : i)) });
+      // the form, when it holds this category, follows: saving it later must not hide the item again
+      if (res.status === 200 && editingCategory && editingCategory.id === category.id) {
+        items.filter(draft => draft.id === item.id).forEach(draft => { draft.hidden = false; });
+        showItems();
+      }
+      await answerThenReload(res.status === 200 ? `„${item.name.bg}“ отново се показва на сайта.` : `Не е запазено: ${failureReason(res.status)}`);
+      listSaving = false;
+    }
+
+    async function deleteCategory(category) {
+      if (!(await confirmDelete(`„${category.name.bg}“ (${rowsWord(category.items.length)})`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/categories/${encodeURIComponent(category.id)}` });
+      // CATEGORY_NOT_FOUND: it was already gone, which is what the admin wanted
+      const gone = res.status === 204 || codeOf(res) === 'CATEGORY_NOT_FOUND';
+      if (gone && editingCategory && editingCategory.id === category.id) showCategoryInForm(null);
+      answerThenReload(gone ? 'Категорията е изтрита.' : `Не е изтрита: ${failureReason(res.status)}`);
+    }
+
+    // Signing out: the form back to a new category, the lists and the last answer gone
+    function clearCategories() {
+      showCategoryInForm(null);
+      categories = [];
+      Object.values(LISTS).forEach(list => list.replaceChildren());
+      catSaid.textContent = '';
+    }
+
+    registerSection({ id: 'categories', load: loadCategories, clear: clearCategories });
   }
   // [/#40 categories]
 

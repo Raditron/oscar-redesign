@@ -7,15 +7,18 @@ const T = {
   bg: {
     title: 'Меню', euro: 'Всички цени са в евро', cats: 'Категории', filter: 'По основа', all: 'Всички',
     sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', sigLink: 'Авторски коктейли', shotsLink: 'Шотове',
-    vodka: 'Водка', gin: 'Джин', open: 'Отворено'
+    vodka: 'Водка', gin: 'Джин', open: 'Отворено',
+    unavailable: 'Тази част от менюто не е достъпна в момента. Маса запазваш на +359 899 666 633.'
   },
   en: {
     title: 'Menu', euro: 'All prices are in euro', cats: 'Categories', filter: 'By base spirit', all: 'All',
     sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', sigLink: 'Signature cocktails', shotsLink: 'Shots',
-    vodka: 'Vodka', gin: 'Gin', open: 'Open now'
+    vodka: 'Vodka', gin: 'Gin', open: 'Open now',
+    unavailable: 'This part of the menu isn’t available right now. Book a table on +359 899 666 633.'
   }
 };
-// the category bar, in order. Its accordion targets (#vodka … #soft) are the spirits/wine/beer <details> of #13
+// the category bar, in order, as the seeded backend has it. Its accordion targets (#vodka … #soft) are the spirits /
+// wine / beer <details> of #13, built from the backend's categories (#40)
 const CATEGORY_IDS = ['cocktails', 'shots', 'vodka', 'gin', 'tequila', 'whisky', 'irish', 'bourbon', 'digestif', 'wine', 'beer', 'soft'];
 const ALL_COCKTAILS = ['Tarator', 'Machree', 'Mucho Bien', 'Blue’s’our', 'Tropilita', 'Better Taste', 'Soju Spritz', 'Eden Garden', 'Spraoi', 'French 69', 'Kiss Me', 'Cherry Lady', 'Fridge Cigarette'];
 const VODKA = ['Tarator', 'Mucho Bien', 'Cherry Lady'];
@@ -80,6 +83,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: the header stays pinned and the category bar sticks right under it, no gap, no overlap`, async ({ page }) => {
         await page.setViewportSize(size);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         const total = await page.evaluate(() => document.documentElement.scrollHeight);
         // from the cocktails down to the last category (the bar unsticks only when the menu body ends)
         const cocktailsTop = await page.evaluate(() => document.getElementById('cocktails').getBoundingClientRect().top + scrollY);
@@ -102,6 +106,7 @@ for (const lang of ['bg', 'en']) {
     test('the category bar marks the section in view as you scroll', async ({ page }) => {
       await page.setViewportSize(H.VIEWPORTS.phone);
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const nav = catbar(page, lang);
       const sig = nav.getByRole('link', { name: L.sigLink });
       const shots = nav.getByRole('link', { name: L.shotsLink });
@@ -119,6 +124,7 @@ for (const lang of ['bg', 'en']) {
 
     test('the category bar lists the menu in order', async ({ page }) => {
       await H.openPage(page, P.path);
+      await H.waitUntilFilled(page);
       const hrefs = await catbar(page, lang).getByRole('link').evaluateAll(as => as.map(a => a.getAttribute('href')));
       expect(hrefs).toEqual(CATEGORY_IDS.map(id => '#' + id));
     });
@@ -127,12 +133,12 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: category links land with the section heading visible below both bars`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         const links = catbar(page, lang).getByRole('link');
-        const pending = [];
+        await expect(links).toHaveCount(CATEGORY_IDS.length);
         for (let i = 0; i < CATEGORY_IDS.length; i++) {
           const id = CATEGORY_IDS[i];
           const target = page.locator(`#${id}`);
-          if (!(await target.count())) { pending.push(id); continue; }   // an accordion #13 has not built yet
           await page.evaluate(() => scrollTo(0, 0));
           await settled(catbar(page, lang));
           await links.nth(i).click();
@@ -147,7 +153,6 @@ for (const lang of ['bg', 'en']) {
           if (await target.evaluate(el => el.tagName === 'DETAILS')) await expect(target).toHaveJSProperty('open', true);
           await expect(links.nth(i)).toHaveAttribute('aria-current', 'true');
         }
-        if (pending.length) test.info().annotations.push({ type: 'pending #13', description: `targets not built yet: ${pending.join(', ')}` });
       });
     }
 
@@ -213,6 +218,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: no colour seam between the v2 chrome and the menu body`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         // one pure black from the header (between the mark and the status) down through the title, the category bar row and the cocktails, as in the footer
         const ys = await page.evaluate(() => {
           const r = s => document.querySelector(s).getBoundingClientRect();
@@ -243,6 +249,7 @@ for (const lang of ['bg', 'en']) {
       test(`${vp}: axe stays clean with the bars stuck and the filter in use`, async ({ page }) => {
         await page.setViewportSize(H.VIEWPORTS[vp]);
         await H.openPage(page, P.path);
+        await H.waitUntilFilled(page);
         await chip(page, lang, L.vodka).click();
         await page.evaluate(() => scrollTo(0, document.getElementById('cocktails').getBoundingClientRect().top + scrollY));
         await H.expectNoSeriousA11yViolations(page);
@@ -252,7 +259,8 @@ for (const lang of ['bg', 'en']) {
 
   test.describe(`${P.name} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
-    test('every cocktail card shows, and the category bar still jumps', async ({ page }) => {
+    // the spirits' chips come from the backend (#40), which needs the script: the bar holds the two sections' own
+    test('every cocktail card shows, and the category bar holds the chips of the two sections, which still jump', async ({ page }) => {
       await H.openPage(page, P.path);
       await expect(cards(page, lang)).toHaveCount(13);
       for (const card of await cards(page, lang).all()) await expect(card).toBeVisible();
@@ -263,13 +271,16 @@ for (const lang of ['bg', 'en']) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(L.title);
       await expect(page.getByRole('main').getByRole('region', { name: L.title })).not.toContainText('18:00–23:30');
       await expect(page.getByRole('banner')).toContainText('18:00–23:30');
+      await expect(catbar(page, lang).getByRole('link')).toHaveText([L.sigLink, L.shotsLink]);
       await catbar(page, lang).getByRole('link', { name: L.shotsLink }).click();
       await expect(page).toHaveURL(/#shots$/);
       const b = await bars(page, lang);
       expect(b.headerTop).toBeCloseTo(0, 0);
       expect(Math.abs(b.barTop - b.headerBottom)).toBeLessThan(0.75);
-      const h = await page.locator('#shots h2').boundingBox();
+      // the section (its heading comes from the backend too) starts just under the bars, with its note on screen
+      const h = await page.locator('#shots').boundingBox();
       expect(h.y).toBeGreaterThanOrEqual(b.barBottom - 0.5);
+      await expect(page.locator('#shots').getByText(L.unavailable)).toBeInViewport();
     });
   });
 }

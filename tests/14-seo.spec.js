@@ -249,6 +249,8 @@ test.describe('structured data (JSON-LD)', () => {
     const p = H.page(lang, 'menu');
     test(`${p.name}: declares the menu, and its sections are on the page`, async ({ page }) => {
       await H.openPage(page, p.path);
+      // the categories in each section come from the backend (#40)
+      await H.waitUntilFilled(page);
       const menus = (await readJsonLd(page)).filter(b => b['@type'] === 'Menu');
       expect(menus, 'one Menu').toHaveLength(1);
       const menu = menus[0];
@@ -264,6 +266,16 @@ test.describe('structured data (JSON-LD)', () => {
         if (s.hasMenuSection) walk(asArray(s.hasMenuSection));
       });
       walk(sections);
+      // the sections the page has, each with the categories it shows, in the menu's order: the cocktails, then the shots
+      // and the sets (one section on the page), then the spirits, wine and beer
+      const inside = s => asArray(s.hasMenuSection || []).map(x => x.name);
+      expect(sections.map(s => [new URL(s.url).hash, inside(s)])).toEqual([
+        ['#cocktails', []],
+        ['#shots', lang === 'bg' ? ['Шотове', 'Сетове'] : ['Shots', 'Sets']],
+        ['#spirits', lang === 'bg'
+          ? ['Водка', 'Джин', 'Текила', 'Шотландско уиски', 'Ирландско уиски', 'Бърбън', 'Дижестив', 'Вино', 'Бира', 'Безалкохолни']
+          : ['Vodka', 'Gin', 'Tequila', 'Scotch whisky', 'Irish whiskey', 'Bourbon', 'Digestif', 'Wine', 'Beer', 'Soft drinks']]
+      ]);
       // each section that names an address points into this page, at a section that is there
       for (const s of sections.filter(x => x.url)) {
         const u = new URL(s.url);

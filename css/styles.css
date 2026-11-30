@@ -795,6 +795,9 @@ body{margin:0;background:#000}
 /* [/#39 venue] */
 
 /* [#40 categories] shots, sets and spirits from the backend */
+/* the shots section's heading block and kicker stay hidden until the backend's content fills them (js/main.js): their
+   displays above would otherwise outrank the hidden attribute */
+.sec-h[hidden],.kick[hidden]{display:none}
 /* [/#40 categories] */
 
 /* [#41 cocktails] the signature cocktails from the backend */

@@ -157,6 +157,32 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* [/#39 venue] */
 
 /* [#40 categories] */
+/* the category form: its own fields, then its items, each a group of fields between hairlines (no boxes) */
+.ad-set,.ad-item{min-width:0;margin:0;padding:0;border:0}
+.ad-items{display:grid;gap:12px}
+.ad-item-list{display:grid;margin:0;padding:0;list-style:none}   /* each item's legend gives its number */
+.ad-item-list>li{padding:20px 0;border-top:1px solid var(--hair)}
+.ad-item-list>li:last-child{border-bottom:1px solid var(--hair)}
+.ad-item{display:grid;gap:16px}
+.ad-item-h{padding:0;font:600 16px/1.3 var(--f-body);color:var(--ivory);overflow-wrap:anywhere}
+.ad-item-end{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}
+.ad-item-end .ad-field{flex:0 1 160px}
+#categories-said{margin-top:20px}
+#categories-said:focus{outline:0}
+/* the lists, one per section: a hairline between rows, no cards, as the events' */
+.ad-lists .ad-h2 + .ad-cats{margin-top:-4px}
+.ad-cats + .ad-h2{margin-top:24px}
+.ad-cats li{display:grid;grid-template-columns:1fr auto;gap:4px 24px;padding:16px 0;border-top:1px solid var(--hair)}
+.ad-cats li:last-child{border-bottom:1px solid var(--hair)}
+.ad-cat-name{grid-column:1;font-weight:600;overflow-wrap:anywhere}
+.ad-cat-en{display:block;font-weight:400;color:var(--ivory-2)}
+.ad-cat-meta{grid-column:1;font-size:15px;color:var(--ivory-2)}
+/* the hidden items by name, each with its «Покажи» */
+.ad-cat-off{grid-column:1;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;font-size:15px;color:var(--ivory-2)}
+.ad-cat-off-item{display:inline-flex;align-items:center;gap:10px;color:var(--ivory);overflow-wrap:anywhere}
+.ad-cat-acts{grid-column:2;grid-row:1 / span 2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 20px}
+/* on a phone the buttons take a line of their own, under the name */
+@media (max-width:599px){.ad-cats li{grid-template-columns:1fr}.ad-cat-acts{grid-column:1;grid-row:auto;justify-content:flex-start}}
 /* [/#40 categories] */
 
 /* [#41 cocktails] */
