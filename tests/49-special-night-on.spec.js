@@ -10,8 +10,11 @@
 //
 // Every test switches a night on, so each runs against a backend of its own (the privateBackend fixture,
 // tests/backend.js): on the shared one it would show on every other spec's menu page.
-const { test, expect } = require('./backend');
+const { test, expect, BANNER_ALT, nightLine: line, plainNight, switchOn, titlesOn } = require('./backend');
 const H = require('./helpers');
+
+/* the admin panel's Special nights section, and a night's row in its list */
+const { nightsSection: section, nightRow: row } = H;
 
 const ADMIN = '/admin/';
 
@@ -38,17 +41,6 @@ const HALLOWEEN = {
   title: { bg: 'Хелоуин', en: 'Halloween' },
   shortText: { bg: 'DJ от 22:00, дрескод черно', en: 'DJ from 22:00, dress code black' }
 };
-/** The Banner's words: tests/backend.js gives every night's Banner these unless told otherwise. */
-const BANNER_ALT = { bg: 'Оскар клуб: барът вечер', en: 'Oscar Club: the bar at night' };
-
-/** A line of an own group, as the admin panel sends a new one. */
-const line = (bg, en, price, hidden = false) => ({ id: null, name: { bg, en }, note: null, price, hidden });
-/** A night with one line of its own, named the same in both languages. */
-const plainNight = name => ({
-  title: { bg: name, en: name },
-  menu: { ownGroups: [{ id: null, name: { bg: 'Отвари', en: 'Potions' }, servingSize: null, items: [line('Отвара', 'Brew', 700)] }], picks: [] }
-});
-
 /** The ids of the regular menu's Cocktails and Categories, by their names (a Category's Bulgarian one). */
 async function idsOf(backend) {
   const cocktails = await backend.callAsAdmin({ path: '/admin/cocktails' });
@@ -80,15 +72,7 @@ async function addHalloween(backend) {
   });
 }
 
-const switchOn = ({ backend, night }) => backend.callAsAdmin({ method: 'POST', path: `/admin/special-nights/${night.id}/on` });
-/** The English titles of the nights the backend says are on. */
-const titlesOn = async backend => (await backend.callAsAdmin({ path: '/admin/special-nights' })).filter(n => n.on).map(n => n.title.en);
-
 /* ---- the admin panel ---- */
-const section = page => page.getByRole('region', { name: 'Специални вечери' });
-const list = page => section(page).getByRole('list', { name: /^Вечерите/ });
-/** The row of the night whose Bulgarian title is `title`, exactly. */
-const row = ({ page, title }) => list(page).getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) });
 const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 /** The strip across the top of every admin page while a night is on. */
 const strip = page => page.getByRole('banner').getByRole('region', { name: 'Включената вечер' });

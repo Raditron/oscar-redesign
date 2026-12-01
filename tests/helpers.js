@@ -1,5 +1,7 @@
 // Shared test helpers. Every ticket's spec can use these; tests assert only what a visitor sees and can do
 // (roles, labels, text, requests), never class names.
+const fs = require('node:fs');
+const nodePath = require('node:path');
 const { expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const { sharedBackendUrl } = require('./backend');
@@ -112,6 +114,18 @@ async function signIn({ page: pw, password }) {
   await form.getByLabel('Парола').fill(password);
   await form.getByRole('button', { name: 'Влез' }).click();
 }
+
+/**
+ * Where the admin panel keeps its Session in sessionStorage: admin/admin.js's TOKEN_KEY, read from the script itself so
+ * a test that gives a tab a Session stays in step with it. The menu page reads it there to preview a Special night (#50).
+ */
+const ADMIN_TOKEN_KEY = /const TOKEN_KEY = '([^']+)'/.exec(fs.readFileSync(nodePath.join(__dirname, '..', 'admin', 'admin.js'), 'utf8'))[1];
+
+/** The admin panel's Special nights section (#47). */
+const nightsSection = pw => pw.getByRole('region', { name: 'Специални вечери' });
+/** The row of the night whose Bulgarian title is `title`, exactly, in the panel's list of nights. */
+const nightRow = ({ page: pw, title }) => nightsSection(pw).getByRole('list', { name: /^Вечерите/ }).getByRole('listitem')
+  .filter({ has: pw.getByText(title, { exact: true }) });
 
 /** The open-now line in the header. */
 const headerStatus = pw => pw.getByRole('banner').getByRole('status');
@@ -233,6 +247,6 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
-  openPage, pointAtBackend, waitUntilFilled, signIn, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

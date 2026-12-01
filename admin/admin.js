@@ -63,6 +63,8 @@
   const LOAD_LIMIT = 10 * 1000;
   // a photo upload (#41) is up to 10 MB, which a phone on a slow connection can take a while to send
   const UPLOAD_LIMIT = 60 * 1000;
+  // where the Session is kept in sessionStorage; js/main.js reads it there too, to preview a Special night (#50): keep
+  // the two in step (the tests read it from here)
   const TOKEN_KEY = 'oc-admin-token';
   const NO_ADDRESS = 'Панелът не знае адреса на сървъра: той се записва в js/config.js.';
 
@@ -1676,6 +1678,8 @@
        saved with nothing on its menu. While one is on, the strip across the top of every section says so, with its own
        «Изключи» ([#49 special night strip] in admin/index.html): the list, loaded at sign-in and after every change here,
        says which night is on.
+       Previewing (#50): «Преглед» opens the menu page in a new tab, showing the night as guests would see it were it on,
+       whether it is or not; the page reads it with the panel's Session (GET /admin/special-nights/:id/preview).
        The menu (#48) is saved with the rest of the night, whole, as the backend keeps it: its own groups, each with its
        items (the Categories' rows, menuItemsEditor), a group or item sent with its id staying that one and a new one going
        with id null; and its picks from the bar's menu, by id, each part in its own order: the signature cocktails, the
@@ -2207,6 +2211,15 @@
       loadNights();
     });
 
+    /* ---- previewing a night (#50) ---- */
+    /**
+     * The menu page, in a new tab, showing `night` as guests would see it were it on, whether it is or not, under a bar
+     * that says it is a preview. window.open, not a link with target="_blank", which implies noopener: only a tab opened
+     * with this one as its opener gets a copy of its sessionStorage, the Session the page reads the night with. A tab
+     * without it shows what guests see.
+     */
+    const preview = night => window.open(`../mainmenu/index.html?preview=${encodeURIComponent(night.id)}`);
+
     /* ---- the list ---- */
     let duplicating = false;
 
@@ -2245,8 +2258,8 @@
 
     /**
      * A night's row: its Banner, small, its title in both languages (and «Включена», #49, on the one that is on), and what
-     * can be done with it: switch it on or off, change, duplicate, delete. The one that is on can't be deleted: its
-     * «Изтрий» is off, and says why.
+     * can be done with it: switch it on or off, change, preview (#50), duplicate, delete. The one that is on can't be
+     * deleted: its «Изтрий» is off, and says why.
      */
     function nightRow(night) {
       // each button says which night it acts on, for a screen reader going from button to button
@@ -2262,6 +2275,7 @@
       const parts = [thumbnail, title, el('span', 'ad-night-acts',
         button({ label: SWITCH[way].label, screenReaderText: which, onClick: () => switchFromList({ night, way }) }),
         button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(night) }),
+        button({ label: 'Преглед', screenReaderText: which, onClick: () => preview(night) }),
         button({ label: 'Дублирай', screenReaderText: which, onClick: () => duplicate(night) }),
         remove)];
       if (night.on) {

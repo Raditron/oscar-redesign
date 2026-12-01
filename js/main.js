@@ -31,11 +31,12 @@
                               null until they are in
      OC.renderStatus(el)      fill one status element (see "status" below); OC.renderAllStatus() fills them all
      OC.backend               the backend's base URL: OC_BACKEND from js/config.js, or the override below. '' for none
-     OC.load(path)            GET one of the backend's public reads, e.g. OC.load('/public/events'): a Promise of its
+     OC.load(path, { headers })  GET one of the backend's public reads, e.g. OC.load('/public/events'): a Promise of its
                               JSON. It fails when there is no backend, it can't be reached, it answers anything but 2xx,
                               or it hasn't answered in full within 10 seconds. A path is asked for once per page load:
                               every later call, during the request or after, shares its answer (or its failure), and
-                              each caller gets a whole copy of its own, free to sort, trim or rework
+                              each caller gets a whole copy of its own, free to sort, trim or rework. `headers` (none
+                              unless given) for the one read that isn't public: a Special night previewed (#50)
      OC.fill(box, path, render)  show a part of the page from the backend, with its loading and "unavailable" states
                               (see "content from the backend" below). Several parts that need the same path each call it
                               with their own box and render(): one request fills them all, e.g. the venue settings
@@ -44,9 +45,12 @@
      OC.euros(cents)          Money (whole cents, as the backend sends it) written for the current language:
                               1500 → '15 €' / '€15', 1250 → '12,50 €' / '€12.50'; null (unconfirmed) → '—'
      OC.node({ tag, className, text })  a new element, its class ('' for none) and its text (none unless given)
-     OC.specialNight()        menu page (#49): a Promise of the Special night that's on, as GET /public/special-night
-                              answers it, or null (none on, no backend, the read failed or timed out). Never rejects.
-                              The one place the night comes from
+     OC.specialNight()        menu page (#49): a Promise of { night, preview }: the Special night that's on, as
+                              GET /public/special-night answers it, or null (none on, no backend, the read failed or
+                              timed out), and preview false. Never rejects. The one place the night comes from. At
+                              ?preview=<id>, with the admin panel's Session, the night previewed instead, and preview
+                              true (#50; see "the Special night that's on" below); OC.specialNight({ preview: false })
+                              is always the one guests see
      OC.nightShown()          menu page (#49): a Promise, true once that night is drawn in place of the regular menu,
                               false when none is on or it couldn't be drawn. Never rejects
      OC.unlessNight(draw)     menu page (#49): draw() once that is known, only when no night is shown. Every part of the
@@ -209,20 +213,22 @@ if (!override) setInterval(OC.renderAllStatus, 60 * 1000);
 OC.backend = (typeof window.OC_API === 'string' ? window.OC_API : window.OC_BACKEND || '').replace(/\/+$/, '');
 // a backend that takes the request and then hangs must not leave the part waiting for good
 const LOAD_LIMIT = 10 * 1000;
-const fetchText = path => {
+// `headers` for the one read that isn't public: a Special night previewed, with the Admin's Session (#50)
+const fetchText = (path, headers = {}) => {
   if (!OC.backend) return Promise.reject(new Error('no backend address in js/config.js'));
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), LOAD_LIMIT);
-  return fetch(OC.backend + path, { signal: stop.signal }).then(res => {
+  return fetch(OC.backend + path, { headers, signal: stop.signal }).then(res => {
     if (!res.ok) throw new Error(`${path} answered ${res.status}`);
     return res.text();
   }).finally(() => clearTimeout(timer));
 };
 // One request per path per page load, however many parts need it, whenever they ask; a failed one isn't sent again.
-// Each caller gets its own copy of the JSON, so a render that sorts or trims what it got changes nothing for another
+// Each caller gets its own copy of the JSON, so a render that sorts or trims what it got changes nothing for another.
+// `headers` go with the first request for a path, the only one sent
 const requestsByPath = new Map();
-OC.load = path => {
-  if (!requestsByPath.has(path)) requestsByPath.set(path, fetchText(path));
+OC.load = (path, { headers } = {}) => {
+  if (!requestsByPath.has(path)) requestsByPath.set(path, fetchText(path, headers));
   return requestsByPath.get(path).then(JSON.parse);
 };
 OC.fill = (box, path, render) => {
@@ -236,9 +242,10 @@ OC.fill = (box, path, render) => {
 /* ---------- the Special night that's on (#49): the menu page asks before it draws its menu ----------
    While an Admin has a Special night on, the menu page shows it in place of the regular menu ([#49 special night]).
    OC.specialNight() is where the night comes from: GET /public/special-night (one request a page load, as every
-   OC.load), resolved to the night, or null: none is on, the read failed or took over 10 seconds, or there is no backend
-   address (then nothing is asked). It never rejects. Only the menu page asks (anywhere else it is null at once), and it
-   asks here, as this script starts, beside the menu's own reads, not after them.
+   OC.load), resolved to { night, preview: false }, the night being null when none is on, the read failed or took over
+   10 seconds, or there is no backend address (then nothing is asked). It never rejects. Only the menu page asks
+   (anywhere else the night is null at once), and it asks here, as this script starts, beside the menu's own reads, not
+   after them.
    Once the answer is in (always after this whole script has run: it is a promise), a night is drawn by
    OC.showSpecialNight ([#49 special night]), which makes all of it before it puts any of it on the page. Then, and only
    then, the menu gets its data-oc-menu: 'night', or 'regular' when none is on, or when it couldn't be drawn (the
@@ -249,22 +256,70 @@ OC.fill = (box, path, render) => {
    unseen (css/styles.css, [#49 special night]): the regular menu never flashes before a night, and nothing moves when it
    shows. The trade-off is a slow backend: it keeps them unseen until it answers, 10 seconds at most (LOAD_LIMIT), and
    moves nothing. The answer is waited for here, in the shared part, so a region that throws can't leave them unseen;
-   and if this script never runs, the CSS shows them after 15 seconds all the same. */
+   and if this script never runs, the CSS shows them after 15 seconds all the same.
+   A night previewed (#50): the admin panel's «Преглед» opens the menu page at ?preview=<id> in a new tab of its own,
+   which gets a copy of the panel's sessionStorage, the Session among it (and then lets go of the panel's tab:
+   window.opener). With a Session, the night comes from the admin's preview read, GET /admin/special-nights/<id>/preview
+   (any night, on or off, in the shape of the public read), and goes through all of the above as the night that's on
+   would. The public read is asked for at the same time, not after it, so a slow backend still keeps the page waiting
+   10 seconds at most. Without a Session, or when the backend refuses it, has no such night or doesn't answer, or when
+   the night previewed can't be drawn, `preview` is ignored: the page shows what guests see, as ever. Once the night
+   previewed is drawn, a bar right under the header says it is a preview, the page asks search engines not to index it,
+   and the language switch keeps the preview (below). Previewing only reads: which night is on stays as it is. */
 const SPECIAL_NIGHT = '/public/special-night';
 const menuBody = document.querySelector('.v2-v1menu');   // the menu page's menu: no other page has one
-OC.specialNight = () => (menuBody && OC.backend ? OC.load(SPECIAL_NIGHT).catch(() => null) : Promise.resolve(null));
+// where the admin panel keeps the Session: admin.js's TOKEN_KEY, copied because the panel doesn't load this file.
+// Keep the two in step
+const TOKEN_KEY = 'oc-admin-token';
+const previewId = (menuBody && new URLSearchParams(location.search).get('preview')) || '';
+// the tab has its copy of the Session: it needs nothing more of the panel's tab, so it holds no handle on it
+if (previewId) try { window.opener = null; } catch (_) { /* a browser that won't: the handle stays, unused */ }
+const adminSession = () => { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (_) { return ''; } };
+// the Session to preview the night with: '' when no preview is asked for or there's no backend or Session to ask with
+const previewSession = previewId && OC.backend ? adminSession() : '';
+// a night's read on the menu page: the night, or null when it can't be had (or nothing is to be asked). Never rejects
+const nightRead = (path, options) => (menuBody && OC.backend ? OC.load(path, options).catch(() => null) : Promise.resolve(null));
+OC.specialNight = ({ preview = true } = {}) => {
+  // asked for at once, beside a preview: should the preview fail, the answer is already on its way
+  const guestsSee = nightRead(SPECIAL_NIGHT).then(night => ({ night, preview: false }));
+  if (!preview || !previewSession) return guestsSee;
+  return nightRead(`/admin/special-nights/${encodeURIComponent(previewId)}/preview`, { headers: { Authorization: `Bearer ${previewSession}` } })
+    .then(night => (night ? { night, preview: true } : guestsSee));
+};
+// set once the night previewed is drawn: the language switch keeps the preview (below)
+let previewing = false;
+/** The bar over the night previewed, right under the header, and the page kept out of search engines. */
+const markPreview = () => {
+  previewing = true;
+  const words = OC.node({ tag: 'p', className: 'inner' });
+  words.append(OC.node({ tag: 'b', text: OC.t({ bg: 'Преглед', en: 'Preview' }) }), OC.t({ bg: ' — гостите не виждат това', en: ' — guests don’t see this' }));
+  const bar = OC.node({ tag: 'div', className: 'night-preview' });
+  bar.setAttribute('role', 'status');
+  bar.append(words);
+  menuBody.prepend(bar);
+  const robots = OC.node({ tag: 'meta' });
+  Object.assign(robots, { name: 'robots', content: 'noindex' });
+  document.head.append(robots);
+};
 // draws the night, if one is on, in place of the regular menu: true once it is drawn. A drawing that throws leaves the
 // page as it was, for the regular menu
 const drawNight = night => {
   if (!night || typeof OC.showSpecialNight !== 'function') return false;
   try { OC.showSpecialNight(night); return true; } catch (_) { return false; }
 };
+// draws the night OC.specialNight() gave, if it can: { shown, preview }. A night previewed that can't be drawn gives
+// way to the one guests see (#50)
+const showFirst = ({ night, preview }) => {
+  if (drawNight(night)) return { shown: true, preview };
+  return preview ? OC.specialNight({ preview: false }).then(showFirst) : { shown: false, preview: false };
+};
 let nightShown = null;
 OC.nightShown = () => {
   if (!nightShown) {
-    nightShown = OC.specialNight().then(night => {
-      const shown = drawNight(night);
+    nightShown = OC.specialNight().then(showFirst).then(({ shown, preview }) => {
       if (menuBody) menuBody.dataset.ocMenu = shown ? 'night' : 'regular';
+      // the night previewed, drawn: its bar. A bar that can't be made leaves the night shown
+      if (shown && preview) try { markPreview(); } catch (_) { /* the night without its bar */ }
       if (shown) dispatchEvent(new Event('oc:filled'));   // a part of the page, filled from the backend (below)
       return shown;
     });
@@ -328,7 +383,8 @@ if (location.hash.length > 1) {
    of the part of the page you are reading: the last section, open accordion or cocktail card whose top has passed a
    third of the way down the screen. The ids are the same in both languages, so the other page opens at the same part.
    At the very top of the page the link stays as it is. The parts are looked up afresh each time, so accordions and
-   cards that arrive from the backend after start-up count as well. */
+   cards that arrive from the backend after start-up count as well. While a Special night is previewed (#50), they
+   carry the preview as well, so the other page shows the same night. */
 {
   const others = [...document.querySelectorAll('.v2-lang a[hreflang]:not([aria-current])')];
   if (others.length) {
@@ -346,7 +402,9 @@ if (location.hash.length > 1) {
           if (el.getBoundingClientRect().top <= line) id = el.id;
         }
       }
-      others.forEach((a, i) => { a.setAttribute('href', bare[i] + (id ? '#' + encodeURIComponent(id) : '')); });
+      // a night previewed (#50): the other page previews it too
+      const query = previewing ? `?preview=${encodeURIComponent(previewId)}` : '';
+      others.forEach((a, i) => { a.setAttribute('href', bare[i] + query + (id ? '#' + encodeURIComponent(id) : '')); });
     };
     const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
     addEventListener('scroll', queue, { passive: true });

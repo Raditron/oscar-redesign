@@ -462,6 +462,9 @@ no stranger's request body is parsed there. Paths outside `/admin` never look at
 Every answer under `/public` carries `Cache-Control: no-cache`, set once on the prefix: a browser may keep it but
 must ask again before every use, so an Admin who saves and reloads the site sees the change. Asking again is cheap:
 Express tags each answer with an ETag, and the backend answers 304, with no body, while nothing has changed.
+Every answer under `/admin`, let through or refused, carries `Cache-Control: no-store`, set once on the prefix ahead of
+the guard: what an Admin reads (content being changed, a Special night guests can't see yet, its preview) is for them
+alone, so no browser or cache on the way keeps a copy.
 
 ## The API's wire format
 
@@ -667,13 +670,14 @@ MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a
 a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
 the service that asks the repository, never in one instance.
 
-## Special nights: the API (#47, #48, #49)
+## Special nights: the API (#47, #48, #49, #50)
 
 A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text, a Banner and a
 menu of its own. #47 built the night itself, through every layer, as the aggregates above are built: `SpecialNight`
 (`domain/special-nights/`), its repository on MongoDB's `specialNights` collection, `SpecialNightService` and
 `specialNightsRouter`. #48 gave it its menu. #49 switches one on and off, and serves the one that is On to the menu
-page, which shows it in place of the regular menu. The admin panel's «Специални вечери» section uses the admin routes.
+page, which shows it in place of the regular menu. #50 lets an Admin preview any night there, on or off. The admin
+panel's «Специални вечери» section uses the admin routes.
 
 | Route                                    | Request body                                       | Answer                                                                                     |
 | ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -685,6 +689,7 @@ page, which shows it in place of the regular menu. The admin panel's «Спец�
 | `POST /admin/special-nights/:id/on`     | none                                               | 204, no body: it is the night that is On, in place of any other, in one change (#49); 404 `SPECIAL_NIGHT_NOT_FOUND`; 409 `SPECIAL_NIGHT_MENU_EMPTY` (no line on its menu) |
 | `POST /admin/special-nights/:id/off`    | none                                               | 204, no body: no night is On, if it was the one; one that isn't is left as it is (#49); 404 `SPECIAL_NIGHT_NOT_FOUND` |
 | `GET /public/special-night`              | none                                               | 200 the guest Special night that is On, or `null` while none is (#49), `no-cache` as every public read |
+| `GET /admin/special-nights/:id/preview`  | none                                               | 200 the guest Special night with that id, on or off, as guests would see it were it On (#50), `no-store` as every admin answer; 404 `SPECIAL_NIGHT_NOT_FOUND` |
 | `DELETE /admin/special-nights/:id/banner` | none                                              | always refused: 409 `BANNER_REQUIRED` (a night keeps its Banner); 404 `SPECIAL_NIGHT_NOT_FOUND` |
 
 ```
@@ -766,7 +771,8 @@ guest Special night (#49)  { title, shortText, banner (as above),
   (its `price` the Guest menu's), `publicCategoryJson` and, for the Own groups' MenuItems, `publicMenuItemJson`
   (`interface/http/menu-items/menu-item-json.ts`), so the site's own card and row drawing takes it as it is and a
   picked Cocktail keeps its slug, the anchor of its card. Any night can be written so (the service's private
-  `forGuests(night)`), for a preview of one that is off (#50).
+  `forGuests(night)`): `GET /admin/special-nights/:id/preview` serves one, on or off, for an Admin's preview (#50; see
+  "The preview", below).
 - **Duplicate** adds a new night, its title marked as the copy (" (копие)", " (copy)"), the same short text, the same
   menu (its Own groups and their MenuItems under the same ids, which name them within their night; its Picks with
   their Night prices), and its own copy of the Banner's file (`PhotoStore.copy`), so deleting either night never takes
@@ -809,6 +815,20 @@ guest Special night (#49)  { title, shortText, banner (as above),
   address, or a night the page can't draw: the regular menu, as without a night. A slow backend keeps the menu's body
   unseen up to those 10 seconds, moving nothing; should the script never get that far, the CSS shows the words after
   15 seconds. The menu's structured data (JSON-LD) stays the regular menu's during a night.
+- **The preview (#50)** is the guest read of any night, on or off, for an Admin:
+  `GET /admin/special-nights/:id/preview`, `SpecialNightService.previewForGuests(id)` (the night, or
+  `SpecialNightNotFoundError`, through the same `forGuests`), written by the same `guestSpecialNightJson`: exactly what
+  the public read would answer were that night On. It lives under `/admin`, so the guard asks for a Session (401
+  `LOGIN_REQUIRED` without one): a night that is off is the Admins' alone. It only reads, so which night is On stays
+  as it is. The admin panel's «Преглед» opens the menu page at `?preview=<id>` with `window.open`, not a link with
+  `target="_blank"` (which implies `noopener`): only a tab opened with the panel's as its opener gets a copy of its
+  `sessionStorage`, where the Session is kept (`oc-admin-token`); it then lets go of the panel's tab
+  (`window.opener = null`). The menu page (`OC.specialNight`) reads the night with it, sent as the panel sends it
+  (`Authorization: Bearer …`), and draws it through the same gate and drawing as the night that is On, under a bar
+  that says it is a preview, the page marked `noindex`. It asks for the public read at the same time, so a slow
+  backend keeps the page waiting no longer than without a preview. Without a Session, or when the read is refused
+  (401), finds no night (404) or fails, or when the night can't be drawn, the page ignores `preview` and shows what
+  guests see, from the public read. The answer is `no-store`, as every answer under `/admin`.
 
 ## Photos (#42, #47)
 

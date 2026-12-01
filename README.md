@@ -44,6 +44,16 @@ and should the script fail to load or stop half-way, those words show after 15 s
 category takes its own anchor even when the regular menu has a section by that name (a picked Shots category is
 `#shots`), and the menu's structured data (its JSON-LD) stays the regular menu's while a night is on.
 
+**Preview (#50).** An admin can see any night, on or off, as guests would see it while it is on: «Преглед» on its row
+in the admin panel opens the menu page in a new tab at `?preview=<id>` (`/mainmenu/?preview=…`, and
+`/en/mainmenu/?preview=…` from the language switch, which keeps the preview). The page reads that night with the
+panel's session, which the new tab gets a copy of, and draws it exactly as above, under a line right below the header
+that says «Преглед — гостите не виждат това» ("Preview — guests don't see this"); it also asks search engines not to
+index it (`noindex`). Guests see nothing of it, and which night is on doesn't change. Without a session (a link
+opened anywhere else, a session that has ended), for a night that has been deleted, or when the backend doesn't answer
+or the night can't be drawn, `preview` is ignored and the
+page shows what guests see.
+
 `js/config.js` holds the backend's address. It is committed empty, which the site survives (below): set it before
 uploading (see Hand-off).
 
@@ -56,7 +66,8 @@ nights, each with its banner, title, short text and menu: groups of drinks of it
 categories picked from the regular menu, a picked cocktail perhaps at a price for the night). The staff keep the
 nights there and switch one on when it starts and off when it ends (#49): one at a time, switching on another asks
 first and swaps them; a night with nothing on its menu can't be switched on, and the one that is on can't be deleted.
-While one is on, a strip across the top of every section says so, with a button that switches it off. No page links
+While one is on, a strip across the top of every section says so, with a button that switches it off.
+«Преглед» on any night shows it on the menu page, in a new tab, as guests would see it (#50, above). No page links
 to it, it carries `noindex`
 and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
 signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the

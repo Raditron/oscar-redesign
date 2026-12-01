@@ -172,6 +172,12 @@ menu has them now, a Cocktail at its Night price when it has one. What Guests wo
 and an Own group or picked Category with no MenuItem left to show.
 _Avoid_: public menu, night menu (on its own), special menu
 
+**Preview**:
+A Special night, On or not, shown to an Admin on the menu page exactly as Guests would see it were it On, under a line
+that says Guests don't see it. Only an Admin with a Session sees one; it only reads, so which night is On stays as it
+is. Without a Session the menu page shows what Guests see.
+_Avoid_: draft, test mode, staging, demo
+
 ## Events
 
 **Event**:

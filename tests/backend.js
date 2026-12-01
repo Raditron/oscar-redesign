@@ -186,6 +186,22 @@ async function startBackend({ startupLimit = STARTUP_LIMIT } = {}) {
   };
 }
 
+/* ---- Special nights, for the specs that switch them on and preview them (#49, #50) ---- */
+/** A line of a night's own group, as the admin panel sends a new one. */
+const nightLine = (bg, en, price, hidden = false) => ({ id: null, name: { bg, en }, note: null, price, hidden });
+/**
+ * A night with one line of its own (Отвара / Brew, 7 €, in a group Отвари / Potions), for addSpecialNight: `title` is
+ * its title, { bg, en }, or one name for both languages.
+ */
+const plainNight = title => ({
+  title: typeof title === 'string' ? { bg: title, en: title } : title,
+  menu: { ownGroups: [{ id: null, name: { bg: 'Отвари', en: 'Potions' }, servingSize: null, items: [nightLine('Отвара', 'Brew', 700)] }], picks: [] }
+});
+/** Switch `night` on, on `backend`, as the admin panel's «Включи» does. */
+const switchOn = ({ backend, night }) => backend.callAsAdmin({ method: 'POST', path: `/admin/special-nights/${night.id}/on` });
+/** The English titles of the nights `backend` says are on. */
+const titlesOn = async backend => (await backend.callAsAdmin({ path: '/admin/special-nights' })).filter(n => n.on).map(n => n.title.en);
+
 const test = base.extend({
   /** A backend of this test's own (see startBackend), stopped when the test ends. Only a test that names it
    *  starts one; it gets its own time limit, room to start and to stop on a busy machine. */
@@ -200,4 +216,7 @@ const test = base.extend({
   }
 });
 
-module.exports = { test, expect, suiteTime, sharedBackendUrl, closedBackendUrl, startBackend, BANNER };
+module.exports = {
+  test, expect, suiteTime, sharedBackendUrl, closedBackendUrl, startBackend, BANNER, BANNER_ALT,
+  nightLine, plainNight, switchOn, titlesOn
+};

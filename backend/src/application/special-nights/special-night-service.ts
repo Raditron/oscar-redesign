@@ -103,6 +103,14 @@ export class SpecialNightService {
     return night === undefined ? undefined : this.forGuests(night);
   }
 
+  /**
+   * The night with that id as guests would see it if it were On, whether it is or not: what the admin panel's preview
+   * shows (#50). It only reads, so which night is On stays as it is. Throws SpecialNightNotFoundError.
+   */
+  async previewForGuests(id: string): Promise<NightForGuests> {
+    return this.forGuests(await this.found(id));
+  }
+
   /** What the admin panel lists: every Special night, by its Bulgarian title, each saying whether it is On. */
   async listForAdmin(): Promise<NightForAdmin[]> {
     const [nights, onId] = await Promise.all([this.nights.findAll(), this.nights.idOfTheNightOn()]);

@@ -43,6 +43,17 @@ describe('the admin guard', () => {
     expect(response.body.code).toBe('ROUTE_NOT_FOUND');
   });
 
+  it('has no browser or cache on the way keep any answer under /admin, let through or refused', async () => {
+    const api = await createTestBackend();
+    const token = await logInAsAdmin(api);
+
+    const letThrough = await api.get(ADMIN_PATH).set('Authorization', `Bearer ${token}`);
+    const refused = await api.get(ADMIN_PATH);
+
+    expect(letThrough.headers['cache-control']).toBe('no-store');
+    expect(refused.headers['cache-control']).toBe('no-store');
+  });
+
   it.each([
     ['a token sent some other way than Bearer', (token: string) => `Basic ${token}`],
     ['Bearer with no token', () => 'Bearer'],

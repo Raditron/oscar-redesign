@@ -10,10 +10,10 @@ const readNight = (request: Request, response: Response): Promise<Omit<SpecialNi
   readJsonOrUpload(request, response, { json: SpecialNightBody, upload: SpecialNightUploadBody });
 
 /**
- * Every route for Special nights: the admin panel's, and the one guests read (#49). Each handler (a controller) does
- * only HTTP: read the request, call one use case, write the answer. It has no rules of its own and catches no errors:
- * whatever a use case throws (an unknown id, a Banner taken away) goes to the error handler, which answers it in the
- * shared format.
+ * Every route for Special nights: the admin panel's, its preview of any night (#50), and the one guests read (#49).
+ * Each handler (a controller) does only HTTP: read the request, call one use case, write the answer. It has no rules of
+ * its own and catches no errors: whatever a use case throws (an unknown id, a Banner taken away) goes to the error
+ * handler, which answers it in the shared format.
  *
  * Who may call them is decided by their path alone, in http-app.ts: /admin/… needs a token, /public/… doesn't.
  */
@@ -30,6 +30,13 @@ export function specialNightsRouter(nights: SpecialNightService): Router {
   router.get('/admin/special-nights', async (_request, response) => {
     const listed = await nights.listForAdmin();
     response.json(listed.map(adminSpecialNightJson));
+  });
+
+  // Any night, on or off, in the very shape guests read the one that is On: the menu page reads it to preview the night
+  // for an Admin (#50). Under /admin, so only an Admin sees a night guests can't; it only reads, so it never changes
+  // which night is On.
+  router.get('/admin/special-nights/:id/preview', async (request, response) => {
+    response.json(guestSpecialNightJson(await nights.previewForGuests(request.params.id)));
   });
 
   // A new night comes with its Banner, in one form upload: there is no night without one, so anything else is read as

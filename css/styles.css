@@ -906,3 +906,12 @@ body{margin:0;background:#000}
 .night-parts{padding-top:var(--s-7)}
 .night-part + .night-part{margin-top:var(--s-8)}
 /* [/#49 special night] */
+
+/* [#50 special night preview] the bar over a Special night an Admin previews (the menu page at ?preview=<id>; js/main.js,
+   "the Special night that's on"): one plain line right under the header, above the Banner, saying the page is a
+   preview. The page's ivory on its black, with a hairline under it as under the header, so it reads as a line of the
+   page and not part of the night. Not a box, not lit, no label over words: the words are the whole of it */
+.night-preview{border-bottom:1px solid var(--hair)}
+.night-preview .inner{padding-block:var(--s-3);font:400 var(--fs-sm)/var(--lh-snug) var(--font-body);color:var(--ivory)}
+.night-preview b{font-weight:600}
+/* [/#50 special night preview] */

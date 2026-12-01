@@ -339,7 +339,27 @@ test.describe('the session', () => {
   });
 });
 
+/**
+ * The panel's address on the site, in any text: its folder (admin/ with no path character after it, so not a path that
+ * goes on) or one of its files (admin/index.html, admin.js, admin.css). Not the backend's admin API, whose paths
+ * (/admin/special-nights/…) the menu page's script names to preview a Special night with the panel's Session (#50):
+ * those are the backend's, refused without a Session, and lead nobody to the panel. What it catches and what it lets
+ * through is checked below.
+ */
+const PANEL_ADDRESS = /\badmin\/(?:index\.html|admin\.(?:js|css)|(?![\w-]))/im;
+
 test.describe('kept out of sight', () => {
+  test('the panel\'s address, as the pages are searched for it: caught however it is written, the backend\'s admin API let through', () => {
+    const caught = [
+      'href="admin/"', '"/admin/"', './admin/index.html', 'https://oscarclubsofia.com/admin/', 'admin/?x=1', 'admin/#top',
+      'url(admin/)', "'admin/'", '`admin/`', 'admin/admin.js', 'admin/admin.css', 'the admin/', 'admin/',
+      '`${base}admin/${x}`', "['admin/', 1]", 'admin/,', 'admin/;', 'admin/>', 'admin/&x', 'admin/.'
+    ];
+    const letThrough = ['/admin/special-nights/', '/admin/special-nights/${id}/preview', 'admin/cocktails', 'admin/venue-settings', 'admin.js', 'administrator'];
+    expect(caught.filter(t => !PANEL_ADDRESS.test(t)), 'missed').toEqual([]);
+    expect(letThrough.filter(t => PANEL_ADDRESS.test(t)), 'caught, though not the panel\'s').toEqual([]);
+  });
+
   test('the panel asks search engines not to index it or follow it', async ({ page }) => {
     await openAdmin(page);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /\bnoindex\b/);
@@ -356,7 +376,7 @@ test.describe('kept out of sight', () => {
         .evaluateAll(els => els.map(e => new URL(e.getAttribute('href') || e.getAttribute('action'), location.href)).filter(u => u.origin === location.origin).map(u => u.pathname));
       expect(targets.filter(t => /^\/admin(\/|$)/i.test(t)), 'links to the panel').toEqual([]);
       const texts = [await page.content(), ...await Promise.all(scripts.map(s => s.text()))];
-      expect(texts.filter(t => /\badmin\//i.test(t)), 'the panel\'s address').toEqual([]);
+      expect(texts.filter(t => PANEL_ADDRESS.test(t)), 'the panel\'s address').toEqual([]);
     });
   }
 });

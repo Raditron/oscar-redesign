@@ -123,3 +123,8 @@ export async function nightGuestsSee(api: TestApi) {
 export async function titlesOn(api: TestApi): Promise<string[]> {
   return (await adminSpecialNightList(api)).filter((night) => night.on).map((night) => night.title.en);
 }
+
+/** GET /admin/special-nights/:id/preview, as the admin panel's «Преглед» has the menu page read a night (#50); the raw answer. */
+export async function previewNight(api: TestApi, id: string) {
+  return api.get(`/admin/special-nights/${id}/preview`).set('Authorization', `Bearer ${await logInAsAdmin(api)}`);
+}
