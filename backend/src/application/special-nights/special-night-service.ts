@@ -5,7 +5,7 @@ import type { Photo } from '../../domain/shared/photo.ts';
 import { guestMenuOf, type GuestMenu } from '../../domain/special-nights/guest-menu.ts';
 import { refuseUnknownPicks } from '../../domain/special-nights/special-night-menu.ts';
 import { inAdminListOrder } from '../../domain/special-nights/special-night-lists.ts';
-import { refuseDeletingTheNightOn, refuseEmptyMenu } from '../../domain/special-nights/special-night-on.ts';
+import { isOn, refuseDeletingTheNightOn, refuseEmptyMenu } from '../../domain/special-nights/special-night-on.ts';
 import type { SpecialNightRepository } from '../../domain/special-nights/special-night-repository.ts';
 import { SpecialNight, type SpecialNightDetails } from '../../domain/special-nights/special-night.ts';
 import { PhotoFiles, type PhotoUpload } from '../photos/photo-files.ts';
@@ -113,8 +113,8 @@ export class SpecialNightService {
 
   /** What the admin panel lists: every Special night, by its Bulgarian title, each saying whether it is On. */
   async listForAdmin(): Promise<NightForAdmin[]> {
-    const [nights, onId] = await Promise.all([this.nights.findAll(), this.nights.idOfTheNightOn()]);
-    return inAdminListOrder(nights).map((night) => ({ night, on: night.id === onId }));
+    const [nights, idOn] = await Promise.all([this.nights.findAll(), this.nights.idOfTheNightOn()]);
+    return inAdminListOrder(nights).map((night) => ({ night, on: isOn({ night, idOn }) }));
   }
 
   /**
@@ -153,13 +153,13 @@ export class SpecialNightService {
   /**
    * Replaces the night's details, and its Banner with a new one uploaded, whose old file then goes; or, with alt text
    * alone, describes the Banner it has anew, the same file. Throws SpecialNightNotFoundError when there is no night with
-   * that id (before an upload is looked at), what the night refuses, UnknownPickError, EmptyMenuError when it is On and
-   * would be left with no line (guests see a change to the night that is On at once), and UnsupportedPhotoError. Nothing
-   * is saved before these pass, so a refused change leaves the stored night as it was.
+   * that id (before an upload is looked at), what the night refuses, UnknownPickError, SpecialNightMenuEmptyError when
+   * it is On and would be left with no line (guests see a change to the night that is On at once), and
+   * UnsupportedPhotoError. Nothing is saved before these pass, so a refused change leaves the stored night as it was.
    */
   async edit({ id, details, banner }: SpecialNightChange): Promise<NightForAdmin> {
     const night = await this.found(id);
-    const on = (await this.nights.idOfTheNightOn()) === id;
+    const on = isOn({ night, idOn: await this.nights.idOfTheNightOn() });
     const before = night.banner;
     const change = async (kept: Photo) => {
       night.edit({ details, banner: kept });

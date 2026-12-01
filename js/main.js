@@ -1409,7 +1409,7 @@ if (location.hash.length > 1) {
        the chips     one for each part there is, in its order; the regular menu's go, but for the cocktails' sections
                      the night has. With none, the category bar goes too
      A link to a part of the page the night doesn't have (a cocktail it didn't pick) leaves the page at the top. */
-  const menu = document.querySelector('.v2-v1menu');
+  const menu = menuBody;   // the shared part's: the menu page's menu, or null on any other page
   const head = menu && menu.querySelector('[data-oc-night]');
   if (head) {
     const { node } = OC;

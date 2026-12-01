@@ -3,11 +3,11 @@
 // on. At most one is on: switching on another swaps them in one change. A night can't be on with nothing on its menu,
 // and the one that's on can't be deleted until it is switched off.
 import { describe, expect, it } from 'vitest';
-import { addCategory, SCOTCH } from '../support/categories.ts';
 import { addCocktail, NEGRONI, TARATOR } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { fetchPhoto } from '../support/photos.ts';
 import {
+  addRegularMenu,
   addSpecialNight,
   adminSpecialNightList,
   asSent,
@@ -18,25 +18,14 @@ import {
   newGroup,
   newLine,
   nightGuestsSee,
+  nightNamed,
   putSpecialNight,
   switchOff,
   switchOn,
   titlesOn,
   type AdminSpecialNight,
 } from '../support/special-nights.ts';
-import { asAdmin, createTestBackend, freshDatabase, type TestApi } from '../support/test-backend.ts';
-
-/** Tarator (Signature), a Negroni (Classic) and Scotch whisky on the regular menu, as an Admin adds them. */
-async function regularMenu(api: TestApi) {
-  return { tarator: await addCocktail(api, TARATOR), negroni: await addCocktail(api, NEGRONI), scotch: await addCategory(api, SCOTCH) };
-}
-
-/** A night of its own, named the same in both languages, with one line of its own unless its menu is given. */
-const night = (en: string, menu: object = { ownGroups: [newGroup('Potions', [newLine('Witch’s brew')])], picks: [] }) => ({
-  title: { bg: en, en },
-  shortText: null,
-  menu,
-});
+import { asAdmin, createTestBackend, freshDatabase } from '../support/test-backend.ts';
 
 /** A Guest menu with nothing in it. */
 const NOTHING_TO_SHOW = { ownGroups: [], signatureCocktails: [], classicCocktails: [], categories: [] };
@@ -54,7 +43,7 @@ describe('GET /public/special-night', () => {
 
   it('answers the night that is on: its title, short text and Banner, and its menu as guests see it, each part as the regular menu writes it', async () => {
     const api = await createTestBackend();
-    const { tarator, negroni, scotch } = await regularMenu(api);
+    const { tarator, negroni, scotch } = await addRegularMenu(api);
     const halloween = await addSpecialNight(api, {
       ...HALLOWEEN,
       menu: {
@@ -110,8 +99,8 @@ describe('the switching routes', () => {
 describe('one night on at a time', () => {
   it('switching on another night while one is on swaps them: the other is on, the first is off', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
-    const newYear = await addSpecialNight(api, night('New Year'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
+    const newYear = await addSpecialNight(api, nightNamed('New Year'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     expectStatus(await switchOn(api, newYear.id), 204);
@@ -122,7 +111,7 @@ describe('one night on at a time', () => {
 
   it('switching on the night that is on leaves it on', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     expectStatus(await switchOn(api, halloween.id), 204);
@@ -132,7 +121,7 @@ describe('one night on at a time', () => {
 
   it('a swap is one change: however the reads fall among the swaps, each sees exactly one night on, never two and never none', async () => {
     const { api, authorization } = await asAdmin();
-    const nights = [await addSpecialNight(api, night('Halloween')), await addSpecialNight(api, night('New Year'))];
+    const nights = [await addSpecialNight(api, nightNamed('Halloween')), await addSpecialNight(api, nightNamed('New Year'))];
     expectStatus(await switchOn(api, nights[0]!.id), 204);
     // one Session for all of them: logins sent all at once would trip the failed-login limit
     const swapTo = (id: string) => api.post(`/admin/special-nights/${id}/on`).set('Authorization', authorization);
@@ -155,7 +144,7 @@ describe('one night on at a time', () => {
 
   it('a copy of the night that is on is off', async () => {
     const { api, authorization } = await asAdmin();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const copy = await api.post(`/admin/special-nights/${halloween.id}/duplicate`).set('Authorization', authorization);
@@ -169,7 +158,7 @@ describe('one night on at a time', () => {
 describe('switching off', () => {
   it('leaves no night on, and guests the regular menu', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     expectStatus(await switchOff(api, halloween.id), 204);
@@ -180,8 +169,8 @@ describe('switching off', () => {
 
   it('a night that is not the one on leaves the one on as it is', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
-    const newYear = await addSpecialNight(api, night('New Year'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
+    const newYear = await addSpecialNight(api, nightNamed('New Year'));
     expectStatus(await switchOn(api, newYear.id), 204);
 
     expectStatus(await switchOff(api, halloween.id), 204);
@@ -193,8 +182,8 @@ describe('switching off', () => {
 describe('a night with nothing on its menu', () => {
   it('can’t be switched on: 409 SPECIAL_NIGHT_MENU_EMPTY, and the night on stays on', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
-    const draft = await addSpecialNight(api, night('Draft', { ownGroups: [newGroup('Potions', [])], picks: [] }));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
+    const draft = await addSpecialNight(api, nightNamed('Draft', { ownGroups: [newGroup('Potions', [])], picks: [] }));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const response = await switchOn(api, draft.id);
@@ -207,8 +196,8 @@ describe('a night with nothing on its menu', () => {
   it('can be switched on with a line guests don’t see, its own hidden one or a pick of a hidden Cocktail: guests see its Banner and title, and an empty menu', async () => {
     const api = await createTestBackend();
     const hiddenTarator = await addCocktail(api, { ...TARATOR, hidden: true });
-    const ownHidden = await addSpecialNight(api, night('Own hidden', { ownGroups: [newGroup('Potions', [{ ...newLine('Ghost'), hidden: true }])], picks: [] }));
-    const pickedHidden = await addSpecialNight(api, night('Picked hidden', { ownGroups: [], picks: [cocktailPick(hiddenTarator.id)] }));
+    const ownHidden = await addSpecialNight(api, nightNamed('Own hidden', { ownGroups: [newGroup('Potions', [{ ...newLine('Ghost'), hidden: true }])], picks: [] }));
+    const pickedHidden = await addSpecialNight(api, nightNamed('Picked hidden', { ownGroups: [], picks: [cocktailPick(hiddenTarator.id)] }));
 
     expectStatus(await switchOn(api, ownHidden.id), 204);
     expectStatus(await switchOn(api, pickedHidden.id), 204);
@@ -225,7 +214,7 @@ describe('a night with nothing on its menu', () => {
     const db = await freshDatabase();
     const { api, authorization } = await asAdmin({ db });
     const negroni = await addCocktail(api, NEGRONI);
-    const party = await addSpecialNight(api, night('Party', { ownGroups: [], picks: [cocktailPick(negroni.id)] }));
+    const party = await addSpecialNight(api, nightNamed('Party', { ownGroups: [], picks: [cocktailPick(negroni.id)] }));
     // the database refuses to save Party, as a server may fail half-way through the drop
     await db.command({ collMod: 'specialNights', validator: { 'title.en': { $ne: 'Party' } } });
     expectStatus(await api.delete(`/admin/cocktails/${negroni.id}`).set('Authorization', authorization), 500);
@@ -243,7 +232,7 @@ describe('a night with nothing on its menu', () => {
 describe('the night that is on', () => {
   it('can’t be deleted: 409 SPECIAL_NIGHT_ON, and it stays, on; switched off, it can', async () => {
     const { api, authorization } = await asAdmin();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const refused = await api.delete(`/admin/special-nights/${halloween.id}`).set('Authorization', authorization);
@@ -259,7 +248,7 @@ describe('the night that is on', () => {
 
   it('can be changed, and guests see the change at once', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const response = await putSpecialNight(api, halloween.id, { ...asSent(halloween), title: { bg: 'Хелоуин 2026', en: 'Halloween 2026' } });
@@ -271,9 +260,9 @@ describe('the night that is on', () => {
 
   it('can’t be saved with nothing on its menu: 409 SPECIAL_NIGHT_MENU_EMPTY, in the words switching on uses, and it stays as it was; a night that is off can', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
-    const newYear = await addSpecialNight(api, night('New Year'));
-    const draft = await addSpecialNight(api, night('Draft', EMPTY_MENU));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
+    const newYear = await addSpecialNight(api, nightNamed('New Year'));
+    const draft = await addSpecialNight(api, nightNamed('Draft', EMPTY_MENU));
     const switchingOnRefused = await switchOn(api, draft.id);
     expectStatus(await switchOn(api, halloween.id), 204);
     const before = await adminSpecialNightList(api);
@@ -289,7 +278,7 @@ describe('the night that is on', () => {
   it('stays on when deleting a Cocktail empties its menu, and guests see its Banner and title with an empty menu', async () => {
     const { api, authorization } = await asAdmin();
     const tarator = await addCocktail(api, TARATOR);
-    const halloween = await addSpecialNight(api, night('Halloween', { ownGroups: [], picks: [cocktailPick(tarator.id, 800)] }));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween', { ownGroups: [], picks: [cocktailPick(tarator.id, 800)] }));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     expectStatus(await api.delete(`/admin/cocktails/${tarator.id}`).set('Authorization', authorization), 204);

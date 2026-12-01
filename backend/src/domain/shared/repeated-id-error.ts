@@ -2,7 +2,8 @@ import { DomainError } from './domain-error.ts';
 
 /**
  * The same id listed twice in a list that holds each of its parts once: a Category's MenuItems, a Special night's Own
- * groups, an Own group's MenuItems. Each list refuses it with an error of its own, which says what was listed twice.
+ * groups, an Own group's MenuItems, a night's Picks (named by kind and id). Each list refuses it with an error of its
+ * own, which says what was listed twice.
  */
 export abstract class RepeatedIdError extends DomainError {
   /** Which one it is: the place of its second listing in the list given, from 0, so a client can point at it. */

@@ -4,31 +4,20 @@
 // and the night that is On can't be deleted until it is switched off.
 import { describe, expect, it } from 'vitest';
 import type { MenuItemDetails } from '../../src/domain/categories/category.ts';
-import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Money } from '../../src/domain/shared/money.ts';
-import { Photo } from '../../src/domain/shared/photo.ts';
-import type { OwnGroupDetails, Pick, SpecialNightMenuDetails } from '../../src/domain/special-nights/special-night-menu.ts';
+import type { Pick } from '../../src/domain/special-nights/special-night-menu.ts';
 import {
-  EmptyMenuError,
+  isOn,
   menuHasALine,
   refuseDeletingTheNightOn,
   refuseEmptyMenu,
+  SpecialNightMenuEmptyError,
   SpecialNightOnError,
 } from '../../src/domain/special-nights/special-night-on.ts';
-import { SpecialNight } from '../../src/domain/special-nights/special-night.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
-
-const text = (en: string) => LocalizedText.of({ bg: en, en });
-
-/** A night with the menu given. */
-const nightWith = (menu: SpecialNightMenuDetails) =>
-  SpecialNight.create({
-    details: { title: text('Halloween'), shortText: null, menu },
-    banner: Photo.of({ file: 'banner.webp', width: 1920, height: 640, alt: text('Pumpkins') }),
-  });
+import { group, nightWith, text } from '../support/special-night-domain.ts';
 
 const line = (name: string, hidden = false): MenuItemDetails => ({ id: null, name: text(name), note: null, price: Money.ofCents(800), hidden });
-const group = (name: string, items: readonly MenuItemDetails[]): OwnGroupDetails => ({ id: null, name: text(name), servingSize: null, items });
 const pickedCocktail = (id: string): Pick => ({ kind: 'cocktail', id, nightPrice: null });
 const pickedCategory = (id: string): Pick => ({ kind: 'category', id, nightPrice: null });
 
@@ -60,16 +49,26 @@ describe('a Special night has a line on its menu', () => {
 });
 
 describe('a night that would be On', () => {
-  it('is refused with EmptyMenuError when its menu has no line', () => {
+  it('is refused with SpecialNightMenuEmptyError when its menu has no line', () => {
     const night = nightWith({ ownGroups: [group('Potions', [])], picks: [pickedCocktail('gone')] });
 
-    expectRefusal(() => refuseEmptyMenu({ night, ...REGULAR_MENU }), EmptyMenuError);
+    expectRefusal(() => refuseEmptyMenu({ night, ...REGULAR_MENU }), SpecialNightMenuEmptyError);
   });
 
   it('passes with one', () => {
     const night = nightWith({ ownGroups: [], picks: [pickedCocktail('gone'), pickedCocktail('tarator')] });
 
     expect(() => refuseEmptyMenu({ night, ...REGULAR_MENU })).not.toThrow();
+  });
+});
+
+describe('the night that is On', () => {
+  const night = nightWith({ ownGroups: [], picks: [] });
+
+  it('is the one the On pointer names, and no other', () => {
+    expect(isOn({ night, idOn: night.id })).toBe(true);
+    expect(isOn({ night, idOn: 'another' })).toBe(false);
+    expect(isOn({ night, idOn: null })).toBe(false);
   });
 });
 

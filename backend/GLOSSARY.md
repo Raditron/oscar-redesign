@@ -50,13 +50,13 @@ A named group of MenuItems within one Section, in the bar's chosen order, with a
 _Avoid_: group, list, menu section
 
 **Serving size**:
-The pour a Category's prices refer to, written the way the bar writes it in each language, e.g. "50 ml", or "0,5 l"
-in Bulgarian and "0.5 l" in English.
+The pour a Category's prices refer to (or an Own group's, on a Special night), written the way the bar writes it in
+each language, e.g. "50 ml", or "0,5 l" in Bulgarian and "0.5 l" in English.
 _Avoid_: portion, volume (volume belongs to a Cocktail)
 
 **MenuItem**:
-One line of a Category: a name, an optional note, and a price that may be unconfirmed. It exists only inside its
-Category.
+One line of a Category, or of a Special night's Own group: a name, an optional note, and a price that may be
+unconfirmed. It exists only inside the Category or Own group that holds it.
 _Avoid_: product, drink, entry
 
 **Cocktail**:

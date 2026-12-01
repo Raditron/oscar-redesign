@@ -3,11 +3,9 @@
 // list never shuffles between loads.
 import { describe, expect, it } from 'vitest';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
-import { Photo } from '../../src/domain/shared/photo.ts';
 import { inAdminListOrder } from '../../src/domain/special-nights/special-night-lists.ts';
 import { SpecialNight } from '../../src/domain/special-nights/special-night.ts';
-
-const BANNER = Photo.of({ file: 'banner.webp', width: 1920, height: 640, alt: LocalizedText.of({ bg: 'Банер', en: 'Banner' }) });
+import { bannerIn } from '../support/special-night-domain.ts';
 
 /** A Special night with that id, titled `bg` in Bulgarian. */
 const night = (id: string, bg: string) =>
@@ -15,7 +13,7 @@ const night = (id: string, bg: string) =>
     id,
     details: { title: LocalizedText.of({ bg, en: `${bg} (en)` }), shortText: null },
     menu: { ownGroups: [], picks: [] },
-    banner: BANNER,
+    banner: bannerIn(),
   });
 
 const titles = (nights: readonly SpecialNight[]) => nights.map((n) => `${n.title.bg} ${n.id}`);

@@ -1,4 +1,5 @@
 import type { NightForAdmin, NightForGuests } from '../../../application/special-nights/special-night-service.ts';
+import type { MenuItem } from '../../../domain/categories/category.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
 import type { CocktailOnTheNight } from '../../../domain/special-nights/guest-menu.ts';
 import type { OwnGroup, Pick, PickKind } from '../../../domain/special-nights/special-night-menu.ts';
@@ -40,12 +41,15 @@ export interface AdminSpecialNightJson {
   readonly on: boolean;
 }
 
-const adminOwnGroupJson = (group: OwnGroup): AdminOwnGroupJson => ({
+/** An Own group on the wire, to the admin panel or to guests alike, its MenuItems each written by `itemJson`. */
+const ownGroupJson = <ItemJson>(group: OwnGroup, itemJson: (item: MenuItem) => ItemJson) => ({
   id: group.id,
   name: group.name.toPlain(),
   servingSize: group.servingSize?.toPlain() ?? null,
-  items: group.items.map(adminMenuItemJson),
+  items: group.items.map(itemJson),
 });
+
+const adminOwnGroupJson = (group: OwnGroup): AdminOwnGroupJson => ownGroupJson(group, adminMenuItemJson);
 
 const pickJson = (pick: Pick): PickJson => ({ kind: pick.kind, id: pick.id, nightPrice: pick.nightPrice?.cents ?? null });
 
@@ -100,12 +104,7 @@ export function guestSpecialNightJson({ night, menu }: NightForGuests): GuestSpe
     shortText: night.shortText?.toPlain() ?? null,
     banner: photoJson(night.banner),
     menu: {
-      ownGroups: menu.ownGroups.map((group) => ({
-        id: group.id,
-        name: group.name.toPlain(),
-        servingSize: group.servingSize?.toPlain() ?? null,
-        items: group.items.map(publicMenuItemJson),
-      })),
+      ownGroups: menu.ownGroups.map((group): GuestOwnGroupJson => ownGroupJson(group, publicMenuItemJson)),
       signatureCocktails: menu.signatureCocktails.map(cocktailOnTheNightJson),
       classicCocktails: menu.classicCocktails.map(cocktailOnTheNightJson),
       categories: menu.categories.map(publicCategoryJson),

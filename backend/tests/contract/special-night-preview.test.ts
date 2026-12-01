@@ -11,6 +11,7 @@ import {
   newGroup,
   newLine,
   nightGuestsSee,
+  nightNamed,
   previewNight,
   switchOff,
   switchOn,
@@ -18,13 +19,10 @@ import {
 } from '../support/special-nights.ts';
 import { createTestBackend } from '../support/test-backend.ts';
 
-/** A night of its own, named the same in both languages, with one line of its own. */
-const night = (en: string) => ({ title: { bg: en, en }, shortText: null, menu: { ownGroups: [newGroup('Potions', [newLine('Witch’s brew')])], picks: [] } });
-
 describe('GET /admin/special-nights/:id/preview', () => {
   it('refuses a request with no Session with 401 LOGIN_REQUIRED', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
 
     const response = await api.get(`/admin/special-nights/${halloween.id}/preview`);
 
@@ -47,7 +45,7 @@ describe('GET /admin/special-nights/:id/preview', () => {
 
   it('has no browser or cache on the way keep the preview: a night guests can\'t see stays with the Admin who asked', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
 
     const preview = await previewNight(api, halloween.id);
 
@@ -57,7 +55,7 @@ describe('GET /admin/special-nights/:id/preview', () => {
 
   it('answers the night that is on, too', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const preview = await previewNight(api, halloween.id);
@@ -68,8 +66,8 @@ describe('GET /admin/special-nights/:id/preview', () => {
 
   it('leaves the night that is on, on: previewing another one changes nothing guests see', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
-    const newYear = await addSpecialNight(api, night('New Year'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
+    const newYear = await addSpecialNight(api, nightNamed('New Year'));
     expectStatus(await switchOn(api, halloween.id), 204);
 
     const preview = await previewNight(api, newYear.id);
@@ -81,7 +79,7 @@ describe('GET /admin/special-nights/:id/preview', () => {
 
   it('answers a night switched off as it was, and leaves it off', async () => {
     const api = await createTestBackend();
-    const halloween = await addSpecialNight(api, night('Halloween'));
+    const halloween = await addSpecialNight(api, nightNamed('Halloween'));
     expectStatus(await switchOn(api, halloween.id), 204);
     const whileOn = await nightGuestsSee(api);
     expectStatus(await switchOff(api, halloween.id), 204);

@@ -10,10 +10,8 @@
 const { test, expect, BANNER_ALT, plainNight, switchOn, titlesOn } = require('./backend');
 const H = require('./helpers');
 
-/* the admin panel's Special nights section, and a night's row in its list */
-const { nightsSection: section, nightRow: row } = H;
-
-const ADMIN = '/admin/';
+/* the admin panel's Special nights section, a night's row in its list, and the way there */
+const { nightsSection: section, nightRow: row, openNights } = H;
 
 const BAR = { bg: 'Преглед — гостите не виждат това', en: 'Preview — guests don’t see this' };
 const MENU = { bg: 'Меню', en: 'Menu' };
@@ -51,10 +49,7 @@ test.describe('an Admin previews a night', () => {
     const halloween = await privateBackend.addSpecialNight(HALLOWEEN);
     // the new tab is the page's own: pointed at this backend as well (window.OC_API, on every page of the context)
     await H.pointAtBackend(page.context(), privateBackend.url);
-    await H.openPage(page, ADMIN, { backend: privateBackend.url });
-    await H.signIn({ page, password: privateBackend.password });
-    await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Специални вечери' }).click();
-    await expect(section(page).locator('[aria-busy="true"]')).toHaveCount(0);
+    await openNights({ page, backend: privateBackend });
 
     const [preview] = await Promise.all([
       page.waitForEvent('popup'),

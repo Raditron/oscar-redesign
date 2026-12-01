@@ -127,6 +127,21 @@ const nightsSection = pw => pw.getByRole('region', { name: 'Специални �
 const nightRow = ({ page: pw, title }) => nightsSection(pw).getByRole('list', { name: /^Вечерите/ }).getByRole('listitem')
   .filter({ has: pw.getByText(title, { exact: true }) });
 
+/** What the Special nights section says came of a change: its status line that holds `text`. */
+const nightsSaid = ({ page: pw, text }) => nightsSection(pw).getByRole('status').filter({ hasText: text });
+
+/** Sign in to the admin panel on `backend`'s data (tests/backend.js) and open its Special nights section, loaded. */
+async function openNights({ page: pw, backend }) {
+  await openPage(pw, '/admin/', { backend: backend.url });
+  await signIn({ page: pw, password: backend.password });
+  await pw.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Специални вечери' }).click();
+  await expect(nightsSection(pw).getByRole('heading', { level: 1 })).toHaveText('Специални вечери');
+  await expect(nightsSection(pw).locator('[aria-busy="true"]')).toHaveCount(0);
+}
+
+/** `text` with every character a RegExp reads as an operator escaped, so a RegExp built from it matches it as it is. */
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** The open-now line in the header. */
 const headerStatus = pw => pw.getByRole('banner').getByRole('status');
 
@@ -247,6 +262,6 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
-  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

@@ -4,11 +4,10 @@
 // new one, an id keeps it, one left out is gone. Deleting a Cocktail or a Category drops it from every night that picked
 // it, in the same request.
 import { describe, expect, it } from 'vitest';
-import { addCategory, SCOTCH } from '../support/categories.ts';
-import { addCocktail, NEGRONI, TARATOR } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
 import {
+  addRegularMenu,
   addSpecialNight,
   adminSpecialNightList,
   asSent,
@@ -24,15 +23,10 @@ import {
 } from '../support/special-nights.ts';
 import { asAdmin, freshDatabase, type TestApi } from '../support/test-backend.ts';
 
-/** Tarator (Signature), a Negroni (Classic) and Scotch whisky on the regular menu, as an Admin adds them. */
-async function regularMenu(api: TestApi) {
-  return { tarator: await addCocktail(api, TARATOR), negroni: await addCocktail(api, NEGRONI), scotch: await addCategory(api, SCOTCH) };
-}
-
 describe("a Special night's menu", () => {
   it('comes with a new night, in the one form upload: each Own group and MenuItem gets an id, the Picks are kept as sent', async () => {
     const { api } = await asAdmin();
-    const { tarator, scotch } = await regularMenu(api);
+    const { tarator, scotch } = await addRegularMenu(api);
     const menu = {
       ownGroups: [{ ...newGroup('Potions', [newLine('Witch’s brew'), { ...newLine('Blood moon', null), hidden: true }]), servingSize: { bg: '50 ml', en: '50 ml' } }],
       picks: [cocktailPick(tarator.id, 800), categoryPick(scotch.id)],
@@ -62,7 +56,7 @@ describe("a Special night's menu", () => {
 
   it('is changed with the rest of the night: a group or item sent with its id stays that one, null makes a new one, one left out is gone', async () => {
     const { api } = await asAdmin();
-    const { tarator, negroni, scotch } = await regularMenu(api);
+    const { tarator, negroni, scotch } = await addRegularMenu(api);
     const night = await addSpecialNight(api, {
       ...HALLOWEEN,
       menu: { ownGroups: [newGroup('Potions', [newLine('Witch’s brew'), newLine('Blood moon')]), newGroup('Shots', [newLine('Ghost')])], picks: [cocktailPick(tarator.id)] },
@@ -89,7 +83,7 @@ describe("a Special night's menu", () => {
 
   it('may be emptied: a night is kept with no Own group and no Pick, a draft', async () => {
     const { api } = await asAdmin();
-    const { tarator } = await regularMenu(api);
+    const { tarator } = await addRegularMenu(api);
     const night = await addSpecialNight(api, { ...HALLOWEEN, menu: { ownGroups: [newGroup('Potions', [newLine('Ghost')])], picks: [cocktailPick(tarator.id)] } });
 
     const response = await putSpecialNight(api, night.id, { ...asSent(night), menu: EMPTY_MENU });
@@ -100,7 +94,7 @@ describe("a Special night's menu", () => {
 
   it('is copied by Duplicate: the same Own groups and MenuItems, the same Picks and Night prices', async () => {
     const { api, authorization } = await asAdmin();
-    const { tarator, scotch } = await regularMenu(api);
+    const { tarator, scotch } = await addRegularMenu(api);
     const night = await addSpecialNight(api, {
       ...HALLOWEEN,
       menu: { ownGroups: [newGroup('Potions', [newLine('Witch’s brew'), { ...newLine('Ghost', null), hidden: true }])], picks: [cocktailPick(tarator.id, 800), categoryPick(scotch.id)] },
@@ -116,7 +110,7 @@ describe("a Special night's menu", () => {
     /** Halloween with Potions (two items) and Tarator picked, and the regular menu it picks from. */
     async function withAMenu() {
       const { api } = await asAdmin();
-      const regular = await regularMenu(api);
+      const regular = await addRegularMenu(api);
       const night = await addSpecialNight(api, {
         ...HALLOWEEN,
         menu: { ownGroups: [newGroup('Potions', [newLine('Witch’s brew'), newLine('Blood moon')])], picks: [cocktailPick(regular.tarator.id)] },
@@ -222,7 +216,7 @@ describe('deleting from the regular menu', () => {
   /** Halloween picking Tarator, the Negroni and Scotch whisky; Party picking only the Negroni; Calm picking nothing. */
   async function threeNights() {
     const { api, authorization } = await asAdmin();
-    const { tarator, negroni, scotch } = await regularMenu(api);
+    const { tarator, negroni, scotch } = await addRegularMenu(api);
     const potions = newGroup('Potions', [newLine('Witch’s brew')]);
     const halloween = await addSpecialNight(api, {
       ...HALLOWEEN,
@@ -272,7 +266,7 @@ describe('deleting from the regular menu', () => {
       const db = await freshDatabase();
       const logged: unknown[] = [];
       const { api, authorization } = await asAdmin({ db, logger: { error: (_message, error) => void logged.push(error) } });
-      const { negroni, scotch } = await regularMenu(api);
+      const { negroni, scotch } = await addRegularMenu(api);
       for (const en of ['Party', 'Halloween', 'A calm night']) {
         await addSpecialNight(api, { ...HALLOWEEN, title: { bg: en, en }, menu: { ownGroups: [], picks: [cocktailPick(negroni.id), categoryPick(scotch.id)] } });
       }

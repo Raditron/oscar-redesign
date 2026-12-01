@@ -6,38 +6,18 @@
 // night on, so nothing reaches the guest site: tests/49-special-night-on.spec.js does (#49).
 //
 // Every test changes content, so each runs against a backend of its own (the privateBackend fixture, tests/backend.js).
-const { test, expect } = require('./backend');
+const { test, expect, nightLine, NEGRONI, idsOf } = require('./backend');
 const H = require('./helpers');
 
-const ADMIN = '/admin/';
-
-const section = page => page.getByRole('region', { name: 'Специални вечери' });
+/* the admin panel's Special nights section, a night's row in its list, what it says, and the way there */
+const { nightsSection: section, nightRow: row, nightsSaid: said, openNights } = H;
 const form = page => section(page).getByRole('form', { name: /специална вечер/ });
-const list = page => section(page).getByRole('list', { name: /^Вечерите/ });
-/** The row of the night whose Bulgarian title is `title`, exactly. */
-const row = ({ page, title }) => list(page).getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) });
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 /** One of the form's lists of Picks: «Авторски коктейли», «Класически коктейли» or «Категории». */
 const picked = ({ page, part }) => form(page).getByRole('list', { name: part, exact: true });
 /** The row of `name` in a list of Picks. */
 const pickRow = ({ page, part, name }) => picked({ page, part }).getByRole('listitem').filter({ hasText: name });
 
-/** A Negroni, a Classic cocktail, as the admin panel sends it (the seed has none). */
-const NEGRONI = {
-  slug: 'negroni', name: 'Negroni', signature: false, slogan: null, description: null,
-  ingredients: { bg: 'джин, Кампари, червен вермут', en: 'gin, Campari, red vermouth' },
-  baseSpirit: 'gin', volumeMl: 120, price: 900, accentColour: null, featured: false, hidden: false, position: 1
-};
 const HALLOWEEN = { title: { bg: 'Хелоуин', en: 'Halloween' } };
-
-/** Sign in to the panel on `backend`'s data and open its Special nights section. */
-async function openNights({ page, backend }) {
-  await H.openPage(page, ADMIN, { backend: backend.url });
-  await H.signIn({ page, password: backend.password });
-  await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Специални вечери' }).click();
-  await expect(section(page).getByRole('heading', { level: 1 })).toHaveText('Специални вечери');
-  await expect(section(page).locator('[aria-busy="true"]')).toHaveCount(0);
-}
 
 /**
  * Type a MenuItem into its group of fields (`item`): its name in both languages and its price, as typed. The Bulgarian
@@ -53,13 +33,6 @@ async function fillItem({ item, bg, en, price }) {
 async function pick({ page, from, name }) {
   await form(page).getByLabel(from, { exact: true }).selectOption({ label: name });
   await form(page).getByRole('button', { name: from === 'Коктейл от менюто' ? 'Добави коктейла' : 'Добави категорията' }).click();
-}
-
-/** The ids of the regular menu's Cocktails and Categories, by their names (a Category's Bulgarian one). */
-async function idsOf(backend) {
-  const cocktails = await backend.callAsAdmin({ path: '/admin/cocktails' });
-  const categories = await backend.callAsAdmin({ path: '/admin/categories' });
-  return Object.fromEntries([...cocktails.map(c => [c.name, c.id]), ...categories.map(c => [c.name.bg, c.id])]);
 }
 
 test.describe("the admin panel: a Special night's menu", () => {
@@ -266,7 +239,7 @@ test.describe('the guest site', () => {
   for (const lang of ['bg', 'en']) {
     const menu = H.page(lang, 'menu');
     test(`${menu.name}: a Special night with a menu changes nothing: the regular menu, none of the night's own lines`, async ({ page, privateBackend }) => {
-      const brew = { id: null, name: { bg: 'Вещерска отвара', en: 'Witch’s brew' }, note: null, price: 800, hidden: false };
+      const brew = nightLine('Вещерска отвара', 'Witch’s brew', 800);
       const tarator = (await privateBackend.callAsAdmin({ path: '/admin/cocktails' })).find(c => c.slug === 'tarator');
       await privateBackend.addSpecialNight({
         ...HALLOWEEN,

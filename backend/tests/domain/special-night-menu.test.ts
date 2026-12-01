@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { Category, DuplicateMenuItemError, type MenuItem, type MenuItemDetails } from '../../src/domain/categories/category.ts';
 import { BlankTextError, LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { InvalidMoneyError, Money } from '../../src/domain/shared/money.ts';
-import { Photo } from '../../src/domain/shared/photo.ts';
 import { Position } from '../../src/domain/shared/position.ts';
 import { Slug } from '../../src/domain/shared/slug.ts';
 import {
@@ -23,6 +22,7 @@ import {
 } from '../../src/domain/special-nights/special-night-menu.ts';
 import { SpecialNight } from '../../src/domain/special-nights/special-night.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
+import { bannerIn } from '../support/special-night-domain.ts';
 
 const EMPTY_MENU: SpecialNightMenuDetails = { ownGroups: [], picks: [] };
 const FIFTY_ML = LocalizedText.of({ bg: '50 ml', en: '50 ml' });
@@ -30,7 +30,7 @@ const FIFTY_ML = LocalizedText.of({ bg: '50 ml', en: '50 ml' });
 /** Halloween, with the menu given. */
 const halloween = (menu: SpecialNightMenuDetails) => ({
   details: { title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }), shortText: null, menu },
-  banner: Photo.of({ file: 'banner.webp', width: 1920, height: 640, alt: LocalizedText.of({ bg: 'Тикви', en: 'Pumpkins' }) }),
+  banner: bannerIn(),
 });
 
 /** A new MenuItem of an Own group (no id yet), named the same in both languages, shown to guests unless hidden. */
@@ -267,7 +267,7 @@ describe("a Special night's menu", () => {
 
       for (const refusal of [twice(pickedCocktail('tarator')), twice(pickedCategory('whisky'))]) {
         expect(refusal).toBeInstanceOf(DuplicatePickError);
-        expect(refusal).toMatchObject({ pick: 2 });
+        expect(refusal).toMatchObject({ index: 2 });
       }
       expect(SpecialNight.create(halloween({ ownGroups: [], picks: [pickedCocktail('same-id'), pickedCategory('same-id')] })).picks).toHaveLength(2);
     });

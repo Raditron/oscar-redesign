@@ -11,26 +11,13 @@ const H = require('./helpers');
 /** Another photo, to replace a Banner with: the site's storefront photo, 480 × 640. */
 const STOREFRONT = path.resolve(__dirname, '..', 'assets', 'img', 'storefront.webp');
 
-const ADMIN = '/admin/';
-
-const section = page => page.getByRole('region', { name: 'Специални вечери' });
+/* the admin panel's Special nights section, a night's row in its list, what it says, and the way there */
+const { nightsSection: section, nightRow: row, nightsSaid: said, openNights } = H;
 const form = page => section(page).getByRole('form', { name: /специална вечер/ });
 const list = page => section(page).getByRole('list', { name: /^Вечерите/ });
-/** The row of the night whose Bulgarian title is `title`, exactly. */
-const row = ({ page, title }) => list(page).getByRole('listitem').filter({ has: page.getByText(title, { exact: true }) });
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 
 /** Every Special night, as the backend has it for the admin: by Bulgarian title. */
 const stored = backend => backend.callAsAdmin({ path: '/admin/special-nights' });
-
-/** Sign in to the panel on `backend`'s data and open its Special nights section. */
-async function openNights({ page, backend }) {
-  await H.openPage(page, ADMIN, { backend: backend.url });
-  await H.signIn({ page, password: backend.password });
-  await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Специални вечери' }).click();
-  await expect(section(page).getByRole('heading', { level: 1 })).toHaveText('Специални вечери');
-  await expect(section(page).locator('[aria-busy="true"]')).toHaveCount(0);
-}
 
 /** Type a new night into the form: its title and short text in both languages, its Banner and the Banner's words. */
 async function fillNight({ page, title, shortText, banner = BANNER, alt }) {

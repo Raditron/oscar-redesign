@@ -7,16 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { Category, type MenuItemDetails } from '../../src/domain/categories/category.ts';
 import { Cocktail, type CocktailDetails } from '../../src/domain/cocktails/cocktail.ts';
 import { Volume } from '../../src/domain/cocktails/volume.ts';
-import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Money } from '../../src/domain/shared/money.ts';
 import { Photo } from '../../src/domain/shared/photo.ts';
 import { Position } from '../../src/domain/shared/position.ts';
 import { Slug } from '../../src/domain/shared/slug.ts';
 import { guestMenuOf, type GuestMenu } from '../../src/domain/special-nights/guest-menu.ts';
-import type { SpecialNightMenuDetails, OwnGroupDetails, Pick } from '../../src/domain/special-nights/special-night-menu.ts';
-import { SpecialNight } from '../../src/domain/special-nights/special-night.ts';
-
-const text = (en: string) => LocalizedText.of({ bg: en, en });
+import type { Pick } from '../../src/domain/special-nights/special-night-menu.ts';
+import { group, nightWith, text } from '../support/special-night-domain.ts';
 
 /** A Cocktail named `name`, a Signature one unless `signature` is false, at `price` cents, changed as `changes` say. */
 function cocktail(name: string, { signature = true, price = 1000, ...changes }: Partial<Omit<CocktailDetails, 'price'>> & { price?: number } = {}): Cocktail {
@@ -64,19 +61,11 @@ const item = (name: string, hidden = false): MenuItemDetails => ({ id: null, nam
 const category = (name: string, items: readonly MenuItemDetails[]) =>
   Category.create({ slug: Slug.parse(name.toLowerCase()), section: 'spirits', name: text(name), servingSize: null, position: Position.of(1), items });
 
-const group = (name: string, items: readonly MenuItemDetails[]): OwnGroupDetails => ({ id: null, name: text(name), servingSize: null, items });
 const pickOf = (picked: Cocktail | Category, nightPrice: number | null = null): Pick => ({
   kind: picked instanceof Cocktail ? 'cocktail' : 'category',
   id: picked.id,
   nightPrice: nightPrice === null ? null : Money.ofCents(nightPrice),
 });
-
-/** A night with the menu given. */
-const nightWith = (menu: SpecialNightMenuDetails) =>
-  SpecialNight.create({
-    details: { title: text('Halloween'), shortText: null, menu },
-    banner: Photo.of({ file: 'banner.webp', width: 1920, height: 640, alt: text('Pumpkins') }),
-  });
 
 /** Each part of the menu by its names, as guests read them, and each picked Cocktail with its price. */
 const named = (menu: GuestMenu) => ({

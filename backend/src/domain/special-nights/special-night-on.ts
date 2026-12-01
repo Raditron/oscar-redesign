@@ -10,8 +10,8 @@ import type { SpecialNight } from './special-night.ts';
  * a title over nothing, so a night is On only with something on its menu (#46). Whether by switching on or by saving,
  * it is told in the same words.
  */
-export class EmptyMenuError extends DomainError {
-  override readonly name = 'EmptyMenuError';
+export class SpecialNightMenuEmptyError extends DomainError {
+  override readonly name = 'SpecialNightMenuEmptyError';
 
   constructor() {
     super('A special night that is on needs something on its menu: a line of its own, or a cocktail or a category picked from the regular menu.');
@@ -36,15 +36,23 @@ export function menuHasALine({ night, ...regular }: { readonly night: SpecialNig
   return night.ownGroups.some((group) => group.items.length > 0) || night.picks.some(onTheRegularMenu(regular));
 }
 
-/** Refuses, with EmptyMenuError, a night to be On whose menu has no line (menuHasALine). */
+/** Refuses, with SpecialNightMenuEmptyError, a night to be On whose menu has no line (menuHasALine). */
 export function refuseEmptyMenu(given: { readonly night: SpecialNight } & RegularMenuIds): void {
-  if (!menuHasALine(given)) throw new EmptyMenuError();
+  if (!menuHasALine(given)) throw new SpecialNightMenuEmptyError();
 }
 
-/**
- * Refuses, with SpecialNightOnError, to delete the night that is On: `idOn` is the id the On pointer names, or null
- * when none is. Another night, or one that is off, may go.
- */
-export function refuseDeletingTheNightOn({ night, idOn }: { readonly night: SpecialNight; readonly idOn: string | null }): void {
-  if (night.id === idOn) throw new SpecialNightOnError();
+/** The night asked about, and the id the On pointer names: that of the night that is On, or null when none is. */
+export interface NightAndPointer {
+  readonly night: SpecialNight;
+  readonly idOn: string | null;
+}
+
+/** Whether the night is the one that is On: the one the On pointer names. */
+export function isOn({ night, idOn }: NightAndPointer): boolean {
+  return night.id === idOn;
+}
+
+/** Refuses, with SpecialNightOnError, to delete the night that is On (isOn). Another night, or one that is off, may go. */
+export function refuseDeletingTheNightOn(given: NightAndPointer): void {
+  if (isOn(given)) throw new SpecialNightOnError();
 }

@@ -202,6 +202,19 @@ const switchOn = ({ backend, night }) => backend.callAsAdmin({ method: 'POST', p
 /** The English titles of the nights `backend` says are on. */
 const titlesOn = async backend => (await backend.callAsAdmin({ path: '/admin/special-nights' })).filter(n => n.on).map(n => n.title.en);
 
+/** A Negroni, a Classic cocktail, as the admin panel sends it (the seed has none), for a night to pick. */
+const NEGRONI = {
+  slug: 'negroni', name: 'Negroni', signature: false, slogan: null, description: null,
+  ingredients: { bg: 'джин, Кампари, червен вермут', en: 'gin, Campari, red vermouth' },
+  baseSpirit: 'gin', volumeMl: 120, price: 900, accentColour: null, featured: false, hidden: false, position: 1
+};
+/** The ids of `backend`'s Cocktails and Categories, by their names (a Category's Bulgarian one), for a night to pick. */
+async function idsOf(backend) {
+  const cocktails = await backend.callAsAdmin({ path: '/admin/cocktails' });
+  const categories = await backend.callAsAdmin({ path: '/admin/categories' });
+  return Object.fromEntries([...cocktails.map(c => [c.name, c.id]), ...categories.map(c => [c.name.bg, c.id])]);
+}
+
 const test = base.extend({
   /** A backend of this test's own (see startBackend), stopped when the test ends. Only a test that names it
    *  starts one; it gets its own time limit, room to start and to stop on a busy machine. */
@@ -218,5 +231,5 @@ const test = base.extend({
 
 module.exports = {
   test, expect, suiteTime, sharedBackendUrl, closedBackendUrl, startBackend, BANNER, BANNER_ALT,
-  nightLine, plainNight, switchOn, titlesOn
+  nightLine, plainNight, switchOn, titlesOn, NEGRONI, idsOf
 };

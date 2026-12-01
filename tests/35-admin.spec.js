@@ -20,7 +20,7 @@ const signInForm = page => page.getByRole('form', { name: 'Вход' });
 const eventsSection = page => page.getByRole('region', { name: 'Събития' });
 const eventForm = page => page.getByRole('form', { name: /събитие/ });
 
-const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegExp } = H;
 /**
  * What an event's row in the list reads before its buttons, one part per line: its date and weekday, the Bulgarian
  * title, the English title, the entry fee.

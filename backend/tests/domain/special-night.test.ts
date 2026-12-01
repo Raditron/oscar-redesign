@@ -5,9 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Money } from '../../src/domain/shared/money.ts';
-import { Photo } from '../../src/domain/shared/photo.ts';
+import type { Photo } from '../../src/domain/shared/photo.ts';
 import { BannerRequiredError, SpecialNight, type SpecialNightDetails } from '../../src/domain/special-nights/special-night.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
+import { bannerIn } from '../support/special-night-domain.ts';
 
 const HALLOWEEN: SpecialNightDetails = {
   title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }),
@@ -15,9 +16,8 @@ const HALLOWEEN: SpecialNightDetails = {
   menu: { ownGroups: [], picks: [] },
 };
 
-/** A Banner in the file named `file`, 1920 × 640. */
-const banner = (file = '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp') =>
-  Photo.of({ file, width: 1920, height: 640, alt: LocalizedText.of({ bg: 'Тикви на бара', en: 'Pumpkins on the bar' }) });
+/** A Banner in the file named `file`, in a file named as the backend names one unless given. */
+const banner = (file = '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp') => bannerIn(file);
 
 describe('SpecialNight', () => {
   describe('when created', () => {

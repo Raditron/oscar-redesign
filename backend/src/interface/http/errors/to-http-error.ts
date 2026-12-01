@@ -20,7 +20,7 @@ import {
 import { DomainError } from '../../../domain/shared/domain-error.ts';
 import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
 import { UnknownOwnGroupError, UnknownOwnItemError, UnknownPickError } from '../../../domain/special-nights/special-night-menu.ts';
-import { EmptyMenuError, SpecialNightOnError } from '../../../domain/special-nights/special-night-on.ts';
+import { SpecialNightMenuEmptyError, SpecialNightOnError } from '../../../domain/special-nights/special-night-on.ts';
 import { BannerRequiredError } from '../../../domain/special-nights/special-night.ts';
 import { HttpError } from './http-error.ts';
 
@@ -67,7 +67,7 @@ export function toHttpError(error: unknown): HttpError | undefined {
   if (error instanceof BannerRequiredError) return new HttpError(409, { code: 'BANNER_REQUIRED', message: error.message });
   // DomainErrors too (#49): what may be On clashes with the nights as they are. A night with nothing on its menu, switched
   // on or saved while it is on; and the night that is on, deleted.
-  if (error instanceof EmptyMenuError) return new HttpError(409, { code: 'SPECIAL_NIGHT_MENU_EMPTY', message: error.message });
+  if (error instanceof SpecialNightMenuEmptyError) return new HttpError(409, { code: 'SPECIAL_NIGHT_MENU_EMPTY', message: error.message });
   if (error instanceof SpecialNightOnError) return new HttpError(409, { code: 'SPECIAL_NIGHT_ON', message: error.message });
   // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
   // understood and the values are fine, but they clash with what is already kept, which is a conflict.

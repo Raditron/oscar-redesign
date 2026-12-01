@@ -39,12 +39,6 @@ export function createHttpApp(options: HttpAppOptions): Express {
 }
 
 /**
- * Guests' content can change at any moment from the admin panel, and an Admin checks a save by reloading the site.
- * So a browser (or a cache on the way) may keep a public answer but must ask again before every use. With the ETag
- * Express puts on every answer, asking again costs a 304 with no body while nothing has changed. Set on the /public
- * prefix, so every public route gets it without saying so.
- */
-/**
  * What the admin panel reads is for the Admin who asked alone: the bar's content as it is being changed, a Special night
  * guests can't see yet (its preview, #50). So no browser or cache on the way may keep any answer under /admin, let
  * through or refused: the next read asks the backend afresh. Set on the /admin prefix, before the guard, so every admin
@@ -55,6 +49,12 @@ const keepNoCopy: RequestHandler = (_request, response, next) => {
   next();
 };
 
+/**
+ * Guests' content can change at any moment from the admin panel, and an Admin checks a save by reloading the site.
+ * So a browser (or a cache on the way) may keep a public answer but must ask again before every use. With the ETag
+ * Express puts on every answer, asking again costs a 304 with no body while nothing has changed. Set on the /public
+ * prefix, so every public route gets it without saying so.
+ */
 const checkBackOnEveryLoad: RequestHandler = (_request, response, next) => {
   response.set('Cache-Control', 'no-cache');
   next();

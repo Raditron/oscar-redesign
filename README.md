@@ -70,25 +70,28 @@ While one is on, a strip across the top of every section says so, with a button 
 «Преглед» on any night shows it on the menu page, in a new tab, as guests would see it (#50, above). No page links
 to it, it carries `noindex`
 and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
-signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the
-password again and keeps what was typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
+signs in; the session lasts 8 hours and ends with «Изход» or when the tab is closed. «Изход» signs out the panel's
+own tab only: a tab «Преглед» opened keeps its own copy of the session, signed in until it is closed or the 8 hours
+are up, so close it too. When the session runs out mid-edit the panel asks for the password again and keeps what was
+typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
 backend's address from `js/config.js`, like the pages. Its page, stylesheet and script are in `admin/`, apart from the
 public pages' files.
 
 ### What a guest's browser asks for
 
-The site's own files (the fonts are self-hosted too) and the content, cocktail photos included, from the site's own
-backend. Nothing from anyone else: no CDN, no web fonts, no analytics.
+The site's own files (the fonts are self-hosted too) and the content, cocktail photos and special nights' banners
+included, from the site's own backend. Nothing from anyone else: no CDN, no web fonts, no analytics.
 
 ### Without JavaScript, or without the backend
 
-All the content that comes from the backend (the events, the venue settings, the menu's categories and the cocktails)
-loads late, after the page, and only through the script. Without JavaScript, when the backend can't be reached,
-answers with an error or hasn't answered within 10 seconds, or while no address is set, each part of the page that
-shows it says the content isn't available and gives the reservation phone, +359 899 666 633: the one data value the
-HTML keeps on purpose, so a guest can always reach the bar. While the content is on its way nothing stands in for
-it (no spinner, no placeholder). When it lands, it pushes the page below it down: the gig list adds up to three rows.
-That is a known limit. Room kept for the rows would leave a gap, or close with the opposite jump, whenever nothing is
+All the content that comes from the backend (the events, the venue settings, the menu's categories, the cocktails and
+the special night that's on, if one is) loads late, after the page, and only through the script. Without JavaScript,
+when the backend can't be reached, answers with an error or hasn't answered within 10 seconds, or while no address is
+set, each part of the page that shows it says the content isn't available and gives the reservation phone,
++359 899 666 633: the one data value the HTML keeps on purpose, so a guest can always reach the bar. While the content
+is on its way nothing stands in for it (no spinner, no placeholder); on the menu page the regular menu's own words wait
+in their places, unseen, until the page knows whether a special night is on (above, up to 10 seconds). When the
+content lands, it pushes the page below it down: the gig list adds up to three rows. That is a known limit. Room kept for the rows would leave a gap, or close with the opposite jump, whenever nothing is
 upcoming. The venue settings' values (the open-now line, the phone, the address …) keep their place while they load,
 so nothing moves when they land, and stay empty when they can't be had. Chromium and Firefox keep what the guest is
 reading in place; Safari doesn't. A link to a part of the page (`/#visit`) holds its place in every browser.

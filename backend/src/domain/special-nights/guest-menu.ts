@@ -1,6 +1,6 @@
 // A Special night's menu as guests see it (#48): a rule about the night and the regular menu at once, which neither can
 // answer alone, so a plain function beside the aggregate, given the night and the regular menu as it is now.
-import type { Category } from '../categories/category.ts';
+import { itemsShownToGuests, type Category } from '../categories/category.ts';
 import type { Cocktail } from '../cocktails/cocktail.ts';
 import type { Money } from '../shared/money.ts';
 import type { OwnGroup, Pick, PickKind } from './special-night-menu.ts';
@@ -56,7 +56,7 @@ export function guestMenuOf({ night, cocktails, categories }: {
     .map(({ pick, found }) => ({ cocktail: found, price: pick.nightPrice ?? found.price }));
   return {
     ownGroups: night.ownGroups
-      .map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden) }))
+      .map((group) => ({ ...group, items: itemsShownToGuests(group.items) }))
       .filter((group) => group.items.length > 0),
     signatureCocktails: shownCocktails.filter(({ cocktail }) => cocktail.signature),
     classicCocktails: shownCocktails.filter(({ cocktail }) => !cocktail.signature),

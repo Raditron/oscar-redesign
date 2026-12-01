@@ -184,7 +184,7 @@ const sectionList = ({ page, name }) => categoriesSection(page).getByRole('list'
 /** A category's row in its section's list, by its Bulgarian name. */
 const categoryRow = ({ page, section, name }) => sectionList({ page, name: section }).getByRole('listitem').filter({ hasText: name });
 const categoryForm = page => categoriesSection(page).getByRole('form', { name: /категория/ });
-const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const { escapeRegExp } = H;
 /** One of the category's items in the form, by the Bulgarian name it had when the form was opened. */
 const itemGroup = ({ page, name }) => categoryForm(page).getByRole('group', { name: new RegExp(`^\\d+\\. ${escapeRegExp(name)}$`) });
 const said = page => categoriesSection(page).getByRole('status');

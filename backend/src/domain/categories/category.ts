@@ -71,11 +71,12 @@ export interface CategoryDetails {
 }
 
 /**
- * One line of a Category, as anyone outside the Category sees it: read-only. It exists only inside its Category,
- * which creates, changes, orders and removes its items, so the Category's rules hold for every change.
+ * One line of a Category, or of a Special night's Own group, as anyone outside it sees it: read-only. It exists only
+ * inside the Category (or Own group) that holds it, which creates, changes, orders and removes its items, so its rules
+ * hold for every change.
  */
 export interface MenuItem {
-  /** Which item it is, the same for as long as it is in its Category. */
+  /** Which item it is, the same for as long as it is in its Category (or Own group). */
   readonly id: string;
   readonly name: LocalizedText;
   readonly note: LocalizedText | null;
@@ -113,6 +114,14 @@ export function itemsKept({ current, given, unknown }: {
     if (!ids.has(item.id)) throw unknown(item.id, index);
     return menuItem(item.id, item);
   });
+}
+
+/**
+ * What guests see of a list of MenuItems: those that aren't hidden, in the bar's order. A Category's rule, exported so
+ * that a Special night's Own groups show theirs by it too.
+ */
+export function itemsShownToGuests(items: readonly MenuItem[]): readonly MenuItem[] {
+  return items.filter((item) => !item.hidden);
 }
 
 /** How a Category refuses an item id it doesn't have. */
@@ -207,7 +216,7 @@ export class Category {
 
   /** What guests see: the MenuItems that aren't hidden, in the bar's order. */
   itemsShownToGuests(): readonly MenuItem[] {
-    return this.items.filter((item) => !item.hidden);
+    return itemsShownToGuests(this.items);
   }
 
   /**

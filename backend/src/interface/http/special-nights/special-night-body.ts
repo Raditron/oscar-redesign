@@ -63,7 +63,7 @@ function picksItCanHave(picks: readonly Pick[], context: z.core.$RefinementCtx<r
     if (error instanceof NightPriceOnCategoryError) {
       context.addIssue({ code: 'custom', message: error.message, input: picks, path: [error.pick, 'nightPrice'] });
     } else if (error instanceof DuplicatePickError) {
-      context.addIssue({ code: 'custom', message: error.message, input: picks, path: [error.pick, 'id'] });
+      context.addIssue({ code: 'custom', message: error.message, input: picks, path: [error.index, 'id'] });
     } else {
       throw error;
     }

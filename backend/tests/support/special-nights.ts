@@ -1,7 +1,8 @@
 // Special nights for the tests, added and read back through the admin API, the way the admin panel does: never written
 // to or read from the database directly.
 import type { Test } from 'supertest';
-import type { AdminMenuItem } from './categories.ts';
+import { addCategory, SCOTCH, type AdminMenuItem } from './categories.ts';
+import { addCocktail, NEGRONI, TARATOR } from './cocktails.ts';
 import { expectStatus } from './expect-status.ts';
 import { testImage } from './images.ts';
 import { withDetails, type PhotoJson, type SentPhoto } from './photos.ts';
@@ -54,6 +55,18 @@ export const cocktailPick = (id: string, nightPrice: number | null = null): Pick
 
 /** A Pick of the Category with that id. */
 export const categoryPick = (id: string): PickJson => ({ kind: 'category', id, nightPrice: null });
+
+/** A night of its own, named the same in both languages, with one line of its own unless its menu is given. */
+export const nightNamed = (en: string, menu: object = { ownGroups: [newGroup('Potions', [newLine('Witch’s brew')])], picks: [] }) => ({
+  title: { bg: en, en },
+  shortText: null,
+  menu,
+});
+
+/** Tarator (Signature), a Negroni (Classic) and Scotch whisky on the regular menu, as an Admin adds them, for a night to pick. */
+export async function addRegularMenu(api: TestApi) {
+  return { tarator: await addCocktail(api, TARATOR), negroni: await addCocktail(api, NEGRONI), scotch: await addCategory(api, SCOTCH) };
+}
 
 /** The alt text of Halloween's Banner. */
 export const HALLOWEEN_ALT = { bg: 'Тикви и свещи на бара', en: 'Pumpkins and candles on the bar' };

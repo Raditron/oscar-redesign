@@ -6,7 +6,8 @@
    tests point the panel at backends of their own that way, as they do the public pages; never a URL parameter).
 
    The session token lives in sessionStorage, so closing the tab signs out, and goes with every admin call as a Bearer
-   header. When the backend refuses it (the 8-hour session is over, or the password has been changed), the panel asks
+   header. A tab «Преглед» opens (#50) gets a copy of its own, which «Изход» here doesn't clear: it lasts until that tab
+   is closed or the session is over. When the backend refuses it (the 8-hour session is over, or the password has been changed), the panel asks
    for the password again over what is on screen, and the call that was refused goes through once signed in, so nothing
    typed is lost.
 
@@ -44,9 +45,18 @@
      moveButton({ direction, name, disabled, onClick })  an up or down arrow for a row of a list in the bar's order
      focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
      savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
+     moveInList({ list, one, by, show, rowAt })  a row of a list in a form moved up (-1) or down (1), drawn again,
+                                             the focus kept on its arrows
+     removeFromList({ list, one, show, focusAt, none })  a row of a list in a form taken out, drawn again, the focus
+                                             on the row now in its place, or on `none` once the list is empty
+     rowControls({ removeLabel, move, remove })  a list row's <legend>, up / down arrows and remove button: returns
+                                             them with name({ legend, name }) and place({ index, count })
+     inputField({ id, label, value, lang, inputMode, hint, onInput })  a list row's text box with its label and error
+                                             line → { field, input }
      uploadBody({ details, file, alt })      details with a photo, as one form upload (FormData) for callAsAdmin
-     photoPreview({ input, img, current, withPhoto })  a photo's file box and its preview: the file chosen, or else the
-                                             photo the item has; returns show(), to call when the form takes another
+     photoThumbnail({ input, img, current, withPhoto })  a photo's file box and its thumbnail: the file chosen, or
+                                             else the photo the item has; returns show(), to call when the form takes
+                                             another
      uploadRefusal({ res, words })           what to say under the file box of an upload the backend refused, or ''
      menuItemsEditor({ list, addButton, idPrefix })  the rows of a list of MenuItems in a form (a Category's items; a
                                              Special night's own group's): show(items), body(), toFix(path),
@@ -366,12 +376,12 @@
   }
 
   /**
-   * A photo's file box and its preview: `img` shows the file chosen in `input`, or else the photo the item in the form
-   * has (`current()`: its { path } as the backend gives it, or nothing). While there is neither, the preview's <figure>
+   * A photo's file box and its thumbnail: `img` shows the file chosen in `input`, or else the photo the item in the form
+   * has (`current()`: its { path } as the backend gives it, or nothing). While there is neither, the thumbnail's <figure>
    * and `withPhoto` (what only a photo needs: its alt text) are hidden. Choosing a file shows it; returns show(), to
    * call whenever the form takes another item.
    */
-  function photoPreview({ input, img, current, withPhoto }) {
+  function photoThumbnail({ input, img, current, withPhoto }) {
     let chosenUrl = '';
     function show() {
       if (chosenUrl) { URL.revokeObjectURL(chosenUrl); chosenUrl = ''; }
@@ -825,6 +835,7 @@
 
   // [#39 venue] the Venue section: opening hours, happy hour, contacts
   {
+    // (#48 added aria-busy on the form while it loads, so a test, or a screen reader, knows when the section is ready)
     /* One form for the bar's venue settings, as GET /admin/venue-settings gives them and PUT replaces them whole:
        weeklySchedule { monday: { opensAt, closesAt } or null when closed, … }, happyHour { from, to, discountPercent },
        contacts { reservationPhone, generalEmail, eventsEmail, eventsPhone, address { bg, en }, mapsUrl,
@@ -1010,6 +1021,8 @@
 
   // [#40 categories] the Categories section: shots, sets and spirits, and their items
   {
+    // (#48 moved the items in the form to the shared menuItemsEditor, with bothOrNone and missingHalf, which a Special
+    // night's own groups use too: what the admin sees and sends is as before)
     /* A category, as GET /admin/categories lists them (in the menu's order):
          { id, slug, section: 'shots' | 'sets' | 'spirits', name: { bg, en }, servingSize: { bg, en } | null, position,
            items: [{ id, name: { bg, en }, note: { bg, en } | null, price: cents | null, hidden }] }
@@ -1290,6 +1303,9 @@
 
   // [#41 cocktails] the Cocktails section
   {
+    // (#47 moved the photo's thumbnail, the form upload, the refused upload's words and the bilingual fields to the
+    // shared photoThumbnail, uploadBody, uploadRefusal and bilingualFields, which a Special night's Banner uses too:
+    // what the admin sees and sends is as before)
     /* GET /admin/cocktails lists every cocktail, hidden ones too: the signature ones in the bar's order (the menu's, the
        carousel's, the home page index's), then (#45) the classic ones in theirs (the menu's classics section):
          [{ id, slug, name, signature, slogan, description, ingredients: { bg, en }, baseSpirit, volumeMl, price,
@@ -1370,7 +1386,7 @@
     ck.slug.addEventListener('input', () => { slugTyped = ck.slug.value !== ''; });
 
     /* ---- the photo: the one chosen, or the one the cocktail has, shown as the site shows it ---- */
-    const showPhoto = photoPreview({ input: ck.file, img: preview, current: () => editing && editing.photo, withPhoto: $('#ck-alt') });
+    const showPhoto = photoThumbnail({ input: ck.file, img: preview, current: () => editing && editing.photo, withPhoto: $('#ck-alt') });
 
     /** Put the form in "change this cocktail" mode with what it holds, or back to an empty new one (null). */
     function showInForm(cocktail) {
@@ -1676,8 +1692,8 @@
        if any, once the admin says yes to the swap; «Изключи» switches it off (…/off). One night is on at a time; one
        with nothing on its menu can't be, and the one that is can't be deleted (its «Изтрий» is off, and says why) nor
        saved with nothing on its menu. While one is on, the strip across the top of every section says so, with its own
-       «Изключи» ([#49 special night strip] in admin/index.html): the list, loaded at sign-in and after every change here,
-       says which night is on.
+       «Изключи» ([#49 special night strip], below and in admin/index.html and admin.css): the list, loaded at sign-in
+       and after every change here, says which night is on.
        Previewing (#50): «Преглед» opens the menu page in a new tab, showing the night as guests would see it were it on,
        whether it is or not; the page reads it with the panel's Session (GET /admin/special-nights/:id/preview).
        The menu (#48) is saved with the rest of the night, whole, as the backend keeps it: its own groups, each with its
@@ -1707,7 +1723,7 @@
     let editing = null;
 
     /* ---- the Banner: the one chosen, or the one the night has, shown whole ---- */
-    const showBanner = photoPreview({ input: field.file, img: $('#sn-preview'), current: () => editing && editing.banner, withPhoto: $('#sn-alt') });
+    const showBanner = photoThumbnail({ input: field.file, img: $('#sn-banner-thumb'), current: () => editing && editing.banner, withPhoto: $('#sn-alt') });
 
     /* ---- the bar's menu, as last loaded: what can be picked, by kind of pick ('cocktail', 'category'), then by id ---- */
     const NONE_LOADED = () => ({ cocktail: new Map(), category: new Map() });
@@ -2130,19 +2146,6 @@
     let nightOn = null;
     let switching = false;
 
-    /**
-     * The strip across the top of every section: shown while a night is on, naming it, with its own «Изключи»; hidden
-     * while none is, and on signing out (null).
-     */
-    const strip = $('.ad-on');
-    function showStrip(night) {
-      strip.hidden = !night;
-      $('#night-on-err').textContent = '';
-      if (!night) return;
-      strip.querySelector('[data-night-on]').textContent = `„${night.title.bg}“`;
-      strip.querySelector('[data-switch-off] .vh').textContent = ` „${night.title.bg}“`;
-    }
-
     /** What to say of a switch, `way` 'on' or 'off', that the backend didn't make. */
     function whyNotSwitched({ res, night, way }) {
       if (codeOf(res) === 'SPECIAL_NIGHT_MENU_EMPTY') return `„${night.title.bg}“ не е включена: ${EMPTY_ON}`;
@@ -2192,6 +2195,22 @@
       loadNights();
     }
 
+    // [#49 special night strip] the strip across the top of every section while a night is on (its HTML and CSS are in
+    // blocks of the same name). It stays in this section's block: it shows the night the list says is on (nightOn), and
+    // its «Изключи» is this section's switchNight, the list loaded again after it
+    /**
+     * The strip across the top of every section: shown while a night is on, naming it, with its own «Изключи»; hidden
+     * while none is, and on signing out (null).
+     */
+    const strip = $('.ad-on');
+    function showStrip(night) {
+      strip.hidden = !night;
+      $('#night-on-err').textContent = '';
+      if (!night) return;
+      strip.querySelector('[data-night-on]').textContent = `„${night.title.bg}“`;
+      strip.querySelector('[data-switch-off] .vh').textContent = ` „${night.title.bg}“`;
+    }
+
     // The strip's «Изключи», from whichever section is on screen. Once the night is off the strip goes, and the button
     // with it: the line after the strip says so, and the keyboard goes on from the section's heading
     strip.querySelector('[data-switch-off]').addEventListener('click', async () => {
@@ -2210,6 +2229,7 @@
       if (heading) { heading.tabIndex = -1; heading.focus(); }
       loadNights();
     });
+    // [/#49 special night strip]
 
     /* ---- previewing a night (#50) ---- */
     /**

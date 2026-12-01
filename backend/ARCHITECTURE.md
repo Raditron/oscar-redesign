@@ -734,12 +734,16 @@ guest Special night (#49)  { title, shortText, banner (as above),
   the same code (`interface/http/menu-items/`, `infrastructure/mongo/menu-item-document.ts`). An id the night doesn't have depends on the
   night as saved, so the night refuses it when it is edited (`UnknownOwnGroupError`, `UnknownOwnItemError`, each
   saying which group and which item) and `toHttpError` puts it on that id. A group's id is its part's anchor on the
-  menu page (#49), so the guest JSON gives it.
+  menu page (#49), so the guest JSON gives it. That is on purpose: the id is random, opens nothing without a Session,
+  and stays the same across edits, so a link to a group (`/mainmenu/#<id>`, carried by the language switch too) keeps
+  working while the group is on the night. The admin and guest JSON write a group with one helper (`ownGroupJson`,
+  given how to write a MenuItem); the stored document has its own, in its layer.
 - **A Pick is `{ kind, id, nightPrice }`**: a `PickRef` (`{ kind, id }`, which Cocktail or Category it is of, which
   also names it on the night, since a night picks each one once) and its Night price. One shape for both kinds, so the one rule about a Night price is a refusal
   of its own, not a field left out: a Night price on a picked Category is 400 on that Pick's `nightPrice`
   (`NightPriceOnCategoryError`, which the schema asks of the domain), and a negative one too (it is Money). The same
-  Cocktail or Category picked twice is 400 on the second one's `id` (`DuplicatePickError`). The Picks are kept by id,
+  Cocktail or Category picked twice is 400 on the second one's `id` (`DuplicatePickError`, a `RepeatedIdError` by the
+  same rule `refuseRepeatedIds`, a Pick named by its kind and its id). The Picks are kept by id,
   in the Admin's order; the guests' order of the parts is fixed (below), so the Admin's order matters only within a
   part.
 - **A night never points at something gone.** Before a night is saved, the service asks the Cocktails' and the
@@ -761,7 +765,8 @@ guest Special night (#49)  { title, shortText, banner (as above),
     the thing, as above. Both need the delete and that night's save at once, and show on reload.
 - **The Guest menu** (the glossary's word) is computed in the domain, by `guestMenuOf({ night, cocktails, categories })`
   (`domain/special-nights/guest-menu.ts`), given the night and the regular menu as it is now, every Cocktail and
-  Category, hidden ones included: its Own groups with only their shown MenuItems (a group with none left out); the
+  Category, hidden ones included: its Own groups with only their shown MenuItems (by the Category's own rule,
+  `itemsShownToGuests`, which `category.ts` exports; a group with none left out); the
   picked Signature cocktails, then the picked Classic ones, each `{ cocktail, price }`, the Cocktail itself and its
   Night price or else its own; then the picked Categories, the Category itself (so its hidden MenuItems stay hidden by
   `itemsShownToGuests`), one with nothing to show left out. A hidden Cocktail and a Pick of something gone are left
@@ -792,12 +797,14 @@ guest Special night (#49)  { title, shortText, banner (as above),
   - *A night is on only with a line on its menu* (`menuHasALine`, `refuseEmptyMenu`): a MenuItem of an Own group,
     hidden or not, or a Pick of a Cocktail or Category the regular menu has now, hidden there or not. A Pick of
     something gone doesn't count: a drop that failed half-way can leave a night naming it, and that is no line. With
-    none, switching on is 409 `SPECIAL_NIGHT_MENU_EMPTY` (`EmptyMenuError`), and so is saving the night that is on
-    with none, in the same words (the owner's decision); a night that is off may be saved empty, a draft. Deleting a
-    Cocktail or Category that empties the night that is on leaves it on (the drop is silent), and guests see its
-    Banner and title over an empty menu.
+    none, switching on is 409 `SPECIAL_NIGHT_MENU_EMPTY` (`SpecialNightMenuEmptyError`), and so is saving the night
+    that is on with none, in the same words (the owner's decision); a night that is off may be saved empty, a draft.
+    Deleting a Cocktail or Category that empties the night that is on leaves it on (the drop is silent), and guests
+    see its Banner and title over an empty menu.
   - *The night that is on can't be deleted* (`refuseDeletingTheNightOn`): 409 `SPECIAL_NIGHT_ON`
     (`SpecialNightOnError`), until it is switched off. It can be changed, and the change is what guests read next.
+  - *Which night is on* is one rule (`isOn`: the night the On pointer names), used by the admin list's `on`, by a save
+    (whether the night saved is on) and by the delete refusal above.
   - Each check and the write after it are two steps, as for a slug, with no transaction or lock to hold them together
     (one Admin is assumed), so two requests at the very same moment, from two tabs, can each pass its check before the
     other writes. A night deleted as it is switched on can leave the pointer naming a night that isn't there: the

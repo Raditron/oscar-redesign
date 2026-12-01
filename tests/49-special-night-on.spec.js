@@ -10,11 +10,11 @@
 //
 // Every test switches a night on, so each runs against a backend of its own (the privateBackend fixture,
 // tests/backend.js): on the shared one it would show on every other spec's menu page.
-const { test, expect, BANNER_ALT, nightLine: line, plainNight, switchOn, titlesOn } = require('./backend');
+const { test, expect, BANNER_ALT, nightLine: line, plainNight, switchOn, titlesOn, NEGRONI, idsOf } = require('./backend');
 const H = require('./helpers');
 
-/* the admin panel's Special nights section, and a night's row in its list */
-const { nightsSection: section, nightRow: row } = H;
+/* the admin panel's Special nights section, a night's row in its list, what it says, and the way there */
+const { nightsSection: section, nightRow: row, nightsSaid: said, openNights } = H;
 
 const ADMIN = '/admin/';
 
@@ -31,22 +31,10 @@ const WORDS = {
   }
 };
 
-/** A Negroni, a Classic cocktail, as the admin panel sends it (the seed has none). */
-const NEGRONI = {
-  slug: 'negroni', name: 'Negroni', signature: false, slogan: null, description: null,
-  ingredients: { bg: 'джин, Кампари, червен вермут', en: 'gin, Campari, red vermouth' },
-  baseSpirit: 'gin', volumeMl: 120, price: 900, accentColour: null, featured: false, hidden: false, position: 1
-};
 const HALLOWEEN = {
   title: { bg: 'Хелоуин', en: 'Halloween' },
   shortText: { bg: 'DJ от 22:00, дрескод черно', en: 'DJ from 22:00, dress code black' }
 };
-/** The ids of the regular menu's Cocktails and Categories, by their names (a Category's Bulgarian one). */
-async function idsOf(backend) {
-  const cocktails = await backend.callAsAdmin({ path: '/admin/cocktails' });
-  const categories = await backend.callAsAdmin({ path: '/admin/categories' });
-  return Object.fromEntries([...cocktails.map(c => [c.name, c.id]), ...categories.map(c => [c.name.bg, c.id])]);
-}
 
 /**
  * Halloween, with every part of a menu: an own group «Отвари» (50 ml) with a line at 8 €, one whose price isn't
@@ -73,18 +61,8 @@ async function addHalloween(backend) {
 }
 
 /* ---- the admin panel ---- */
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 /** The strip across the top of every admin page while a night is on. */
 const strip = page => page.getByRole('banner').getByRole('region', { name: 'Включената вечер' });
-
-/** Sign in to the panel on `backend`'s data and open its Special nights section. */
-async function openNights({ page, backend }) {
-  await H.openPage(page, ADMIN, { backend: backend.url });
-  await H.signIn({ page, password: backend.password });
-  await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Специални вечери' }).click();
-  await expect(section(page).getByRole('heading', { level: 1 })).toHaveText('Специални вечери');
-  await expect(section(page).locator('[aria-busy="true"]')).toHaveCount(0);
-}
 
 /* ---- the menu page ---- */
 const catbar = ({ page, lang }) => page.getByRole('navigation', { name: WORDS[lang].cats });
@@ -94,7 +72,7 @@ async function openMenu({ page, backend, lang, hash = '' }) {
   await H.waitUntilFilled(page);
 }
 /** Exactly these words, as the eye reads them: in capitals where the display face sets them so. */
-const exactly = words => new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+const exactly = words => new RegExp(`^${H.escapeRegExp(words)}$`, 'i');
 
 /** The main part of the page as assistive technology reads it, to compare the page with itself. */
 const readAloud = page => page.getByRole('main').ariaSnapshot();

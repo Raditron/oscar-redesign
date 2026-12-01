@@ -65,15 +65,16 @@ export class UnknownPickError extends DomainError {
   }
 }
 
-/** The same Cocktail, or the same Category, picked twice. */
-export class DuplicatePickError extends DomainError {
+/**
+ * The same Cocktail, or the same Category, picked twice. Its `index` is the place of the second listing in the Picks
+ * given. A Pick is kept by what it names (its PickRef), so it is refused as any list kept by its ids refuses an id
+ * listed twice.
+ */
+export class DuplicatePickError extends RepeatedIdError {
   override readonly name = 'DuplicatePickError';
-  /** Which Pick it is: the place of its second listing in the Picks given, counted from 0. */
-  readonly pick: number;
 
-  constructor({ kind, id }: PickRef, pick: number) {
-    super(`The ${kind} ${id} is picked twice. Each cocktail and each category appears once on the night's menu.`);
-    this.pick = pick;
+  constructor({ kind, id }: PickRef, index: number) {
+    super(`The ${kind} ${id} is picked twice. Each cocktail and each category appears once on the night's menu.`, index);
   }
 }
 
@@ -169,13 +170,12 @@ export function refuseRepeatedGroups(ids: readonly (string | null)[]): void {
  * the rules are written once.
  */
 export function refuseBrokenPicks(picks: readonly Pick[]): void {
-  const seen = new Set<string>();
   picks.forEach((pick, index) => {
     if (pick.kind === 'category' && pick.nightPrice !== null) throw new NightPriceOnCategoryError(index);
-    const key = `${pick.kind}:${pick.id}`;
-    if (seen.has(key)) throw new DuplicatePickError(pick, index);
-    seen.add(key);
   });
+  // A Cocktail and a Category may share an id, so a Pick is named by both its kind and its id.
+  const ids = picks.map(({ kind, id }) => `${kind}:${id}`);
+  refuseRepeatedIds({ ids, repeated: (_named, index) => new DuplicatePickError(picks[index]!, index) });
 }
 
 /**
