@@ -82,7 +82,8 @@ function refuseWithoutBanner(banner: Photo | null | undefined): void {
  * Cocktail or a Category of the regular menu by its id, never hold a copy of it.
  *
  * Whether a night is on (#49) is not kept here: one pointer, apart from every night, names the one that is, so that
- * switching from one night to another is a single write.
+ * switching from one night to another is a single write. What may be on, a night with a line on its menu, is
+ * special-night-on.ts's rule, since a line picked from the regular menu counts only while the regular menu has it.
  */
 export class SpecialNight {
   private readonly _id: string;
@@ -147,14 +148,6 @@ export class SpecialNight {
 
   get banner(): Photo {
     return this._banner;
-  }
-
-  /**
-   * Whether its menu has at least one line: a MenuItem of an Own group (a hidden one too) or a Pick. A night can't be
-   * switched on without one (#46).
-   */
-  menuHasALine(): boolean {
-    return this._picks.length > 0 || this._ownGroups.some((group) => group.items.length > 0);
   }
 
   /**

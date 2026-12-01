@@ -1,7 +1,7 @@
 // Seam: the domain layer, without HTTP or a database. A Special night is a themed night the bar runs (Halloween, New
 // Year's Eve, a guest bartender): a bilingual title, an optional short text, and a Banner, which it always has. An
 // Admin makes as many as they like and keeps them, to switch on again another time. (Its menu's own rules are in
-// special-night-menu.test.ts; switching it on comes in #49.)
+// special-night-menu.test.ts; what may be On, in special-night-on.test.ts.)
 import { describe, expect, it } from 'vitest';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Money } from '../../src/domain/shared/money.ts';

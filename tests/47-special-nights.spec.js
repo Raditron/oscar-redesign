@@ -1,7 +1,7 @@
 // #47 Special nights, slice 1 of 4 (#46): the admin panel's «Специални вечери» section, where the bar's staff make
 // the themed nights they run (Halloween, New Year's Eve, a guest bartender), each with a title, an optional short text
 // and a Banner, and change, duplicate and delete them. The panel speaks Bulgarian only. Nothing here reaches the guest
-// site yet: switching a night on (#49) is what will.
+// site: switching a night on does (#49, tests/49-special-night-on.spec.js).
 //
 // Every test changes content, so each runs against a backend of its own (the privateBackend fixture, tests/backend.js).
 const path = require('node:path');

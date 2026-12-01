@@ -1,8 +1,9 @@
 // #48 Special nights, slice 2 of 4 (#46): a night's menu, built in the admin panel's «Специални вечери» form and saved
 // with the rest of the night in one Save. Own groups, each with lines of its own (MenuItems: a name, a note, a price
 // that may be unconfirmed, hidden or not); Picks from the regular menu, a Cocktail (Signature or Classic) perhaps at a
-// Night price, or a whole Category; each part in the Admin's order. Guests see the parts in a fixed order (#49 shows
-// it), which the form keeps too. The panel speaks Bulgarian only. Nothing here reaches the guest site yet.
+// Night price, or a whole Category; each part in the Admin's order. Guests see the parts in a fixed order (the menu
+// page, while the night is on), which the form keeps too. The panel speaks Bulgarian only. Nothing here switches a
+// night on, so nothing reaches the guest site: tests/49-special-night-on.spec.js does (#49).
 //
 // Every test changes content, so each runs against a backend of its own (the privateBackend fixture, tests/backend.js).
 const { test, expect } = require('./backend');

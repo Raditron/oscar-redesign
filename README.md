@@ -20,7 +20,29 @@ and none of the old site's files are renamed, moved or overwritten except the tw
 The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
 hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu (the
 shots, the sets and the spirits). The cocktails are the signature ones, each with its photo, and the classic ones,
-shown on the menu as a list of their own once the bar adds any.
+shown on the menu as a list of their own once the bar adds any. And the special night that's on, if one is (#49).
+
+### The menu page during a special night
+
+While the bar has a special night switched on in the admin panel, the menu page (`/mainmenu/`, `/en/mainmenu/`)
+shows it in place of the regular menu: its banner right under the header, whole; its title (the page's one main
+heading, in the display face, not lit) and short text; then its menu, always in this order: its own groups of drinks,
+the signature cocktails it picked (as the menu's cards), the classic ones (as the menu's rows), the categories it
+picked (a heading and the rows, always open). The category bar offers a chip for each of those parts and no other.
+Gone for the night: the regular menu, the menu's title and happy hour line, and the base-spirit filter. The header
+(its open-now line too), the NX0 strip and the footer stay as they are, and so does the home page: a link from it to a
+cocktail the night didn't pick (`#tarator`) opens the menu page at the top.
+
+The page asks whether a night is on as it starts, beside its other reads, and draws nothing of the menu until it
+knows: the regular menu's own words (its title, the chips, the headings) wait in their places, unseen, so the regular
+menu never flashes before a night and nothing moves when it shows. With no night on, the page is as it always was.
+The price of that is a slow backend: the menu's body stays unseen until it answers, 10 seconds at most. When the
+backend can't say (it can't be reached, it hasn't answered within 10 seconds, no address is set: then nothing is
+asked), or the night can't be drawn, the page shows the regular menu, as it would have, with its notes. Without
+JavaScript no night can show: the page shows the regular menu's fixed words and its "not available" notes, as before;
+and should the script fail to load or stop half-way, those words show after 15 seconds all the same. A picked
+category takes its own anchor even when the regular menu has a section by that name (a picked Shots category is
+`#shots`), and the menu's structured data (its JSON-LD) stays the regular menu's while a night is on.
 
 `js/config.js` holds the backend's address. It is committed empty, which the site survives (below): set it before
 uploading (see Hand-off).
@@ -31,8 +53,11 @@ uploading (see Hand-off).
 venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices), the
 cocktails (the signature ones with their photos, and the classic ones) and the special nights (the bar's themed
 nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole
-categories picked from the regular menu, a picked cocktail perhaps at a price for the night; they are kept there and
-the site doesn't show them yet: switching one on comes with #49). No page links to it, it carries `noindex`
+categories picked from the regular menu, a picked cocktail perhaps at a price for the night). The staff keep the
+nights there and switch one on when it starts and off when it ends (#49): one at a time, switching on another asks
+first and swaps them; a night with nothing on its menu can't be switched on, and the one that is on can't be deleted.
+While one is on, a strip across the top of every section says so, with a button that switches it off. No page links
+to it, it carries `noindex`
 and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
 signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the
 password again and keeps what was typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the

@@ -146,8 +146,9 @@ src/
     special-nights/           SpecialNight with its Banner (#47), special-night-menu.ts (its menu, #48: the
                               SpecialNightMenu, its Own groups and Picks, PickRef (which Cocktail or Category a Pick is
                               of: its kind and id), and their rules), guest-menu.ts (the Guest menu: the menu as guests
-                              see it, given the regular menu), special-night-lists.ts (the admin list's order), its
-                              repository interface
+                              see it, given the regular menu), special-night-lists.ts (the admin list's order),
+                              special-night-on.ts (what may be On, #49: a night with a line on its menu, and not
+                              deleted while it is), its repository interface (the nights, and the On pointer)
   application/
     ports/clock.ts             Clock: where "now" comes from
     ports/schedule-provider.ts ScheduleProvider: the bar's WeeklySchedule
@@ -179,7 +180,8 @@ src/
     mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts,
     mongo/mongo-special-night-repository.ts     the other four repositories, each with its document mapper
                                                 (venue-settings-document.ts, category-document.ts, cocktail-document.ts,
-                                                special-night-document.ts)
+                                                special-night-document.ts); the Special nights' keeps the On pointer
+                                                (#49) too, the one document of `specialNightOn`
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
                                                 Special night's)
     mongo/menu-item-document.ts                 a MenuItem inside a document, and the mapper both ways (a Category's, a
@@ -665,20 +667,24 @@ MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a
 a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
 the service that asks the repository, never in one instance.
 
-## Special nights: the API (#47, #48)
+## Special nights: the API (#47, #48, #49)
 
 A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text, a Banner and a
 menu of its own. #47 built the night itself, through every layer, as the aggregates above are built: `SpecialNight`
 (`domain/special-nights/`), its repository on MongoDB's `specialNights` collection, `SpecialNightService` and
-`specialNightsRouter`. #48 gave it its menu. The admin panel's «Специални вечери» section uses it; the site doesn't, yet.
+`specialNightsRouter`. #48 gave it its menu. #49 switches one on and off, and serves the one that is On to the menu
+page, which shows it in place of the regular menu. The admin panel's «Специални вечери» section uses the admin routes.
 
 | Route                                    | Request body                                       | Answer                                                                                     |
 | ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `GET /admin/special-nights`              | none                                               | 200 `[admin Special night]`, every one, by Bulgarian title (ties by id)                    |
 | `POST /admin/special-nights`             | Special night with Banner (form upload)            | 201 the admin Special night; 400 (a form without its `file`, or not a form, names `file`); 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
-| `PUT /admin/special-nights/:id`          | Special night (JSON), or with a Banner (form upload) | 200 the admin Special night as it now is: its Banner kept and described by `alt` (JSON), or replaced (form), the old file gone; 400; 404 `SPECIAL_NIGHT_NOT_FOUND`; 413, 415 as `POST` |
-| `DELETE /admin/special-nights/:id`       | none                                               | 204, no body, and its Banner's file is gone; 404 `SPECIAL_NIGHT_NOT_FOUND`                 |
-| `POST /admin/special-nights/:id/duplicate` | none                                             | 201 the copy (see below); 404 `SPECIAL_NIGHT_NOT_FOUND`                                    |
+| `PUT /admin/special-nights/:id`          | Special night (JSON), or with a Banner (form upload) | 200 the admin Special night as it now is: its Banner kept and described by `alt` (JSON), or replaced (form), the old file gone; 400; 404 `SPECIAL_NIGHT_NOT_FOUND`; 409 `SPECIAL_NIGHT_MENU_EMPTY` (#49: the night that is on, left with no line); 413, 415 as `POST` |
+| `DELETE /admin/special-nights/:id`       | none                                               | 204, no body, and its Banner's file is gone; 404 `SPECIAL_NIGHT_NOT_FOUND`; 409 `SPECIAL_NIGHT_ON` (#49: the night that is on; switch it off first) |
+| `POST /admin/special-nights/:id/duplicate` | none                                             | 201 the copy (see below), off; 404 `SPECIAL_NIGHT_NOT_FOUND`                               |
+| `POST /admin/special-nights/:id/on`     | none                                               | 204, no body: it is the night that is On, in place of any other, in one change (#49); 404 `SPECIAL_NIGHT_NOT_FOUND`; 409 `SPECIAL_NIGHT_MENU_EMPTY` (no line on its menu) |
+| `POST /admin/special-nights/:id/off`    | none                                               | 204, no body: no night is On, if it was the one; one that isn't is left as it is (#49); 404 `SPECIAL_NIGHT_NOT_FOUND` |
+| `GET /public/special-night`              | none                                               | 200 the guest Special night that is On, or `null` while none is (#49), `no-cache` as every public read |
 | `DELETE /admin/special-nights/:id/banner` | none                                              | always refused: 409 `BANNER_REQUIRED` (a night keeps its Banner); 404 `SPECIAL_NIGHT_NOT_FOUND` |
 
 ```
@@ -691,7 +697,14 @@ menu (sent)                { ownGroups: [{ id: string | null, name: { bg, en }, 
                              picks: [{ kind: "cocktail" | "category", id, nightPrice: cents | null }] }
                              both lists required, either may be empty; each in the Admin's order
 admin Special night        { id, title, shortText, menu (every group's and item's `id` never null),
-                             banner: { path: "photos/3f2a9c….webp", width: 1920, height: 640, alt: { bg, en } } }
+                             banner: { path: "photos/3f2a9c….webp", width: 1920, height: 640, alt: { bg, en } },
+                             on: boolean (#49: whether it is the night that is On; at most one is) }
+guest Special night (#49)  { title, shortText, banner (as above),
+                             menu: { ownGroups: [{ id, name, servingSize, items: [public MenuItem] }],
+                                     signatureCocktails: [public Cocktail, its `price` the one on the night],
+                                     classicCocktails: [public Cocktail, the same],
+                                     categories: [public Category] } }
+                             the Guest menu (below): only what guests see, each part in the Admin's order
 ```
 
 - **The Banner is required.** A new night comes with it, in one form upload, and a night never is without it: it is
@@ -704,9 +717,8 @@ admin Special night        { id, title, shortText, menu (every group's and item'
 - **The menu is saved with the night**, in the same one call as everything else in its form (there is no `PATCH`:
   CORS allows GET, POST, PUT and DELETE). The domain keeps it in `special-night-menu.ts` (a `SpecialNightMenu`), inside
   the aggregate: `SpecialNight` holds its Own groups and Picks and changes them only in `edit`, through `menuKept`, so
-  the menu's rules hold for every save. A night may
-  be saved with an empty menu, a draft; `menuHasALine()` says whether it has a line (a MenuItem of an Own group, hidden
-  or not, or a Pick), the rule #49 switches a night on by.
+  the menu's rules hold for every save. A night may be saved with an empty menu, a draft, while it is off (#49: see
+  "On", below).
 - **Own groups and their MenuItems keep their ids**, as a Category's items do, by the same rule (`itemsKept`, which
   `Category` exports): in a `PUT`, one sent with its `id` stays that one, a `null` id makes a new one, one left out is
   removed. A group's MenuItems belong to it: an item id another group has is unknown to this one. Their ids are kept
@@ -716,7 +728,8 @@ admin Special night        { id, title, shortText, menu (every group's and item'
   `eachIdOnce`, as a Category's schema does. A group's MenuItems are sent, answered and kept as a Category's are, by
   the same code (`interface/http/menu-items/`, `infrastructure/mongo/menu-item-document.ts`). An id the night doesn't have depends on the
   night as saved, so the night refuses it when it is edited (`UnknownOwnGroupError`, `UnknownOwnItemError`, each
-  saying which group and which item) and `toHttpError` puts it on that id. Groups have ids for the page to come (#49).
+  saying which group and which item) and `toHttpError` puts it on that id. A group's id is its part's anchor on the
+  menu page (#49), so the guest JSON gives it.
 - **A Pick is `{ kind, id, nightPrice }`**: a `PickRef` (`{ kind, id }`, which Cocktail or Category it is of, which
   also names it on the night, since a night picks each one once) and its Night price. One shape for both kinds, so the one rule about a Night price is a refusal
   of its own, not a field left out: a Night price on a picked Category is 400 on that Pick's `nightPrice`
@@ -747,11 +760,13 @@ admin Special night        { id, title, shortText, menu (every group's and item'
   picked Signature cocktails, then the picked Classic ones, each `{ cocktail, price }`, the Cocktail itself and its
   Night price or else its own; then the picked Categories, the Category itself (so its hidden MenuItems stay hidden by
   `itemsShownToGuests`), one with nothing to show left out. A hidden Cocktail and a Pick of something gone are left
-  out. Picks are live: a price changed on the regular menu, or a Cocktail made Classic, shows at once. No route serves
-  it yet: #49 does, from the service (which has both repositories already), and writes it with `publicCocktailJson`
+  out. Picks are live: a price changed on the regular menu, or a Cocktail made Classic, shows at once.
+  `GET /public/special-night` serves it (#49): `SpecialNightService.onForGuests()` gives the night that is On with its
+  Guest menu (a `NightForGuests`, `{ night, menu }`), and `guestSpecialNightJson` writes it with `publicCocktailJson`
   (its `price` the Guest menu's), `publicCategoryJson` and, for the Own groups' MenuItems, `publicMenuItemJson`
-  (`interface/http/menu-items/menu-item-json.ts`), so the site's own card and row drawing can take it as it is and a
-  picked Cocktail keeps its slug, the anchor of its card.
+  (`interface/http/menu-items/menu-item-json.ts`), so the site's own card and row drawing takes it as it is and a
+  picked Cocktail keeps its slug, the anchor of its card. Any night can be written so (the service's private
+  `forGuests(night)`), for a preview of one that is off (#50).
 - **Duplicate** adds a new night, its title marked as the copy (" (копие)", " (copy)"), the same short text, the same
   menu (its Own groups and their MenuItems under the same ids, which name them within their night; its Picks with
   their Night prices), and its own copy of the Banner's file (`PhotoStore.copy`), so deleting either night never takes
@@ -759,9 +774,41 @@ admin Special night        { id, title, shortText, menu (every group's and item'
 - **The order** of the admin list is the Bulgarian title's, as `Intl.Collator('bg')` orders words (capitals or not),
   and the id's where two titles are the same (`special-night-lists.ts`).
 - **Not seeded.** The site never had a Special night, so the seed has no step for them (see "The seed").
-- **Left for later slices.** Which night is on is #49: not a flag on each night, but one pointer document of its own
-  that names the night that is on, so switching from one night to another is a single write; #49 also serves the
-  Guest menu on a public route. No public route reads a Special night yet.
+- **On (#49): one pointer, so one night at a time.** Which night is On isn't kept on any night: one document of its
+  own, `{ _id: 'on', nightId }` in the `specialNightOn` collection, names the night that is (or none, `null`), behind
+  the repository's port (`idOfTheNightOn`, `switchOn(id)`, `switchOff(id)`). There are no transactions (one MongoDB
+  server, no replica set), and an `on` flag on each night would take two writes to swap two nights, between which a
+  reader could see both on, or neither. The pointer is written whole in one call (`replaceOne`, upserted), so a swap is
+  one change, and at most one night is ever on; switching off is one conditional write (`nightId` set to `null` only
+  while it names that night), so a night switched on meanwhile, in another tab, stays on. A copy is off for free: it
+  isn't the night the pointer names.
+- **What may be On** is the domain's (`special-night-on.ts`), checked by the service before it writes:
+  - *A night is on only with a line on its menu* (`menuHasALine`, `refuseEmptyMenu`): a MenuItem of an Own group,
+    hidden or not, or a Pick of a Cocktail or Category the regular menu has now, hidden there or not. A Pick of
+    something gone doesn't count: a drop that failed half-way can leave a night naming it, and that is no line. With
+    none, switching on is 409 `SPECIAL_NIGHT_MENU_EMPTY` (`EmptyMenuError`), and so is saving the night that is on
+    with none, in the same words (the owner's decision); a night that is off may be saved empty, a draft. Deleting a
+    Cocktail or Category that empties the night that is on leaves it on (the drop is silent), and guests see its
+    Banner and title over an empty menu.
+  - *The night that is on can't be deleted* (`refuseDeletingTheNightOn`): 409 `SPECIAL_NIGHT_ON`
+    (`SpecialNightOnError`), until it is switched off. It can be changed, and the change is what guests read next.
+  - Each check and the write after it are two steps, as for a slug, with no transaction or lock to hold them together
+    (one Admin is assumed), so two requests at the very same moment, from two tabs, can each pass its check before the
+    other writes. A night deleted as it is switched on can leave the pointer naming a night that isn't there: the
+    public read answers `null` then, as for none, and the next switch writes the pointer anew. A night switched on as
+    it is saved with nothing on its menu (`edit` asked whether it was on before the switch), or saved so as it is
+    switched on (`switchOn` counted the lines it had before the save), is on with an empty menu: the same outcome as a
+    delete cascade that empties the night that is on, accepted above. Accepted, with the one-Admin assumption.
+- **The public read** answers `null` while no night is on, 200 and not 404 or 204: the menu page asks on every load,
+  a 404 would read as a wrong address, and the page reads every answer as JSON. Like every `/public` answer it is
+  `no-cache`, so a switch shows on a guest's next load.
+- **The menu page** (`js/main.js`: the shared part's `OC.specialNight`, the one place the night comes from, and
+  `OC.nightShown`; the drawing is `[#49 special night]`'s `OC.showSpecialNight`) asks as it starts, beside its other
+  reads, and keeps the regular menu's own words unseen until it knows (`data-oc-menu` on the menu: `regular` or
+  `night`), so the regular menu never flashes before a night. A read that fails or takes over 10 seconds, no backend
+  address, or a night the page can't draw: the regular menu, as without a night. A slow backend keeps the menu's body
+  unseen up to those 10 seconds, moving nothing; should the script never get that far, the CSS shows the words after
+  15 seconds. The menu's structured data (JSON-LD) stays the regular menu's during a night.
 
 ## Photos (#42, #47)
 
@@ -963,6 +1010,8 @@ Every error response, from every route, has the same JSON body:
 | 409        | a Classic cocktail with a photo: added, changed or given one                   | `CLASSIC_WITH_PHOTO`            |
 | 409        | a Classic cocktail featured                                                    | `CLASSIC_FEATURED`              |
 | 409        | a Special night's Banner taken away                                            | `BANNER_REQUIRED`               |
+| 409        | a Special night with no line on its menu, switched on or saved while it is on   | `SPECIAL_NIGHT_MENU_EMPTY`      |
+| 409        | the Special night that is on, deleted                                          | `SPECIAL_NIGHT_ON`              |
 | 413        | a body over 100 kB, or a text field of a form upload over 100 kB               | `BODY_TOO_LARGE`                |
 | 413        | a photo upload over 10 MB                                                      | `PHOTO_TOO_LARGE`               |
 | 415        | a photo upload that isn't a JPEG, PNG or WebP image (judged by its bytes)      | `UNSUPPORTED_PHOTO`             |

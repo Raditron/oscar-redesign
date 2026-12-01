@@ -17,6 +17,16 @@
 <body>
 <div class="ad">
 <header class="ad-hdr">
+  <!-- [#49 special night strip] -->
+  <!-- While a Special night is on, a strip across the top of every section says so, with a button that switches it off
+       (admin.js, [#47 special nights]: it knows which night is on). Hidden while none is, and signed out. The line
+       after it says, for a screen reader, what the button did: the strip itself is gone by then -->
+  <div class="ad-on" role="region" aria-label="Включената вечер" hidden>
+    <p class="ad-on-say"><span data-night-on></span> е включена <span aria-hidden="true">·</span> <button class="ad-quiet" type="button" data-switch-off>Изключи<span class="vh"></span></button></p>
+    <p class="ad-err" id="night-on-err" role="alert"></p>
+  </div>
+  <p class="vh" id="night-on-said" role="status"></p>
+  <!-- [/#49 special night strip] -->
   <svg class="ad-mark" viewBox="0 0 240 124" role="img" aria-label="Oscar Club"><g fill="none" stroke="currentColor" stroke-width="11"><circle cx="64" cy="62" r="52"/><path d="M215.5 95.4A52 52 0 1 1 215.5 28.6"/></g></svg>
   <p class="ad-hdr-name">Админ</p>
   <!-- one link per section, to its id; admin.js shows the section the address names and marks its link -->
@@ -564,5 +574,19 @@
     </div>
   </form>
 </dialog>
+
+<!-- [#49 special night swap] the question before one night takes the place of the one that is on (admin.js,
+     [#47 special nights]: swapAgreed) -->
+<dialog class="ad-dialog" id="confirm-swap" aria-labelledby="confirm-swap-h">
+  <form class="ad-form" method="dialog">
+    <h2 class="ad-h2" id="confirm-swap-h">Смяна на вечерта</h2>
+    <p><span data-on></span> е включена. Да я изключа ли и да включа <span data-next></span>?</p>
+    <div class="ad-actions">
+      <button class="ad-btn" type="submit" value="swap">Смени</button>
+      <button class="ad-quiet" type="submit" value="keep" autofocus>Откажи</button>
+    </div>
+  </form>
+</dialog>
+<!-- [/#49 special night swap] -->
 </body>
 </html>

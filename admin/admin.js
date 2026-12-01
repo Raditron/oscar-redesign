@@ -31,6 +31,8 @@
      bilingualFields({ inputs, name, say, sayEach })  the `fields` entries of a text in both languages: `name`,
                                              `name.bg`, `name.en`, with the sentence for the whole and for each language
      confirmDelete(what)                     ask before deleting `what` → true only for «Изтрий»
+     ask(dialog)                             ask in a <dialog> of the page (its form method="dialog", its safe answer
+                                             autofocused) → the value of the button that closed it, '' for Escape
      $(selector)                             the first element that matches, as document.querySelector
      el(tag, className, ...children)         an element with its class ('' for none) and its children (nodes or text)
      button({ label, screenReaderText, onClick })  a quiet button: `label` on screen, `screenReaderText` added for
@@ -314,17 +316,25 @@
   }
 
   /**
+   * Ask in `dialog`, one of the page's <dialog>s: its form closes it (method="dialog"), and its safe answer has the
+   * focus (autofocus). Resolves to the value of the button that closed it, or '' when Escape did.
+   */
+  async function ask(dialog) {
+    dialog.returnValue = '';
+    dialog.showModal();
+    // its buttons close it with their value; Escape closes it with none
+    await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    return dialog.returnValue;
+  }
+
+  /**
    * Ask before deleting: the question names `what` („Винилова вечер“ (05.12.2026)), and its safe answer, «Откажи», has
    * the focus. Resolves to true only when the admin answers «Изтрий».
    */
   async function confirmDelete(what) {
     const dialog = $('#confirm-delete');
     dialog.querySelector('[data-what]').textContent = what;
-    dialog.returnValue = '';
-    dialog.showModal();
-    // its buttons close it with their value; Escape closes it with none
-    await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
-    return dialog.returnValue === 'delete';
+    return (await ask(dialog)) === 'delete';
   }
 
   /** A quiet button: `label` on screen, `screenReaderText` added for screen readers only, `onClick` what it does. */
@@ -1655,12 +1665,17 @@
          [{ id, title: { bg, en }, shortText: { bg, en } | null,
             menu: { ownGroups: [{ id, name: { bg, en }, servingSize: { bg, en } | null, items: [{ id, name, note, price, hidden }] }],
                     picks: [{ kind: 'cocktail' | 'category', id, nightPrice: cents | null }] },
-            banner: { path, width, height, alt: { bg, en } } }]
+            banner: { path, width, height, alt: { bg, en } }, on: boolean }]
        A night always has its Banner. One form adds a night, or changes the one picked from the list, and every Save is
        one call: a new night comes with its Banner, in one form upload; a change sends a new Banner the same way, or keeps
        the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, menu, alt }). «Дублирай»
-       adds a copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it. (Switching a night
-       on, #49, comes later.)
+       adds a copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it.
+       Switching (#49): «Включи» switches a night on (POST /admin/special-nights/:id/on), in place of the one that is on,
+       if any, once the admin says yes to the swap; «Изключи» switches it off (…/off). One night is on at a time; one
+       with nothing on its menu can't be, and the one that is can't be deleted (its «Изтрий» is off, and says why) nor
+       saved with nothing on its menu. While one is on, the strip across the top of every section says so, with its own
+       «Изключи» ([#49 special night strip] in admin/index.html): the list, loaded at sign-in and after every change here,
+       says which night is on.
        The menu (#48) is saved with the rest of the night, whole, as the backend keeps it: its own groups, each with its
        items (the Categories' rows, menuItemsEditor), a group or item sent with its id staying that one and a new one going
        with id null; and its picks from the bar's menu, by id, each part in its own order: the signature cocktails, the
@@ -2067,6 +2082,8 @@
       const refused = uploadRefusal({ res, words: BANNER_WORDS });
       if (refused) return { field: 'file', message: refused };
       if (code === 'SPECIAL_NIGHT_NOT_FOUND') return { sentence: 'Тази вечер вече е изтрита. Написаното остава: можеш да я добавиш като нова, с банер.', gone: true };
+      // the night is on, and its menu would be left empty (#49): the words switching on uses
+      if (code === 'SPECIAL_NIGHT_MENU_EMPTY') return { sentence: `Не е запазено: ${EMPTY_ON}` };
       // the backend may have saved it before the time ran out: the list shows whether it did, and what was typed stays
       if (res.timedOut) return { sentence: NOT_SURE_SAVED };
       return { sentence: `Не е запазено: ${failureReason(res.status)}` };
@@ -2100,6 +2117,96 @@
       if (why.gone || res.timedOut) loadNights();
     });
 
+    /* ---- switching a night on and off (#49) ---- */
+    // why a night with nothing on its menu is refused, when switched on or saved while it is on: the same words both ways
+    const EMPTY_ON = 'менюто на включена вечер не може да е празно. Добави ред или избери нещо от менюто на бара.';
+    // each way a night is switched: its button, and the word for what the night is then
+    const SWITCH = { on: { label: 'Включи', done: 'включена' }, off: { label: 'Изключи', done: 'изключена' } };
+    // the night that is on, as the list last said (null: none)
+    let nightOn = null;
+    let switching = false;
+
+    /**
+     * The strip across the top of every section: shown while a night is on, naming it, with its own «Изключи»; hidden
+     * while none is, and on signing out (null).
+     */
+    const strip = $('.ad-on');
+    function showStrip(night) {
+      strip.hidden = !night;
+      $('#night-on-err').textContent = '';
+      if (!night) return;
+      strip.querySelector('[data-night-on]').textContent = `„${night.title.bg}“`;
+      strip.querySelector('[data-switch-off] .vh').textContent = ` „${night.title.bg}“`;
+    }
+
+    /** What to say of a switch, `way` 'on' or 'off', that the backend didn't make. */
+    function whyNotSwitched({ res, night, way }) {
+      if (codeOf(res) === 'SPECIAL_NIGHT_MENU_EMPTY') return `„${night.title.bg}“ не е включена: ${EMPTY_ON}`;
+      if (codeOf(res) === 'SPECIAL_NIGHT_NOT_FOUND') return 'Тази вечер вече е изтрита.';
+      const { done } = SWITCH[way];
+      if (res.timedOut) return `Сървърът не отговори навреме и не е ясно дали е ${done}. Провери в списъка, преди да опиташ пак.`;
+      return `Не е ${done}: ${failureReason(res.status)}`;
+    }
+
+    /**
+     * Switch `night` `way`, 'on' or 'off', as the backend makes it. Resolves to what came of it, { switched, sentence }:
+     * whether the night is now that way (one deleted meanwhile is off all the same), and what to say of it; or to null
+     * while another switch is still on its way (a double click sends one). The callers then load the list again, which
+     * says which night is on, the strip with it.
+     */
+    async function switchNight({ night, way }) {
+      if (switching) return null;
+      switching = true;
+      const res = await callAsAdmin({ method: 'POST', path: `/admin/special-nights/${encodeURIComponent(night.id)}/${way}` });
+      switching = false;
+      if (res.status === 204) return { switched: true, sentence: `„${night.title.bg}“ е ${SWITCH[way].done}.` };
+      const gone = codeOf(res) === 'SPECIAL_NIGHT_NOT_FOUND';
+      return { switched: gone && way === 'off', sentence: whyNotSwitched({ res, night, way }) };
+    }
+
+    /**
+     * With another night on, ask before `night` takes its place: true to go on. Yes swaps them in one step: the backend
+     * makes the change, so the site never shows both, or neither.
+     */
+    async function swapAgreed(night) {
+      if (!nightOn || nightOn.id === night.id) return true;
+      const dialog = $('#confirm-swap');
+      dialog.querySelector('[data-on]').textContent = `„${nightOn.title.bg}“`;
+      dialog.querySelector('[data-next]').textContent = `„${night.title.bg}“`;
+      return (await ask(dialog)) === 'swap';
+    }
+
+    /** Switch `night` `way` from its row in the list, saying under the list what came of it. */
+    async function switchFromList({ night, way }) {
+      if (way === 'on' && !(await swapAgreed(night))) return;
+      said.textContent = '';
+      const result = await switchNight({ night, way });
+      if (!result) return;
+      said.textContent = result.sentence;
+      // the list is drawn again next, taking with it the button that had the focus: the keyboard goes on from the answer
+      said.focus();
+      loadNights();
+    }
+
+    // The strip's «Изключи», from whichever section is on screen. Once the night is off the strip goes, and the button
+    // with it: the line after the strip says so, and the keyboard goes on from the section's heading
+    strip.querySelector('[data-switch-off]').addEventListener('click', async () => {
+      const night = nightOn;
+      if (!night) return;
+      $('#night-on-err').textContent = '';
+      const result = await switchNight({ night, way: 'off' });
+      if (!result) return;
+      if (!result.switched) {
+        $('#night-on-err').textContent = result.sentence;
+        return;
+      }
+      showStrip(null);
+      $('#night-on-said').textContent = `„${night.title.bg}“ е ${SWITCH.off.done}.`;
+      const heading = document.querySelector('[data-section]:not([hidden]) .ad-h1');
+      if (heading) { heading.tabIndex = -1; heading.focus(); }
+      loadNights();
+    });
+
     /* ---- the list ---- */
     let duplicating = false;
 
@@ -2126,6 +2233,9 @@
       if (res.status === 204 || codeOf(res) === 'SPECIAL_NIGHT_NOT_FOUND') {
         said.textContent = 'Вечерта е изтрита.';
         if (editing && editing.id === night.id) showInForm(null);
+      } else if (codeOf(res) === 'SPECIAL_NIGHT_ON') {
+        // switched on meanwhile (another tab): its «Изтрий» is off once the list is drawn again
+        said.textContent = 'Вечерта е включена: изключи я, преди да я изтриеш.';
       } else {
         said.textContent = `Не е изтрита: ${failureReason(res.status)}`;
       }
@@ -2133,7 +2243,11 @@
       loadNights();
     }
 
-    /** A night's row: its Banner, small, its title in both languages, and what can be done with it. */
+    /**
+     * A night's row: its Banner, small, its title in both languages (and «Включена», #49, on the one that is on), and what
+     * can be done with it: switch it on or off, change, duplicate, delete. The one that is on can't be deleted: its
+     * «Изтрий» is off, and says why.
+     */
     function nightRow(night) {
       // each button says which night it acts on, for a screen reader going from button to button
       const which = ` „${night.title.bg}“`;
@@ -2142,24 +2256,38 @@
       });
       const en = el('span', 'ad-night-en', night.title.en);
       en.lang = 'en';
-      return el('li', '',
-        thumbnail,
-        el('span', 'ad-night-title', el('span', '', night.title.bg), en),
-        el('span', 'ad-night-acts',
-          button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(night) }),
-          button({ label: 'Дублирай', screenReaderText: which, onClick: () => duplicate(night) }),
-          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteNight(night) })));
+      const title = el('span', 'ad-night-title', el('span', '', night.title.bg), en);
+      const way = night.on ? 'off' : 'on';   // the way its switch goes
+      const remove = button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteNight(night) });
+      const parts = [thumbnail, title, el('span', 'ad-night-acts',
+        button({ label: SWITCH[way].label, screenReaderText: which, onClick: () => switchFromList({ night, way }) }),
+        button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(night) }),
+        button({ label: 'Дублирай', screenReaderText: which, onClick: () => duplicate(night) }),
+        remove)];
+      if (night.on) {
+        title.append(el('span', 'ad-night-is-on', 'Включена'));
+        const why = Object.assign(el('span', 'ad-hint ad-night-why', 'Включена е: изключи я, за да я изтриеш.'), { id: `sn-${night.id}-on` });
+        remove.disabled = true;
+        remove.setAttribute('aria-describedby', why.id);
+        parts.push(why);
+      }
+      return el('li', '', ...parts);
     }
 
     /**
      * Fetch the nights and the bar's menu they pick from, and show the nights, in the backend's order. Neither shows
-     * without the other: a night's menu names what it picks by the bar's menu.
+     * without the other: a night's menu names what it picks by the bar's menu. The strip needs the nights alone, so it
+     * says which one is on whether or not the bar's menu came (#49).
      */
     async function loadNights() {
       const box = $('#night-lists');
       box.setAttribute('aria-busy', 'true');
       const [res, menuStatus] = await Promise.all([callAsAdmin({ method: 'GET', path: '/admin/special-nights' }), loadRegularMenu()]);
       box.removeAttribute('aria-busy');
+      if (res.status === 200) {
+        nightOn = res.body.find(night => night.on) || null;
+        showStrip(nightOn);
+      }
       const status = res.status === 200 ? menuStatus : res.status;
       const loaded = status === 200;
       $('#nights-load-err').textContent = loaded ? '' : `Вечерите не се заредиха: ${failureReason(status)}`;
@@ -2175,6 +2303,9 @@
     // Signing out: the form back to a new night, the list, the bar's menu and the last answer gone
     function clearNights() {
       regular = NONE_LOADED();
+      nightOn = null;
+      showStrip(null);
+      $('#night-on-said').textContent = '';
       showInForm(null);
       $('#night-list').replaceChildren();
       $('#night-list-none').hidden = true;

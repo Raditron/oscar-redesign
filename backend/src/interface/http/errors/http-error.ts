@@ -25,7 +25,9 @@ export type ErrorCode =
   | 'CLASSIC_WITH_PHOTO'
   | 'CLASSIC_FEATURED'
   | 'SPECIAL_NIGHT_NOT_FOUND'
-  | 'BANNER_REQUIRED';
+  | 'BANNER_REQUIRED'
+  | 'SPECIAL_NIGHT_MENU_EMPTY'
+  | 'SPECIAL_NIGHT_ON';
 
 /** One problem with one field of a request, e.g. { field: 'title.en', message: 'Enter the English title' }. */
 export interface FieldError {

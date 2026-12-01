@@ -54,6 +54,7 @@ describe('POST /admin/special-nights', () => {
       id: expect.any(String),
       ...HALLOWEEN,
       banner: { path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/), width: 1200, height: 400, alt: HALLOWEEN_ALT },
+      on: false,
     });
     expect(await adminSpecialNightList(api)).toEqual([response.body]);
   });
@@ -198,6 +199,7 @@ describe('PUT /admin/special-nights/:id', () => {
       shortText: null,
       menu: EMPTY_MENU,
       banner: { ...night.banner, alt },
+      on: false,
     });
     expect(await adminSpecialNightList(api)).toEqual([response.body]);
     expect(filesInFolder()).toEqual([fileOf(night.banner)]);
@@ -289,6 +291,7 @@ describe('POST /admin/special-nights/:id/duplicate', () => {
       shortText: HALLOWEEN.shortText,
       menu: EMPTY_MENU,
       banner: { ...night.banner, path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/) },
+      on: false,
     });
     expect(copy.id).not.toBe(night.id);
     expect(copy.banner.path).not.toBe(night.banner.path);

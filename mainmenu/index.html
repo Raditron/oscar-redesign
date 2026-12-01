@@ -64,7 +64,7 @@
 <link rel="preload" href="../assets/fonts/poiret-one-cyrillic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/onest-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../css/styles.css">
-<noscript><style>.v2-unavail{display:block}</style></noscript>
+<noscript><style>.v2-unavail{display:block}.v2-v1menu:not([data-oc-menu])>*{visibility:visible}</style></noscript>
 <script src="../js/config.js" defer></script>
 <script src="../js/main.js" defer></script>
 </head>
@@ -104,6 +104,15 @@
 </section>
 <!-- [/#12 menu-head] -->
 
+<!-- [#49 special night] -->
+<!-- The Special night that's on (#49), from the backend (js/main.js, [#49 special night]): its Banner right under the
+     header, then its title (the page's one h1) and short text. Hidden while none is on. Until the page knows whether one
+     is, the regular menu's own words wait unseen in their places (css/styles.css, [#49 special night]); without JS they
+     show (the <noscript> style in the head), and should the script fail, after 15 seconds all the same. The night's
+     menu goes in the parts below: its own groups before the cocktails, its categories after the classic ones -->
+<section class="night-head" id="special-night" data-oc-night hidden></section>
+<!-- [/#49 special night] -->
+
 <!-- [#12 catbar] -->
 <div class="catnav">
   <div class="inner">
@@ -118,16 +127,22 @@
 </div>
 <!-- [/#12 catbar] -->
 
+<!-- [#49 special night] the night's own groups (#49), each a heading and the menu's rows -->
+<div class="sec night-parts" data-oc-night-groups hidden></div>
+<!-- [/#49 special night] -->
+
 <!-- [#12 cocktails] -->
 <!-- The signature cocktails, from the backend (js/main.js, [#41 cocktails]): the heading's count and prices, each
      chip's count (a chip with none stays hidden) and a card each, in the bar's order. The heading and the filter stay
      hidden until they arrive (the filter can't work without JS anyway). When the backend can't be reached, and without
      JS, the note says so instead -->
+<!-- (#49 added data-oc-filter-words, around the heading's words about the filter: a Special night's picked cocktails
+     are drawn in these two sections, without the filter or those words) -->
 <section class="sec sig" id="cocktails" aria-labelledby="sig-h2">
   <div class="inner">
     <div class="sec-h">
       <p class="kick">Авторски коктейли</p>
-      <h2 class="disp h2" id="sig-h2" hidden><span data-oc-sig-sum></span> Избери по алкохола, който пиеш.</h2>
+      <h2 class="disp h2" id="sig-h2" hidden><span data-oc-sig-sum></span><span data-oc-filter-words> Избери по алкохола, който пиеш.</span></h2>
     </div>
     <div class="sig-filter" hidden>
       <div class="chips" role="group" aria-label="По основа" data-oc-filter>
@@ -159,6 +174,10 @@
   </div>
 </section>
 <!-- [/#12 cocktails] -->
+
+<!-- [#49 special night] the night's picked categories (#49), each a heading and the menu's rows, always open -->
+<div class="sec night-parts" data-oc-night-categories hidden></div>
+<!-- [/#49 special night] -->
 
 <!-- [#13 shots] -->
 <!-- The shots and the sets come from the backend (js/main.js, [#40 categories]): the kicker and the lede give the shots'

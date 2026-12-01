@@ -179,18 +179,29 @@ export function refuseBrokenPicks(picks: readonly Pick[]): void {
 }
 
 /**
- * Refuses, with UnknownPickError, a Pick of a Cocktail or a Category the regular menu doesn't have: a night never
- * points at something gone. A rule about the night and the regular menu at once, so the service hands in what the
- * regular menu has, as it is now.
+ * The regular menu as it is now, every Cocktail and Category, hidden ones included: by their ids, all a rule about the
+ * night and the regular menu at once asks (refuseUnknownPicks here; what may be On, special-night-on.ts). The service
+ * hands it in.
  */
-export function refuseUnknownPicks({ picks, cocktails, categories }: {
-  readonly picks: readonly Pick[];
+export interface RegularMenuIds {
   readonly cocktails: readonly { readonly id: string }[];
   readonly categories: readonly { readonly id: string }[];
-}): void {
+}
+
+/** Whether the regular menu has what a Pick is of (hidden there or not), asked of one Pick after another. */
+export function onTheRegularMenu({ cocktails, categories }: RegularMenuIds): (pick: PickRef) => boolean {
   const ids = { cocktail: new Set(cocktails.map((c) => c.id)), category: new Set(categories.map((c) => c.id)) };
+  return (pick) => ids[pick.kind].has(pick.id);
+}
+
+/**
+ * Refuses, with UnknownPickError, a Pick of a Cocktail or a Category the regular menu doesn't have: a night never
+ * points at something gone.
+ */
+export function refuseUnknownPicks({ picks, ...regular }: { readonly picks: readonly Pick[] } & RegularMenuIds): void {
+  const there = onTheRegularMenu(regular);
   picks.forEach((pick, index) => {
-    if (!ids[pick.kind].has(pick.id)) throw new UnknownPickError(pick, index);
+    if (!there(pick)) throw new UnknownPickError(pick, index);
   });
 }
 

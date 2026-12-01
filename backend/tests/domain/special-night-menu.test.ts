@@ -75,10 +75,10 @@ const pickedCocktail =(id: string, nightPrice: Money | null = null): Pick => ({ 
 const pickedCategory = (id: string): Pick => ({ kind: 'category', id, nightPrice: null });
 
 describe("a Special night's menu", () => {
-  it('may be empty: a night is kept with no Own group and no Pick, as a draft with no line yet', () => {
+  it('may be empty: a night is kept with no Own group and no Pick, as a draft', () => {
     const night = SpecialNight.create(halloween(EMPTY_MENU));
 
-    expect([night.ownGroups, night.picks, night.menuHasALine()]).toEqual([[], [], false]);
+    expect([night.ownGroups, night.picks]).toEqual([[], []]);
   });
 
   describe('Own groups', () => {
@@ -314,19 +314,5 @@ describe("a Special night's menu", () => {
     expect(night.picks.map((pick) => `${pick.kind} ${pick.id}`)).toEqual(['category tarator', 'cocktail negroni']);
   });
 
-  describe('has a line', () => {
-    it('with a MenuItem of an Own group, a hidden one too', () => {
-      const hiddenOnly = halloween({ ownGroups: [newGroup('Potions', [newItem('Blood moon', null, true)])], picks: [] });
-
-      expect(SpecialNight.create(hiddenOnly).menuHasALine()).toBe(true);
-    });
-
-    it('with a Pick alone', () => {
-      expect(SpecialNight.create(halloween({ ownGroups: [], picks: [pickedCategory('whisky')] })).menuHasALine()).toBe(true);
-    });
-
-    it('not with Own groups that have no MenuItems', () => {
-      expect(SpecialNight.create(halloween({ ownGroups: [newGroup('Potions', [])], picks: [] })).menuHasALine()).toBe(false);
-    });
-  });
+  // Whether it has a line, which a night needs to be on, depends on the regular menu too (#49): special-night-on.test.ts
 });

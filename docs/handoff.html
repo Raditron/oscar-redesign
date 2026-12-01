@@ -105,7 +105,11 @@ admin/              ← панелът за промени (нов, вижте �
     контактите), „Категории“ (шотовете, сетовете и спиртните напитки в менюто, с цените им), „Коктейли“ (авторските
     коктейли, всеки със снимка, и класическите) и „Специални вечери“ (тематичните вечери на бара, като Хелоуин, всяка с
     банер, заглавие, кратък текст и меню: свои групи с напитки и коктейли и цели категории, избрани от менюто, като
-    избраният коктейл може да има цена за вечерта; засега те само се пазят там и сайтът още не ги показва). Всяка промяна се вижда на сайта при следващото му зареждане. Влиза се с обща парола, която ще ви дадем отделно; затворите ли раздела в браузъра, излизате.
+    избраният коктейл може да има цена за вечерта). Включвате вечерта, когато започне, и я изключвате, когато свърши:
+    докато е включена, страницата с менюто показва нея вместо обичайното меню (банера, заглавието, краткия текст и
+    менюто ѝ), а най-горе на всеки раздел на панела пише, че е включена, с бутон „Изключи“. Включена е най-много една
+    вечер; вечер с празно меню не може да се включи, а включената не може да се изтрие, докато не я изключите. Началната
+    страница не се променя. Всяка промяна се вижда на сайта при следващото му зареждане. Влиза се с обща парола, която ще ви дадем отделно; затворите ли раздела в браузъра, излизате.
     Работи и на телефон.</p>
   <p>Никоя страница на сайта не води до панела и търсачките не го показват, затова запазете адреса. Панелът ползва същия
     адрес на сървъра от <code>js/config.js</code>: докато той е празен, панелът казва, че не знае адреса.</p>
@@ -219,8 +223,11 @@ admin/              ← the editing panel (new, see section 5)</div>
     with their prices), “Коктейли” (cocktails: the signature ones, each with its photo, and the classic ones) and
     “Специални вечери” (special nights: the bar's themed nights, such as Halloween, each with a banner, a title, a
     short text and a menu: groups of drinks of its own, and cocktails and whole categories picked from the menu, a
-    picked cocktail perhaps at a price for the night; for now they are only kept there, and the site doesn't show them
-    yet). Every
+    picked cocktail perhaps at a price for the night). You switch a night on when it starts and off when it ends: while
+    it is on, the menu page shows it in place of the regular menu (its banner, title, short text and menu), and the top
+    of every section of the panel says it is on, with an “Изключи” (switch off) button. At most one night is on; a
+    night with an empty menu can't be switched on, and the one that is on can't be deleted until you switch it off. The
+    home page doesn't change. Every
     change shows on the site the next time it loads. You sign in with a shared password, which we will give you separately; closing the browser tab signs you
     out. It works on a phone too. The panel itself is in Bulgarian.</p>
   <p>No page of the site leads to the panel and search engines don't show it, so keep the address. The panel uses the

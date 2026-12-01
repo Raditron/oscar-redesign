@@ -38,6 +38,7 @@
   --brass-hi:#e8c96a;
   --on-brass:#0a0908;
   --closed:#e58a7c;          /* the site's "closed" dot, here for what needs fixing · 7.9:1 */
+  --open:#7fd18b;            /* the site's open-now dot, here for the Special night that is on (#49) */
   --tube:#fff6e4;
   --gas:#e8c96a;
   --gas-2:#ec8b00;
@@ -281,6 +282,24 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ad-pick-meta{display:block;font-size:15px;font-weight:400;color:var(--ivory-2)}
 .ad-pick-price{flex:0 1 160px}
 .ad-pick-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+/* the night that is on (#49): «Включена» under its title, after the dot the strip has ([#49 special night strip]); its
+   «Изтрий» off, the reason under the row's buttons, on a line of its own */
+.ad-night-is-on{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:15px;font-weight:600}
+.ad-night-acts .ad-quiet:disabled{color:var(--ivory-3);text-decoration:none;cursor:default}
+.ad-night-why{grid-column:1 / -1}
+@media (min-width:600px){.ad-night-why{text-align:right}}
 /* [/#47 special nights] */
+
+/* [#49 special night strip] */
+/* while a night is on, the first line of the header on every section: the night's name and its «Изключи», under a
+   hairline of its own. Words, not a banner or a box, after a dot of the site's open-now green: the night is on for
+   guests now. The same dot marks it in the list ([#47 special nights], .ad-night-is-on) */
+.ad-on-say::before,.ad-night-is-on::before{content:"";flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--open)}
+.ad-on{flex-basis:100%;order:-1;display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--hair)}
+.ad-on-say{font-weight:600}
+.ad-on-say::before{margin-right:10px;vertical-align:.1em}
+.ad-on-say .ad-quiet{margin-left:4px}
+.ad-on-say [aria-hidden="true"]{color:var(--ivory-3);font-weight:400}
+/* [/#49 special night strip] */
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

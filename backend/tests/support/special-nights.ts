@@ -29,6 +29,8 @@ export interface AdminSpecialNight {
   readonly shortText: LocalizedTextJson | null;
   readonly menu: { readonly ownGroups: readonly AdminOwnGroup[]; readonly picks: readonly PickJson[] };
   readonly banner: PhotoJson;
+  /** Whether it is the night that is On (#49). */
+  readonly on: boolean;
 }
 
 /** A menu with nothing on it, as the admin panel sends a draft's. */
@@ -98,4 +100,26 @@ export function asSent({ title, shortText, menu, banner }: AdminSpecialNight) {
 /** PUT /admin/special-nights/:id as JSON, as the admin panel sends a change that keeps the Banner; the raw answer. */
 export async function putSpecialNight(api: TestApi, id: string, body: object) {
   return api.put(`/admin/special-nights/${id}`).set('Authorization', `Bearer ${await logInAsAdmin(api)}`).send(body);
+}
+
+/** POST /admin/special-nights/:id/on, as the admin panel switches a night on (#49); the raw answer. */
+export async function switchOn(api: TestApi, id: string) {
+  return api.post(`/admin/special-nights/${id}/on`).set('Authorization', `Bearer ${await logInAsAdmin(api)}`);
+}
+
+/** POST /admin/special-nights/:id/off, as the admin panel switches a night off (#49); the raw answer. */
+export async function switchOff(api: TestApi, id: string) {
+  return api.post(`/admin/special-nights/${id}/off`).set('Authorization', `Bearer ${await logInAsAdmin(api)}`);
+}
+
+/** The night guests see now, as GET /public/special-night answers it: null while none is on. */
+export async function nightGuestsSee(api: TestApi) {
+  const response = await api.get('/public/special-night');
+  expectStatus(response, 200);
+  return response.body;
+}
+
+/** The English titles of the nights the admin list says are on (#49). */
+export async function titlesOn(api: TestApi): Promise<string[]> {
+  return (await adminSpecialNightList(api)).filter((night) => night.on).map((night) => night.title.en);
 }

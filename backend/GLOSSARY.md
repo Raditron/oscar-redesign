@@ -126,12 +126,17 @@ A themed night the bar runs, such as Halloween, New Year's Eve or a guest barten
 text, a Banner and a menu of its own. An Admin makes as many as they like and keeps them until they delete them, to
 switch them On again another time. While one is On, its Banner and menu replace the regular menu on the menu page.
 Its menu may be empty while it is being prepared, but it can't be switched On until the menu has at least one line: a
-MenuItem of an Own group, Hidden or not, or a Pick. It is not an Event.
+MenuItem of an Own group, Hidden or not, or a Pick of something the regular menu still has, Hidden there or not. It is
+not an Event.
 _Avoid_: event (that is the dated gig list), theme night, party, promotion
 
 **On**:
-Said of the one Special night guests see now. Only an Admin switches a night on and off, by hand; nothing is
-scheduled, and at most one is on at a time.
+Said of the one Special night guests see now: while it is On, the menu page shows its Banner, title, short text and
+Guest menu in place of the regular menu. Only an Admin switches a night on and off, by hand; nothing is scheduled. At
+most one is on at a time: switching on another switches the first off in the same one change, so guests never see
+both, or neither. A night is On only with a line on its menu (and stays on if the regular menu loses what it picked,
+its menu then empty); the one that is On can be changed, the change shown at once, but not deleted until it is
+switched off.
 _Avoid_: active, live, enabled, published, current
 
 **Banner**:

@@ -876,3 +876,33 @@ body{margin:0;background:#000}
 @container site (min-width:860px){.v2-row .th.pool{display:none}}
 @media (prefers-reduced-motion:reduce){.v2-prev .pool{transition:none}}
 /* [/#41 cocktails] */
+
+/* [#49 special night] the Special night that's on, in place of the regular menu (the menu page; js/main.js,
+   [#49 special night]) */
+/* Until the page knows whether a night is on (the menu's data-oc-menu, 'regular' or 'night'), the regular menu's own
+   words (its title, the chips, the headings) are there but unseen: they keep their room, so nothing moves when they
+   show, and they never show before a night. A slow backend keeps them so until it answers, 10 seconds at most (the
+   read's limit, js/main.js). Without JS no answer can come, and the page's <noscript> style shows them; and should the
+   script never run, or never get that far, they show after 15 seconds all the same (the animation below, longer than
+   that limit: it does nothing once data-oc-menu is set, as the rule no longer applies). Not motion: the words appear */
+.v2-v1menu:not([data-oc-menu])>*{visibility:hidden;animation:oc-night-unknown 0s 15s forwards}
+@keyframes oc-night-unknown{to{visibility:visible}}
+/* a night is on: a regular part's note that it can't be had is the regular menu's, never the night's */
+.v2-v1menu[data-oc-menu="night"] .v2-unavail{display:none}
+/* the head: the Banner whole, right under the header, as wide as the page (never wider than it is kept), and never so
+   tall that the title is off the screen: shown whole all the same, on the room's black. No frame, no glow, no label
+   over it, no fade. Then the title and the short text, set as the menu's title block is */
+.night-banner{display:block;width:100%;max-width:1920px;height:auto;max-height:75svh;margin-inline:auto;object-fit:contain}
+.night-head .inner{display:grid;gap:var(--s-4);justify-items:start;padding-block:var(--s-7) var(--s-6)}
+/* the title: the display face's capitals, as the menu's, but not lit: neon is for the bar's own marks (rule 3), and the
+   night's title is the night's, not the bar's. Its parts' headings (h2) are another matter: they are set exactly as the
+   regular menu's section headings are, lit as those are, because the night's cocktails are headed by those very
+   headings ([#12 cocktails]) and a night's menu reads as one menu. That the regular menu's section headings are lit at
+   all is the menu's own, older choice (.site[data-style="neon"] .disp, above), left as it is */
+.site[data-style="neon"] .night-head .disp{text-shadow:none}
+/* the night's own groups and its picked categories (each box, .night-parts, a list of parts): each a heading, its pour,
+   and the menu's rows ([#13 shots]), always open. Right under the category bar they start as the cards do
+   ([#12 cocktails] .sig) */
+.night-parts{padding-top:var(--s-7)}
+.night-part + .night-part{margin-top:var(--s-8)}
+/* [/#49 special night] */
