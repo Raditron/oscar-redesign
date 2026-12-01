@@ -1,23 +1,10 @@
-import type { Category, MenuItem } from '../../../domain/categories/category.ts';
+import type { Category } from '../../../domain/categories/category.ts';
 import type { Section } from '../../../domain/categories/section.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
+import { adminMenuItemJson, publicMenuItemJson, type AdminMenuItemJson, type PublicMenuItemJson } from '../menu-items/menu-item-json.ts';
 
 // How Categories look on the wire. The HTTP layer decides this, not the domain: a domain object never serialises
 // itself, so its fields can change without changing the API, and the API can change without touching the domain.
-
-/** A MenuItem as guests get it: only what the menu shows. */
-export interface PublicMenuItemJson {
-  readonly name: PlainLocalizedText;
-  readonly note: PlainLocalizedText | null;
-  /** Whole euro cents; null while unconfirmed (guests see "—"). */
-  readonly price: number | null;
-}
-
-/** A MenuItem as the admin panel gets it: with its id, and whether it is hidden. */
-export interface AdminMenuItemJson extends PublicMenuItemJson {
-  readonly id: string;
-  readonly hidden: boolean;
-}
 
 /** A Category as guests get it from GET /public/categories: its visible items only, in order. */
 export interface PublicCategoryJson {
@@ -34,18 +21,6 @@ export interface AdminCategoryJson extends Omit<PublicCategoryJson, 'items'> {
   readonly position: number;
   readonly items: readonly AdminMenuItemJson[];
 }
-
-const publicMenuItemJson = (item: MenuItem): PublicMenuItemJson => ({
-  name: item.name.toPlain(),
-  note: item.note?.toPlain() ?? null,
-  price: item.price?.cents ?? null,
-});
-
-const adminMenuItemJson = (item: MenuItem): AdminMenuItemJson => ({
-  id: item.id,
-  ...publicMenuItemJson(item),
-  hidden: item.hidden,
-});
 
 export function publicCategoryJson(category: Category): PublicCategoryJson {
   return {

@@ -73,9 +73,14 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const adminAuth = new AdminAuthService(adminPassword, sessionTokens, new FailedLoginLimit(), clock);
   const events = new EventService(eventRepository, scheduleProvider, clock);
   const venueSettings = new VenueSettingsService(venueSettingsRepository);
-  const categories = new CategoryService(categoryRepository);
-  const cocktails = new CocktailService(cocktailRepository, cocktailPhotos);
-  const specialNights = new SpecialNightService(specialNightRepository, bannerPhotos);
+  const categories = new CategoryService({ categories: categoryRepository, nights: specialNightRepository });
+  const cocktails = new CocktailService({ cocktails: cocktailRepository, photos: cocktailPhotos, nights: specialNightRepository });
+  const specialNights = new SpecialNightService({
+    nights: specialNightRepository,
+    banners: bannerPhotos,
+    cocktails: cocktailRepository,
+    categories: categoryRepository,
+  });
 
   // interface: HTTP, one router per resource
   return createHttpApp({

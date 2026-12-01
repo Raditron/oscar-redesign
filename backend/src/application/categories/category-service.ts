@@ -3,7 +3,16 @@ import { groupedBySection, inMenuOrder } from '../../domain/categories/category-
 import type { CategoryRepository } from '../../domain/categories/category-repository.ts';
 import type { Section } from '../../domain/categories/section.ts';
 import { refuseSlugHeldByAnother } from '../../domain/shared/duplicate-slug-error.ts';
+import type { SpecialNightRepository } from '../../domain/special-nights/special-night-repository.ts';
+import { dropFromEveryNight } from '../special-nights/drop-picks.ts';
 import { CategoryNotFoundError } from './category-errors.ts';
+
+/** What the service is built from: where the Categories are kept, and the Special nights. */
+export interface CategoryServiceParts {
+  readonly categories: CategoryRepository;
+  /** The Special nights, whose menus may pick a Category: a deleted one is taken off them. */
+  readonly nights: SpecialNightRepository;
+}
 
 /**
  * The use cases for Categories, one method each. A service orchestrates: it loads and saves through the
@@ -13,9 +22,12 @@ import { CategoryNotFoundError } from './category-errors.ts';
  */
 export class CategoryService {
   private readonly categories: CategoryRepository;
+  /** The Special nights, whose menus may pick a Category: a deleted one is taken off them. */
+  private readonly nights: SpecialNightRepository;
 
-  constructor(categories: CategoryRepository) {
+  constructor({ categories, nights }: CategoryServiceParts) {
     this.categories = categories;
+    this.nights = nights;
   }
 
   /** What the admin panel lists: every Category, items hidden or not, in the menu's order. */
@@ -49,9 +61,15 @@ export class CategoryService {
     return category;
   }
 
-  /** Throws CategoryNotFoundError when there is no Category with that id. */
+  /**
+   * Deletes the Category; then takes it off every Special night that picked it (dropFromEveryNight). Throws
+   * CategoryNotFoundError when there is no Category with that id, but only once it is taken off the nights all the
+   * same: a delete whose drop failed part-way, asked again, finishes it.
+   */
   async delete(id: string): Promise<void> {
-    if (!(await this.categories.delete(id))) throw new CategoryNotFoundError();
+    const deleted = await this.categories.delete(id);
+    await dropFromEveryNight({ nights: this.nights, picked: { kind: 'category', id } });
+    if (!deleted) throw new CategoryNotFoundError();
   }
 
   /** Nothing is saved before this passes, so a refused Category leaves the stored one as it was. */

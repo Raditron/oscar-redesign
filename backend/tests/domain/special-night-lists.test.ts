@@ -11,7 +11,12 @@ const BANNER = Photo.of({ file: 'banner.webp', width: 1920, height: 640, alt: Lo
 
 /** A Special night with that id, titled `bg` in Bulgarian. */
 const night = (id: string, bg: string) =>
-  SpecialNight.restore({ id, details: { title: LocalizedText.of({ bg, en: `${bg} (en)` }), shortText: null }, banner: BANNER });
+  SpecialNight.restore({
+    id,
+    details: { title: LocalizedText.of({ bg, en: `${bg} (en)` }), shortText: null },
+    menu: { ownGroups: [], picks: [] },
+    banner: BANNER,
+  });
 
 const titles = (nights: readonly SpecialNight[]) => nights.map((n) => `${n.title.bg} ${n.id}`);
 

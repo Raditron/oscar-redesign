@@ -2,6 +2,7 @@ import { DomainError } from '../shared/domain-error.ts';
 import type { LocalizedText } from '../shared/localized-text.ts';
 import type { Money } from '../shared/money.ts';
 import type { Position } from '../shared/position.ts';
+import { refuseRepeatedIds, RepeatedIdError } from '../shared/repeated-id-error.ts';
 import type { Slug } from '../shared/slug.ts';
 import type { Section } from './section.ts';
 
@@ -17,29 +18,24 @@ export class UnknownMenuItemError extends DomainError {
   }
 }
 
-/** The same item listed twice. */
-export class DuplicateMenuItemError extends DomainError {
+/**
+ * The same MenuItem listed twice in its list: a Category's, or a Special night's Own group's. Its `index` is the place
+ * of the second listing.
+ */
+export class DuplicateMenuItemError extends RepeatedIdError {
   override readonly name = 'DuplicateMenuItemError';
-  /** Which item it is: the place of its second listing in the list given, counted from 0. */
-  readonly index: number;
 
   constructor(id: string, index: number) {
-    super(`Item ${id} is listed twice. Each item appears once in its category.`);
-    this.index = index;
+    super(`Item ${id} is listed twice. Each item appears once in its list.`, index);
   }
 }
 
 /**
- * Refuses, with DuplicateMenuItemError, an id given to two items: each item appears once in its Category. A null id
- * is a new item, never the same as another. Exported so a request schema can ask it, and the rule is written once.
+ * Refuses, with DuplicateMenuItemError, an id given to two MenuItems of one list (a Category's, an Own group's): each
+ * appears once in it. A null id is a new item, never the same as another. Exported so a request schema can ask it.
  */
 export function refuseRepeatedItems(ids: readonly (string | null)[]): void {
-  const seen = new Set<string>();
-  ids.forEach((id, index) => {
-    if (id === null) return;
-    if (seen.has(id)) throw new DuplicateMenuItemError(id, index);
-    seen.add(id);
-  });
+  refuseRepeatedIds({ ids, repeated: (id, index) => new DuplicateMenuItemError(id, index) });
 }
 
 /** What an Admin says about one MenuItem. */
@@ -97,6 +93,31 @@ const menuItem = (id: string, details: MenuItemDetails): MenuItem => ({
   hidden: details.hidden,
 });
 
+/**
+ * The MenuItems a list holds once an Admin's list is put in its place: an item given with its id stays that item, an
+ * item with a null id is new, with an id of its own, and an item left out is gone; in the order given. Refuses an id
+ * given twice (DuplicateMenuItemError) and, with the refusal `unknown` makes, an id `current` doesn't have. It changes
+ * nothing: the caller keeps what comes back. The rule a Category keeps its items by, exported so that a Special night's
+ * Own groups keep theirs by it too.
+ */
+export function itemsKept({ current, given, unknown }: {
+  readonly current: readonly MenuItem[];
+  readonly given: readonly MenuItemDetails[];
+  /** The refusal of an id `current` doesn't have, given at `index` in `given`. */
+  readonly unknown: (id: string, index: number) => DomainError;
+}): MenuItem[] {
+  refuseRepeatedItems(given.map((item) => item.id));
+  const ids = new Set(current.map((item) => item.id));
+  return given.map((item, index) => {
+    if (item.id === null) return menuItem(crypto.randomUUID(), item);
+    if (!ids.has(item.id)) throw unknown(item.id, index);
+    return menuItem(item.id, item);
+  });
+}
+
+/** How a Category refuses an item id it doesn't have. */
+const unknownToTheCategory = (id: string, index: number): DomainError => new UnknownMenuItemError(id, index);
+
 /** Everything a Category is built from, passed in as one object: its id, its details (without items) and its items. */
 export interface CategoryState {
   readonly id: string;
@@ -135,14 +156,12 @@ export class Category {
   }
 
   /**
-   * A new Category, with an id of its own, and an id of their own for each of its MenuItems. Refuses an item with an
-   * id (a new Category has no items to name) with UnknownMenuItemError.
+   * A new Category, with an id of its own, and an id of their own for each of its MenuItems (itemsKept, from none).
+   * Refuses an item with an id, since a new Category has no items to name: the same id given twice with
+   * DuplicateMenuItemError, any other with UnknownMenuItemError.
    */
   static create(details: CategoryDetails): Category {
-    const items = details.items.map((item, index) => {
-      if (item.id !== null) throw new UnknownMenuItemError(item.id, index);
-      return menuItem(crypto.randomUUID(), item);
-    });
+    const items = itemsKept({ current: [], given: details.items, unknown: unknownToTheCategory });
     return new Category({ id: crypto.randomUUID(), details, items });
   }
 
@@ -199,13 +218,7 @@ export class Category {
    */
   edit(details: CategoryDetails): void {
     // Everything is checked and built before anything is assigned, so a refusal changes nothing.
-    refuseRepeatedItems(details.items.map((item) => item.id));
-    const current = new Set(this._items.map((item) => item.id));
-    const items = details.items.map((item, index) => {
-      if (item.id === null) return menuItem(crypto.randomUUID(), item);
-      if (!current.has(item.id)) throw new UnknownMenuItemError(item.id, index);
-      return menuItem(item.id, item);
-    });
+    const items = itemsKept({ current: this._items, given: details.items, unknown: unknownToTheCategory });
 
     this._slug = details.slug;
     this._section = details.section;

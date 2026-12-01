@@ -30,8 +30,9 @@ uploading (see Hand-off).
 `/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
 venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices), the
 cocktails (the signature ones with their photos, and the classic ones) and the special nights (the bar's themed
-nights, each with its banner, title and short text; they are kept there and the site doesn't show them yet: their
-menus and switching one on come with #48 and #49). No page links to it, it carries `noindex`
+nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole
+categories picked from the regular menu, a picked cocktail perhaps at a price for the night; they are kept there and
+the site doesn't show them yet: switching one on comes with #49). No page links to it, it carries `noindex`
 and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
 signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the
 password again and keeps what was typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the

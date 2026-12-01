@@ -1,20 +1,10 @@
-import { Category, type MenuItem } from '../../domain/categories/category.ts';
+import { Category } from '../../domain/categories/category.ts';
 import { parseSection } from '../../domain/categories/section.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
-import { Money } from '../../domain/shared/money.ts';
 import { Position } from '../../domain/shared/position.ts';
 import { Slug } from '../../domain/shared/slug.ts';
+import { toMenuItem, toMenuItemDocument, type MenuItemDocument } from './menu-item-document.ts';
 import { restoring } from './restoring.ts';
-
-/** One MenuItem inside its Category's document: an embedded part, with the id that keeps it the same item. */
-export interface MenuItemDocument {
-  readonly id: string;
-  readonly name: PlainLocalizedText;
-  readonly note: PlainLocalizedText | null;
-  /** Whole euro cents; null while the price is unconfirmed. The unit is in the name, since a number doesn't say it. */
-  readonly priceCents: number | null;
-  readonly hidden: boolean;
-}
 
 /**
  * How a Category is kept in the `categories` collection: one document per Category, its MenuItems embedded in the
@@ -40,13 +30,7 @@ export function toCategoryDocument(category: Category): CategoryDocument {
     name: category.name.toPlain(),
     servingSize: category.servingSize?.toPlain() ?? null,
     position: category.position.value,
-    items: category.items.map((item) => ({
-      id: item.id,
-      name: item.name.toPlain(),
-      note: item.note?.toPlain() ?? null,
-      priceCents: item.price?.cents ?? null,
-      hidden: item.hidden,
-    })),
+    items: category.items.map(toMenuItemDocument),
   };
 }
 
@@ -65,14 +49,4 @@ export function toCategory(document: CategoryDocument): Category {
       items: document.items.map(toMenuItem),
     }),
   );
-}
-
-function toMenuItem(item: MenuItemDocument): MenuItem {
-  return {
-    id: item.id,
-    name: LocalizedText.of(item.name),
-    note: item.note === null ? null : LocalizedText.of(item.note),
-    price: item.priceCents === null ? null : Money.ofCents(item.priceCents),
-    hidden: item.hidden,
-  };
 }

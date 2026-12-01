@@ -13,6 +13,7 @@ import {
   addSpecialNight,
   adminSpecialNightList,
   asSent,
+  EMPTY_MENU,
   HALLOWEEN,
   HALLOWEEN_ALT,
   postSpecialNight,
@@ -22,7 +23,7 @@ import {
 import { asAdmin, createTestBackend } from '../support/test-backend.ts';
 
 /** Party Animals, a night of its own, with no short text. */
-const PARTY = { title: { bg: 'Парти животни', en: 'Party Animals' }, shortText: null };
+const PARTY = { title: { bg: 'Парти животни', en: 'Party Animals' }, shortText: null, menu: EMPTY_MENU };
 
 describe('the Special nights routes', () => {
   it.each([
@@ -195,6 +196,7 @@ describe('PUT /admin/special-nights/:id', () => {
       id: night.id,
       title: { bg: 'Хелоуин 2026', en: 'Halloween 2026' },
       shortText: null,
+      menu: EMPTY_MENU,
       banner: { ...night.banner, alt },
     });
     expect(await adminSpecialNightList(api)).toEqual([response.body]);
@@ -285,6 +287,7 @@ describe('POST /admin/special-nights/:id/duplicate', () => {
       id: expect.any(String),
       title: { bg: 'Хелоуин (копие)', en: 'Halloween (copy)' },
       shortText: HALLOWEEN.shortText,
+      menu: EMPTY_MENU,
       banner: { ...night.banner, path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/) },
     });
     expect(copy.id).not.toBe(night.id);

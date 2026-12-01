@@ -125,7 +125,8 @@ _Avoid_: disabled, inactive, deleted, archived
 A themed night the bar runs, such as Halloween, New Year's Eve or a guest bartender: a title, an optional short
 text, a Banner and a menu of its own. An Admin makes as many as they like and keeps them until they delete them, to
 switch them On again another time. While one is On, its Banner and menu replace the regular menu on the menu page.
-It is not an Event.
+Its menu may be empty while it is being prepared, but it can't be switched On until the menu has at least one line: a
+MenuItem of an Own group, Hidden or not, or a Pick. It is not an Event.
 _Avoid_: event (that is the dated gig list), theme night, party, promotion
 
 **On**:
@@ -141,20 +142,30 @@ _Avoid_: header, cover, hero (that is the home page's), poster
 
 **Own group**:
 A group of lines a Special night's menu has of its own, shaped like a Category: a name in both languages, an
-optional Serving size, and lines like MenuItems (a name, an optional note, a price that may be unconfirmed, Hidden or
-not). It belongs to its night alone.
+optional Serving size, and MenuItems in the Admin's order (a name, an optional note, a price that may be unconfirmed,
+Hidden or not), kept by the same rules as a Category's. It belongs to its night alone, and so do its MenuItems; a copy
+of the night gets the same ones.
 _Avoid_: custom category, section (that is the regular menu's), group (on its own)
 
 **Pick**:
-A Cocktail or a whole Category of the regular menu that a Special night's menu shows as it is there, live: a change
-there shows on the night, one Hidden there is hidden on the night too, and one deleted there is dropped from every
-night that picked it.
+A Cocktail or a whole Category of the regular menu that a Special night's menu names by its id and shows as it is
+there, live: a change there shows on the night, one Hidden there is left out on the night too (as are a picked
+Category's Hidden MenuItems), and one deleted there is dropped from every night that picked it. A night picks each one
+once, in the Admin's order.
 _Avoid_: selection, reference, link, copy (a Pick is never a copy)
 
 **Night price**:
-A price a picked Cocktail may carry on one Special night, as Money: guests see it in place of the Cocktail's own price,
-with nothing struck through. A picked Category always shows its own prices.
+A price a picked Cocktail may carry on one Special night, as Money (so never below zero): guests see it in place of the
+Cocktail's own price, with nothing struck through; without one, they see the Cocktail's own. A picked Category never
+has one: it always shows its own prices.
 _Avoid_: special price, discount, override, event price
+
+**Guest menu**:
+A Special night's menu as Guests see it: its Own groups, then the picked Signature cocktails, the picked Classic
+cocktails and the picked Categories, always in that order, each part in the Admin's order. Picks show as the regular
+menu has them now, a Cocktail at its Night price when it has one. What Guests wouldn't see is left out: anything Hidden,
+and an Own group or picked Category with no MenuItem left to show.
+_Avoid_: public menu, night menu (on its own), special menu
 
 ## Events
 

@@ -423,7 +423,7 @@
 <!-- [#47 special nights] -->
 <section class="ad-sec" id="special-nights" aria-labelledby="special-nights-h" data-section hidden>
   <h1 class="ad-h1" id="special-nights-h">Специални вечери</h1>
-  <p class="ad-voice">Тематичните вечери на бара, всяка с банер, заглавие и кратък текст. Пазят се тук, докато не ги изтриеш.</p>
+  <p class="ad-voice">Тематичните вечери на бара, всяка с банер, заглавие, кратък текст и меню. Пазят се тук, докато не ги изтриеш.</p>
 
   <!-- the field names are the backend's (title.bg, shortText.en, alt.bg …), so its refusals land on them -->
   <form class="ad-form" id="night-form" aria-labelledby="night-form-h" novalidate>
@@ -473,6 +473,47 @@
           <p class="ad-err" id="sn-alt-en-err"></p>
         </div>
         <p class="ad-hint ad-wide" id="sn-alt-hint">За който не вижда банера, например „Тикви и свещи на бара“.</p>
+      </div>
+    </div>
+
+    <!-- the night's menu (#48), saved with the rest: its own groups, then what is picked from the bar's menu, each part
+         in the order guests see it. admin.js fills the lists; field names follow the backend's (menu.ownGroups.0.name.bg …) -->
+    <div class="ad-items" id="sn-menu">
+      <h3 class="ad-h2" id="sn-menu-h">Менюто на вечерта</h3>
+      <p class="ad-hint">Гостите го виждат в този ред: собствените групи, авторските коктейли, класическите коктейли, категориите. Подреждаш вътре във всяка част. Може да остане празно, докато вечерта се подготвя.</p>
+
+      <h4 class="ad-h4" id="sn-groups-h">Собствени групи</h4>
+      <ol class="ad-item-list" id="sn-groups" aria-labelledby="sn-groups-h"></ol>
+      <p class="ad-actions"><button class="ad-quiet" type="button" data-add-group>Добави група</button></p>
+
+      <h4 class="ad-h4" id="sn-picks-h">От менюто на бара</h4>
+      <p class="ad-hint" id="sn-picks-hint">Каквото е в менюто на бара, както е там: промяна в менюто се вижда и тук, а скритото там е скрито и тук.</p>
+      <div class="ad-grid">
+        <div class="ad-field ad-picker">
+          <label for="sn-pick-cocktail">Коктейл от менюто</label>
+          <select id="sn-pick-cocktail" aria-describedby="sn-pick-cocktail-err"></select>
+          <p class="ad-err" id="sn-pick-cocktail-err"></p>
+          <p class="ad-actions"><button class="ad-quiet" type="button" data-pick="cocktail">Добави коктейла</button></p>
+        </div>
+        <div class="ad-field ad-picker">
+          <label for="sn-pick-category">Категория от менюто</label>
+          <select id="sn-pick-category" aria-describedby="sn-pick-category-err"></select>
+          <p class="ad-err" id="sn-pick-category-err"></p>
+          <p class="ad-actions"><button class="ad-quiet" type="button" data-pick="category">Добави категорията</button></p>
+        </div>
+      </div>
+      <p class="ad-hint" id="sn-night-price-hint">Цена за вечерта: гостите виждат нея вместо цената от менюто. Празно: цената от менюто. Категориите са винаги с цените си.</p>
+      <div class="ad-part" id="sn-part-signature" hidden>
+        <h5 class="ad-h4" id="sn-signature-h">Авторски коктейли</h5>
+        <ol class="ad-picks" id="sn-signature" aria-labelledby="sn-signature-h"></ol>
+      </div>
+      <div class="ad-part" id="sn-part-classic" hidden>
+        <h5 class="ad-h4" id="sn-classic-h">Класически коктейли</h5>
+        <ol class="ad-picks" id="sn-classic" aria-labelledby="sn-classic-h"></ol>
+      </div>
+      <div class="ad-part" id="sn-part-category" hidden>
+        <h5 class="ad-h4" id="sn-category-h">Категории</h5>
+        <ol class="ad-picks" id="sn-category" aria-labelledby="sn-category-h"></ol>
       </div>
     </div>
 

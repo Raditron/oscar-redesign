@@ -1,6 +1,16 @@
 import { DomainError } from '../shared/domain-error.ts';
 import { LocalizedText } from '../shared/localized-text.ts';
 import type { Photo } from '../shared/photo.ts';
+import {
+  menuKept,
+  NO_MENU,
+  refuseBrokenMenu,
+  type SpecialNightMenu,
+  type SpecialNightMenuDetails,
+  type OwnGroup,
+  type Pick,
+  type PickRef,
+} from './special-night-menu.ts';
 
 /**
  * A Special night without its Banner: a new one, an edited one or one loaded back that comes without, or one whose
@@ -14,27 +24,33 @@ export class BannerRequiredError extends DomainError {
   }
 }
 
-/**
- * What an Admin says about a Special night in its form: everything but its identity and its Banner. (#48 adds its
- * menu here.)
- */
+/** What an Admin says about a Special night in its form: everything but its identity and its Banner. */
 export interface SpecialNightDetails {
   /** "Хелоуин" / "Halloween": the night's name, the page's main heading while it is on. */
   readonly title: LocalizedText;
   /** A line or two under the title, e.g. "DJ from 22:00, dress code black"; null for none. */
   readonly shortText: LocalizedText | null;
+  /** Its menu (#48): its Own groups and its Picks, as the Admin gives them. Both may be empty: a draft. */
+  readonly menu: SpecialNightMenuDetails;
 }
 
-/** Everything a Special night is built from, passed in as one object: its id, its details, and its Banner. */
+/**
+ * Everything a Special night is built from, passed in as one object: its id, its details (but its menu), its menu as it
+ * is kept, every Own group and MenuItem with its id, and its Banner.
+ */
 export interface SpecialNightState {
   readonly id: string;
-  readonly details: SpecialNightDetails;
+  readonly details: Omit<SpecialNightDetails, 'menu'>;
+  readonly menu: SpecialNightMenu;
   /** Always there: a Special night is never without its Banner. */
   readonly banner: Photo;
 }
 
-/** A new Special night, as an Admin adds it: its details, and its Banner. */
-export type NewSpecialNight = Omit<SpecialNightState, 'id'>;
+/** A new Special night, as an Admin adds it: its details, its menu among them, and its Banner. */
+export interface NewSpecialNight {
+  readonly details: SpecialNightDetails;
+  readonly banner: Photo;
+}
 
 /**
  * One Save of a Special night's form: its details, and the Banner it is to have, a new one or its own (described anew,
@@ -52,14 +68,18 @@ function refuseWithoutBanner(banner: Photo | null | undefined): void {
 }
 
 /**
- * A themed night the bar runs, such as Halloween, New Year's Eve or a guest bartender: a title, an optional short text
- * and a Banner (and, from #48, a menu of its own). An Admin makes as many as they like, and keeps them until they are
- * deleted, to switch them on again another time. It is not an Event: an Event is a date on the home page's gig list.
+ * A themed night the bar runs, such as Halloween, New Year's Eve or a guest bartender: a title, an optional short text,
+ * a Banner and a menu of its own. An Admin makes as many as they like, and keeps them until they are deleted, to switch
+ * them on again another time. It is not an Event: an Event is a date on the home page's gig list.
  *
- * Its own aggregate, like a Cocktail: nothing inside it has an identity of its own. Its title and short text are
- * LocalizedTexts, so neither can be blank in one language. Its Banner is a Photo, a file the backend keeps, held apart
- * from the details as a Cocktail's photo is. A Special night always has one: its type says so, and refuseWithoutBanner
- * holds a caller to it when the caller's type doesn't. It can be replaced, never taken away.
+ * Its own aggregate. Its title and short text are LocalizedTexts, so neither can be blank in one language. Its Banner
+ * is a Photo, a file the backend keeps, held apart from the details as a Cocktail's photo is. A Special night always
+ * has one: its type says so, and refuseWithoutBanner holds a caller to it when the caller's type doesn't. It can be
+ * replaced, never taken away.
+ *
+ * Its menu is inside it (special-night-menu.ts): Own groups, whose MenuItems have identities of their own, as a
+ * Category's do, reached only through the night and changed only by an edit of the whole night; and Picks, which name a
+ * Cocktail or a Category of the regular menu by its id, never hold a copy of it.
  *
  * Whether a night is on (#49) is not kept here: one pointer, apart from every night, names the one that is, so that
  * switching from one night to another is a single write.
@@ -68,28 +88,37 @@ export class SpecialNight {
   private readonly _id: string;
   private _title: LocalizedText;
   private _shortText: LocalizedText | null;
+  private _ownGroups: readonly OwnGroup[];
+  private _picks: readonly Pick[];
   private _banner: Photo;
 
-  private constructor({ id, details, banner }: SpecialNightState) {
+  private constructor({ id, details, menu, banner }: SpecialNightState) {
     this._id = id;
     this._title = details.title;
     this._shortText = details.shortText;
+    this._ownGroups = menu.ownGroups;
+    this._picks = menu.picks;
     this._banner = banner;
   }
 
-  /** A new Special night, with an id of its own. Refuses one without its Banner with BannerRequiredError. */
-  static create(night: NewSpecialNight): SpecialNight {
-    refuseWithoutBanner(night.banner);
-    return new SpecialNight({ id: crypto.randomUUID(), ...night });
+  /**
+   * A new Special night, with an id of its own, and its menu kept from none (menuKept), so each Own group and MenuItem
+   * gets an id of its own. Refuses one without its Banner with BannerRequiredError, and what the menu can't have.
+   */
+  static create({ details: { menu, ...details }, banner }: NewSpecialNight): SpecialNight {
+    refuseWithoutBanner(banner);
+    return new SpecialNight({ id: crypto.randomUUID(), details, menu: menuKept({ current: NO_MENU, given: menu }), banner });
   }
 
   /**
-   * A Special night that already exists, as the repository loads it back, with the id and Banner it has. Its parts
-   * (LocalizedTexts, a Photo) are made through their own factories on the way, so a stored document that breaks one of
-   * their rules is refused before it gets here; one without its Banner is refused here, as `create` refuses it.
+   * A Special night that already exists, as the repository loads it back, with the id and Banner it has, and the ids its
+   * Own groups and their MenuItems have. Its parts (LocalizedTexts, Money, a Photo) are made through their own factories
+   * on the way, so a stored document that breaks one of their rules is refused before it gets here; one without its
+   * Banner, or with a menu that breaks a rule (refuseBrokenMenu), is refused here, as `create` refuses it.
    */
   static restore(state: SpecialNightState): SpecialNight {
     refuseWithoutBanner(state.banner);
+    refuseBrokenMenu(state.menu);
     return new SpecialNight(state);
   }
 
@@ -106,29 +135,67 @@ export class SpecialNight {
     return this._shortText;
   }
 
+  /** Its Own groups, in the Admin's order, each with every one of its MenuItems, hidden ones included. */
+  get ownGroups(): readonly OwnGroup[] {
+    return this._ownGroups;
+  }
+
+  /** Its Picks, in the Admin's order. */
+  get picks(): readonly Pick[] {
+    return this._picks;
+  }
+
   get banner(): Photo {
     return this._banner;
   }
 
   /**
-   * Replaces everything an Admin says about it in its form, and its Banner with the one given. Refuses none with
-   * BannerRequiredError, and then changes nothing.
+   * Whether its menu has at least one line: a MenuItem of an Own group (a hidden one too) or a Pick. A night can't be
+   * switched on without one (#46).
+   */
+  menuHasALine(): boolean {
+    return this._picks.length > 0 || this._ownGroups.some((group) => group.items.length > 0);
+  }
+
+  /**
+   * Replaces everything an Admin says about it in its form, its menu included, and its Banner with the one given. Its
+   * Own groups and their MenuItems are kept by their ids (menuKept). Refuses, and then changes nothing, no Banner
+   * (BannerRequiredError) and what the menu can't have (see menuKept).
    */
   edit({ details, banner }: SpecialNightEdit): void {
+    // Everything is checked and built before anything is assigned, so a refusal changes nothing.
     refuseWithoutBanner(banner);
+    const menu = menuKept({ current: { ownGroups: this._ownGroups, picks: this._picks }, given: details.menu });
+
     this._title = details.title;
     this._shortText = details.shortText;
+    this._ownGroups = menu.ownGroups;
+    this._picks = menu.picks;
     this._banner = banner;
   }
 
   /**
+   * Takes the Cocktail or the Category off its menu, as when it is deleted from the regular menu: a night never points
+   * at something gone. Returns whether it had picked it.
+   */
+  dropPick({ kind, id }: PickRef): boolean {
+    const picks = this._picks.filter((pick) => pick.kind !== kind || pick.id !== id);
+    const dropped = picks.length < this._picks.length;
+    this._picks = picks;
+    return dropped;
+  }
+
+  /**
    * A new Special night made from this one, with an id of its own: its title marked as the copy ("Хелоуин (копие)" /
-   * "Halloween (copy)"), the same short text (and, from #48, the same menu), and the `banner` given, which is meant to
-   * be a copy of this one's in a file of its own, so that deleting either night never takes the other's Banner with it.
+   * "Halloween (copy)"), the same short text, the same menu (its Own groups and their MenuItems, under the same ids, which
+   * name them within their night; its Picks, with their Night prices), and the `banner` given, which is meant to be a
+   * copy of this one's in a file of its own, so that deleting either night never takes the other's Banner with it.
    */
   duplicate({ banner }: { readonly banner: Photo }): SpecialNight {
+    refuseWithoutBanner(banner);
     const title = LocalizedText.of({ bg: `${this._title.bg} (копие)`, en: `${this._title.en} (copy)` });
-    return SpecialNight.create({ details: { title, shortText: this._shortText }, banner });
+    const menu = { ownGroups: this._ownGroups, picks: this._picks };
+    return new SpecialNight({ id: crypto.randomUUID(), details: { title, shortText: this._shortText }, menu, banner });
   }
 
   /** Would take its Banner away, and so is always refused with BannerRequiredError and never returns. */

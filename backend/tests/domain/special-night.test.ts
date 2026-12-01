@@ -1,9 +1,10 @@
 // Seam: the domain layer, without HTTP or a database. A Special night is a themed night the bar runs (Halloween, New
 // Year's Eve, a guest bartender): a bilingual title, an optional short text, and a Banner, which it always has. An
-// Admin makes as many as they like and keeps them, to switch on again another time. (Its menu, and switching it on,
-// come in later slices: #48, #49.)
+// Admin makes as many as they like and keeps them, to switch on again another time. (Its menu's own rules are in
+// special-night-menu.test.ts; switching it on comes in #49.)
 import { describe, expect, it } from 'vitest';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
+import { Money } from '../../src/domain/shared/money.ts';
 import { Photo } from '../../src/domain/shared/photo.ts';
 import { BannerRequiredError, SpecialNight, type SpecialNightDetails } from '../../src/domain/special-nights/special-night.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
@@ -11,6 +12,7 @@ import { expectRefusal } from '../support/expect-refusal.ts';
 const HALLOWEEN: SpecialNightDetails = {
   title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }),
   shortText: LocalizedText.of({ bg: 'DJ от 22:00, дрескод черно', en: 'DJ from 22:00, dress code black' }),
+  menu: { ownGroups: [], picks: [] },
 };
 
 /** A Banner in the file named `file`, 1920 × 640. */
@@ -43,7 +45,7 @@ describe('SpecialNight', () => {
       const { id } = night;
       const title = LocalizedText.of({ bg: 'Хелоуин 2026', en: 'Halloween 2026' });
 
-      night.edit({ details: { title, shortText: null }, banner: banner('new-banner.webp') });
+      night.edit({ details: { ...HALLOWEEN, title, shortText: null }, banner: banner('new-banner.webp') });
 
       expect([night.id, night.title.en, night.shortText, night.banner.file]).toEqual([id, 'Halloween 2026', null, 'new-banner.webp']);
     });
@@ -65,6 +67,25 @@ describe('SpecialNight', () => {
       expect([night.title.en, night.banner.file], 'the night copied, as it was').toEqual(['Halloween', '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp']);
     });
 
+    it('copies the menu: its Own groups with their MenuItems, and its Picks with their Night prices', () => {
+      const potions = {
+        id: null,
+        name: LocalizedText.of({ bg: 'Отвари', en: 'Potions' }),
+        servingSize: null,
+        items: [{ id: null, name: LocalizedText.of({ bg: 'Вещерска отвара', en: 'Witch’s brew' }), note: null, price: null, hidden: true }],
+      };
+      const picks = [
+        { kind: 'cocktail' as const, id: 'tarator', nightPrice: Money.ofCents(800) },
+        { kind: 'category' as const, id: 'whisky', nightPrice: null },
+      ];
+      const night = SpecialNight.create({ details: { ...HALLOWEEN, menu: { ownGroups: [potions], picks } }, banner: banner() });
+
+      const copy = night.duplicate({ banner: banner('copy.webp') });
+
+      expect([copy.ownGroups, copy.picks]).toEqual([night.ownGroups, night.picks]);
+      expect(copy.ownGroups[0]?.items[0]).toMatchObject({ price: null, hidden: true });
+    });
+
     it('with no short text, makes a copy with none', () => {
       const night = SpecialNight.create({ details: { ...HALLOWEEN, shortText: null }, banner: banner() });
 
@@ -81,7 +102,7 @@ describe('SpecialNight', () => {
     });
 
     it('is refused when loaded back', () => {
-      expectRefusal(() => SpecialNight.restore({ id: 'the-halloween', details: HALLOWEEN, banner: none }), BannerRequiredError);
+      expectRefusal(() => SpecialNight.restore({ id: 'the-halloween', details: HALLOWEEN, menu: { ownGroups: [], picks: [] }, banner: none }), BannerRequiredError);
     });
 
     it('is refused when edited, and the night keeps what it had', () => {

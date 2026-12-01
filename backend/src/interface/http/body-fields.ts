@@ -1,12 +1,13 @@
 // The pieces request bodies are built from, shared by every resource's schema: a required text, a text the domain
-// parses, a LocalizedText, a number the domain checks. Each takes the message the admin panel shows next to the field
-// when it is missing or is not the kind of value it wants. What the domain refuses (a phone without its country code,
-// a slug with capitals) is the domain's own message, put on the same field.
+// parses, a LocalizedText, a number the domain checks, a list that holds each id once. Each takes the message the admin
+// panel shows next to the field when it is missing or is not the kind of value it wants. What the domain refuses (a
+// phone without its country code, a slug with capitals) is the domain's own message, put on the same field.
 import { z } from 'zod';
 import { DomainError } from '../../domain/shared/domain-error.ts';
 import { LocalizedText } from '../../domain/shared/localized-text.ts';
 import { Money } from '../../domain/shared/money.ts';
 import { Position } from '../../domain/shared/position.ts';
+import { RepeatedIdError } from '../../domain/shared/repeated-id-error.ts';
 import { Slug } from '../../domain/shared/slug.ts';
 
 /**
@@ -22,6 +23,25 @@ export function viaDomain<Input, Output>(make: (input: Input) => Output) {
       if (!(error instanceof DomainError)) throw error;
       context.issues.push({ code: 'custom', message: error.message, input });
       return z.NEVER;
+    }
+  };
+}
+
+/**
+ * A refinement of a list kept by its ids (MenuItems, a night's Own groups): asks the domain's own rule `refuse` whether
+ * an id is listed twice, and puts its refusal (a RepeatedIdError) on the id of the second listing (`items.3.id`), where
+ * the admin panel shows it. Like every refinement, it runs once each one in the list is readable.
+ */
+export function eachIdOnce(refuse: (ids: readonly (string | null)[]) => void) {
+  return <Listed extends { readonly id: string | null }>(
+    list: readonly Listed[],
+    context: z.core.$RefinementCtx<readonly Listed[]>,
+  ): void => {
+    try {
+      refuse(list.map((one) => one.id));
+    } catch (error) {
+      if (!(error instanceof RepeatedIdError)) throw error;
+      context.addIssue({ code: 'custom', message: error.message, input: list, path: [error.index, 'id'] });
     }
   };
 }

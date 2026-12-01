@@ -58,7 +58,7 @@ touching them. `tests/architecture/dependencies.test.ts` reads every import in t
 import would otherwise compile and run without anyone noticing. What a test of imports can't see is a global; the
 domain uses two, both part of every JavaScript runtime rather than of Node or a library: `Intl`, to read an instant on
 Sofia's clock and to order the Special nights by their Bulgarian titles, and `crypto.randomUUID()`, to give a new
-Event, Category, MenuItem, Cocktail or Special night its id.
+Event, Category, MenuItem, Cocktail, Special night or Own group its id.
 
 | Layer              | What it holds                                                                                                                                                                                           | May import                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -99,9 +99,10 @@ A few consequences, each a choice the code makes on purpose:
 | a port a use case needs (other than a repository interface)                    | `src/application/ports/`                                            |
 | an error a port's adapters raise, as part of what the port promises            | the port's file, like `UnsupportedPhotoError` in `photo-store.ts`   |
 | a MongoDB repository and its document mapper                                   | `src/infrastructure/mongo/`                                         |
+| a part several documents hold, and its mapper (a Photo, a MenuItem)            | `src/infrastructure/mongo/<what it is>-document.ts`, like `photo-document.ts` |
 | any other adapter for a port                                                   | `src/infrastructure/<what it adapts>/`, like `clock/` or `auth/`    |
 | routes, their handlers, their zod request schemas and their JSON answers       | `src/interface/http/<resource>/`, like `interface/http/events/`     |
-| what several resources' routes share (a photo's upload, body and JSON)         | `src/interface/http/<what it is>/`, like `interface/http/photos/`   |
+| what several resources' routes share (a photo's upload, body and JSON; a MenuItem's body and JSON) | `src/interface/http/<what it is>/`, like `interface/http/photos/`, `menu-items/` |
 | a new error code, or the HTTP answer for a domain or application error         | `src/interface/http/errors/`                                        |
 | a new environment variable                                                     | `src/config.ts`, and a described entry in `.env.example`            |
 | wiring a new object                                                            | `src/composition-root.ts`                                           |
@@ -132,6 +133,9 @@ src/
     shared/by-id.ts           byId(): the order that settles what a list leaves equal (the same on every load), for
                               Categories and Cocktails; event-lists.ts keeps its own copy, since Events stay as they were
     shared/duplicate-slug-error.ts   DuplicateSlugError, and the rule "no two share a slug"
+    shared/repeated-id-error.ts      RepeatedIdError, and the rule "each id once in its list" (refuseRepeatedIds), which a
+                              Category's MenuItems, a Special night's Own groups and theirs are held to, each with an
+                              error of its own (DuplicateMenuItemError, DuplicateOwnGroupError)
     shared/photo.ts           Photo: a file in the photos folder, its size and its alt text (a Cocktail's photo, a
                               Special night's Banner)
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
@@ -139,7 +143,10 @@ src/
     categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
     cocktails/                Cocktail (Signature or Classic), its parts (Volume, BaseSpirit, AccentColour),
                               cocktail-lists.ts, its repository interface
-    special-nights/           SpecialNight with its Banner (#47), special-night-lists.ts (the admin list's order), its
+    special-nights/           SpecialNight with its Banner (#47), special-night-menu.ts (its menu, #48: the
+                              SpecialNightMenu, its Own groups and Picks, PickRef (which Cocktail or Category a Pick is
+                              of: its kind and id), and their rules), guest-menu.ts (the Guest menu: the menu as guests
+                              see it, given the regular menu), special-night-lists.ts (the admin list's order), its
                               repository interface
   application/
     ports/clock.ts             Clock: where "now" comes from
@@ -156,6 +163,9 @@ src/
     events/event-errors.ts     what they refuse: an unknown id
     venue-settings/, categories/, cocktails/, special-nights/
                                each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
+    special-nights/drop-picks.ts  dropFromEveryNight: a deleted Cocktail or Category taken off every night that picked
+                               it, which the Cocktails' and the Categories' deletes share (#48); every night is tried
+                               even when one can't be saved, and a delete of something gone already runs it too
     health/health-service.ts   the use case: "can the backend serve requests?"
     auth/admin-auth-service.ts the use cases: log in, check a session
     auth/failed-login-limit.ts the rule: 5 failed logins per address per 15 minutes
@@ -172,6 +182,8 @@ src/
                                                 special-night-document.ts)
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
                                                 Special night's)
+    mongo/menu-item-document.ts                 a MenuItem inside a document, and the mapper both ways (a Category's, a
+                                                Special night's Own group's)
     mongo/restoring.ts                          the way back from a document: a broken rule is an unexpected error
                                                 (the four mappers above; event-document.ts does the same in its own
                                                 try/catch, since Events stay as they were)
@@ -194,7 +206,8 @@ src/
     events/events-router.ts    GET /public/events; GET, POST, PUT, DELETE /admin/events
     events/event-body.ts       the request body for an Event: zod schema → EventDetails
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
-    body-fields.ts             what request bodies are built from, and viaDomain(): a domain refusal as a field's problem
+    body-fields.ts             what request bodies are built from, viaDomain(): a domain refusal as a field's problem,
+                               and eachIdOnce(): a list's id given twice, refused by the domain's rule, on that id
     venue-settings/, categories/, cocktails/, special-nights/
                                each: its body (zod → domain values), its JSON answers and its router
     photos/photo-upload.ts     readPhotoUpload(), readDetailsUpload(): the form uploads with a photo, read by multer;
@@ -202,6 +215,9 @@ src/
     photos/photo-body.ts       the photo's request bodies: the upload's fields, and new alt text
     photos/photo-json.ts       PhotoJson: a photo as the site and the admin panel put it in an <img>
     photos/photos-router.ts    GET /photos/<file>: the photo files, for guests
+    menu-items/menu-item-body.ts   menuItems: a list of MenuItems in a request body (a Category's, an Own group's)
+    menu-items/menu-item-json.ts   a MenuItem as guests and as the admin panel get it (publicMenuItemJson,
+                               adminMenuItemJson), a Category's and an Own group's alike
   seed/
     seed.ts                    seed(): the steps in order, and the refusal of a database that has content
     seed-step.ts               SeedStep: one kind of content
@@ -507,12 +523,12 @@ none as a missing key, null where there is no value.
 | #37   | `GET /admin/categories`        | none               | 200 `[admin Category]`, every one, hidden items included                                       |
 | #37   | `POST /admin/categories`       | Category           | 201 the admin Category; 400; 409 `DUPLICATE_SLUG`                                              |
 | #37   | `PUT /admin/categories/:id`    | Category           | 200 the admin Category as it now is; 400; 404 `CATEGORY_NOT_FOUND`; 409 `DUPLICATE_SLUG`       |
-| #37   | `DELETE /admin/categories/:id` | none               | 204, no body; 404 `CATEGORY_NOT_FOUND`                                                         |
+| #37   | `DELETE /admin/categories/:id` | none               | 204, no body, and it is off every Special night (#48); 404 `CATEGORY_NOT_FOUND`, once it is off them all the same; 500 when a night couldn't be saved without it |
 | #38   | `GET /public/cocktails`        | none               | 200 `[public Cocktail]`: the ones not hidden, the Signature ones first                         |
 | #38   | `GET /admin/cocktails`         | none               | 200 `[admin Cocktail]`, hidden ones included, the Signature ones first                         |
 | #45   | `POST /admin/cocktails`        | Cocktail (JSON), or Cocktail with photo (form upload) | 201 the admin Cocktail; 400; 409 `DUPLICATE_SLUG`, `SIGNATURE_WITHOUT_PHOTO`, `CLASSIC_WITH_PHOTO`, `CLASSIC_FEATURED`; with a photo also 413 `PHOTO_TOO_LARGE`, 415 `UNSUPPORTED_PHOTO` |
 | #45   | `PUT /admin/cocktails/:id`     | Cocktail (JSON), or Cocktail with photo (form upload) | 200 the admin Cocktail as it now is: its photo kept (JSON) or replaced (form), or let go when made Classic, the old file gone; 400; 404 `COCKTAIL_NOT_FOUND`; 409 as `POST`; 413, 415 as `POST` |
-| #38   | `DELETE /admin/cocktails/:id`  | none               | 204, no body, and its photo's file is gone; 404 `COCKTAIL_NOT_FOUND`                           |
+| #38   | `DELETE /admin/cocktails/:id`  | none               | 204, no body, its photo's file is gone, and it is off every Special night (#48); 404 `COCKTAIL_NOT_FOUND`, once it is off them all the same; 500 when a night couldn't be saved without it |
 | #42   | `PUT /admin/cocktails/:id/photo` | form upload: `file`, `alt.bg`, `alt.en` | 200 the admin Cocktail with its new photo (the old one's file is gone); 400; 404 `COCKTAIL_NOT_FOUND`; 409 `CLASSIC_WITH_PHOTO`; 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
 | #42   | `PUT /admin/cocktails/:id/photo/alt` | `{ bg, en }` | 200 the admin Cocktail, its photo described anew; 400; 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` |
 | #45   | `DELETE /admin/cocktails/:id/photo` | none          | always refused: 409 `SIGNATURE_WITHOUT_PHOTO` (a Signature cocktail keeps its photo); 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` (a Classic has none) |
@@ -649,12 +665,12 @@ MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a
 a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
 the service that asks the repository, never in one instance.
 
-## Special nights: the API (#47)
+## Special nights: the API (#47, #48)
 
-A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text and a Banner, and,
-from #48, a menu of its own. #47 builds the night itself, through every layer, as the aggregates above are built:
-`SpecialNight` (`domain/special-nights/`), its repository on MongoDB's `specialNights` collection, `SpecialNightService`
-and `specialNightsRouter`. The admin panel's «Специални вечери» section uses it; the site doesn't, yet.
+A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text, a Banner and a
+menu of its own. #47 built the night itself, through every layer, as the aggregates above are built: `SpecialNight`
+(`domain/special-nights/`), its repository on MongoDB's `specialNights` collection, `SpecialNightService` and
+`specialNightsRouter`. #48 gave it its menu. The admin panel's «Специални вечери» section uses it; the site doesn't, yet.
 
 | Route                                    | Request body                                       | Answer                                                                                     |
 | ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -666,12 +682,16 @@ and `specialNightsRouter`. The admin panel's «Специални вечери»
 | `DELETE /admin/special-nights/:id/banner` | none                                              | always refused: 409 `BANNER_REQUIRED` (a night keeps its Banner); 404 `SPECIAL_NIGHT_NOT_FOUND` |
 
 ```
-Special night (sent)       { title: { bg, en }, shortText: { bg, en } | null, alt: { bg, en } }: the alt text of the
-                             Banner it keeps, which every Save sends as the form holds it
-Special night with Banner  a form upload: `details` ({ title, shortText } as JSON text), `file` (the Banner), `alt.bg`,
-                             `alt.en`
-admin Special night        { id, title, shortText, banner: { path: "photos/3f2a9c….webp", width: 1920, height: 640,
-                             alt: { bg, en } } }
+Special night (sent)       { title: { bg, en }, shortText: { bg, en } | null, menu, alt: { bg, en } }: the alt text of
+                             the Banner it keeps, which every Save sends as the form holds it
+Special night with Banner  a form upload: `details` ({ title, shortText, menu } as JSON text), `file` (the Banner),
+                             `alt.bg`, `alt.en`
+menu (sent)                { ownGroups: [{ id: string | null, name: { bg, en }, servingSize: { bg, en } | null,
+                                           items: [{ id: string | null, name, note, price: cents | null, hidden }] }],
+                             picks: [{ kind: "cocktail" | "category", id, nightPrice: cents | null }] }
+                             both lists required, either may be empty; each in the Admin's order
+admin Special night        { id, title, shortText, menu (every group's and item's `id` never null),
+                             banner: { path: "photos/3f2a9c….webp", width: 1920, height: 640, alt: { bg, en } } }
 ```
 
 - **The Banner is required.** A new night comes with it, in one form upload, and a night never is without it: it is
@@ -681,15 +701,67 @@ admin Special night        { id, title, shortText, banner: { path: "photos/3f2a9
   `removePhoto` is.
 - **Its file goes when it isn't used.** A replaced Banner's file is discarded once the change is saved, and a deleted
   night's with it, the same order a Cocktail's photo keeps (`application/photos/photo-files.ts`).
-- **Duplicate** adds a new night, its title marked as the copy (" (копие)", " (copy)"), the same short text, and its
-  own copy of the Banner's file (`PhotoStore.copy`), so deleting either night never takes the other's Banner.
+- **The menu is saved with the night**, in the same one call as everything else in its form (there is no `PATCH`:
+  CORS allows GET, POST, PUT and DELETE). The domain keeps it in `special-night-menu.ts` (a `SpecialNightMenu`), inside
+  the aggregate: `SpecialNight` holds its Own groups and Picks and changes them only in `edit`, through `menuKept`, so
+  the menu's rules hold for every save. A night may
+  be saved with an empty menu, a draft; `menuHasALine()` says whether it has a line (a MenuItem of an Own group, hidden
+  or not, or a Pick), the rule #49 switches a night on by.
+- **Own groups and their MenuItems keep their ids**, as a Category's items do, by the same rule (`itemsKept`, which
+  `Category` exports): in a `PUT`, one sent with its `id` stays that one, a `null` id makes a new one, one left out is
+  removed. A group's MenuItems belong to it: an item id another group has is unknown to this one. Their ids are kept
+  only within their night, so a copy of the night has the same ones (see Duplicate). The same id twice is 400 with a
+  detail on the second one's id (`menu.ownGroups.1.id`, `menu.ownGroups.0.items.1.id`): the schema asks the menu's
+  own rules (`refuseRepeatedGroups`, `refuseRepeatedItems`, both the one rule `refuseRepeatedIds`) through
+  `eachIdOnce`, as a Category's schema does. A group's MenuItems are sent, answered and kept as a Category's are, by
+  the same code (`interface/http/menu-items/`, `infrastructure/mongo/menu-item-document.ts`). An id the night doesn't have depends on the
+  night as saved, so the night refuses it when it is edited (`UnknownOwnGroupError`, `UnknownOwnItemError`, each
+  saying which group and which item) and `toHttpError` puts it on that id. Groups have ids for the page to come (#49).
+- **A Pick is `{ kind, id, nightPrice }`**: a `PickRef` (`{ kind, id }`, which Cocktail or Category it is of, which
+  also names it on the night, since a night picks each one once) and its Night price. One shape for both kinds, so the one rule about a Night price is a refusal
+  of its own, not a field left out: a Night price on a picked Category is 400 on that Pick's `nightPrice`
+  (`NightPriceOnCategoryError`, which the schema asks of the domain), and a negative one too (it is Money). The same
+  Cocktail or Category picked twice is 400 on the second one's `id` (`DuplicatePickError`). The Picks are kept by id,
+  in the Admin's order; the guests' order of the parts is fixed (below), so the Admin's order matters only within a
+  part.
+- **A night never points at something gone.** Before a night is saved, the service asks the Cocktails' and the
+  Categories' repositories what there is and hands it to `refuseUnknownPicks` (a rule about the night and the regular
+  menu at once): a Pick of a Cocktail or Category the regular menu doesn't have (deleted meanwhile, in another tab) is
+  400 on that Pick's `id` (`UnknownPickError`), for a new night as for a change.
+- **Deleting from the regular menu drops the Pick from every night**, in the same request: `CocktailService.delete`
+  and `CategoryService.delete` delete first, then call `dropFromEveryNight` (`application/special-nights/drop-picks.ts`),
+  which loads each night, takes the Pick off through the night's own `dropPick` and saves the night whole; never a
+  raw `$pull` that would go round the aggregate. There are no transactions (one MongoDB server, no replica set), so
+  the delete and the saves are separate steps, in that order, and what that costs is accepted:
+  - *A night that can't be saved* is passed over, and every other night is still tried; then the failures are thrown
+    together (an `AggregateError` saying what was deleted), answered 500 and logged. The thing is gone by then, and
+    that night still names it: the Guest menu passes that Pick over, the next save of the night refuses it (so the
+    admin panel lets a Pick of something it can't find go), and the same delete asked again drops it, since a delete
+    of something gone already still runs the drop before it answers 404.
+  - *A lost update.* A night an Admin saves between the drop's load of it and its save of it loses that save: the
+    night is saved whole, as loaded, less the Pick. And a night saved at the very moment of the delete may still name
+    the thing, as above. Both need the delete and that night's save at once, and show on reload.
+- **The Guest menu** (the glossary's word) is computed in the domain, by `guestMenuOf({ night, cocktails, categories })`
+  (`domain/special-nights/guest-menu.ts`), given the night and the regular menu as it is now, every Cocktail and
+  Category, hidden ones included: its Own groups with only their shown MenuItems (a group with none left out); the
+  picked Signature cocktails, then the picked Classic ones, each `{ cocktail, price }`, the Cocktail itself and its
+  Night price or else its own; then the picked Categories, the Category itself (so its hidden MenuItems stay hidden by
+  `itemsShownToGuests`), one with nothing to show left out. A hidden Cocktail and a Pick of something gone are left
+  out. Picks are live: a price changed on the regular menu, or a Cocktail made Classic, shows at once. No route serves
+  it yet: #49 does, from the service (which has both repositories already), and writes it with `publicCocktailJson`
+  (its `price` the Guest menu's), `publicCategoryJson` and, for the Own groups' MenuItems, `publicMenuItemJson`
+  (`interface/http/menu-items/menu-item-json.ts`), so the site's own card and row drawing can take it as it is and a
+  picked Cocktail keeps its slug, the anchor of its card.
+- **Duplicate** adds a new night, its title marked as the copy (" (копие)", " (copy)"), the same short text, the same
+  menu (its Own groups and their MenuItems under the same ids, which name them within their night; its Picks with
+  their Night prices), and its own copy of the Banner's file (`PhotoStore.copy`), so deleting either night never takes
+  the other's Banner.
 - **The order** of the admin list is the Bulgarian title's, as `Intl.Collator('bg')` orders words (capitals or not),
   and the id's where two titles are the same (`special-night-lists.ts`).
 - **Not seeded.** The site never had a Special night, so the seed has no step for them (see "The seed").
-- **Left for later slices.** The night's menu (own groups, picks, night prices) is #48: it goes in the night's details,
-  and Duplicate copies it. Which night is on is #49: not a flag on each night, but one pointer document of its own that
-  names the night that is on, so switching from one night to another is a single write. No public route reads a
-  Special night yet.
+- **Left for later slices.** Which night is on is #49: not a flag on each night, but one pointer document of its own
+  that names the night that is on, so switching from one night to another is a single write; #49 also serves the
+  Guest menu on a public route. No public route reads a Special night yet.
 
 ## Photos (#42, #47)
 
@@ -920,7 +992,10 @@ test that sends the bad value and expects `details` naming its field fails until
 schema checks every rule its value objects do, so no Events request reaches the backstop.) One rule no schema can
 check gets its `details` anyway: an item id the Category doesn't have depends on the Category as saved, and its
 `UnknownMenuItemError` says which item, so `toHttpError` answers it with a detail on that item's id (`items.3.id`)
-before the backstop. A document in
+before the backstop. A Special night's menu (#48) does the same with the ids no schema can check: a group or item id
+the night doesn't have (`UnknownOwnGroupError`, `UnknownOwnItemError`: `menu.ownGroups.1.id`,
+`menu.ownGroups.0.items.2.id`) and a Pick of something the regular menu doesn't have (`UnknownPickError`:
+`menu.picks.3.id`). No new code: each is 400 `VALIDATION_FAILED`. A document in
 the database that breaks a rule (edited by hand, or kept from before a rule was tightened) is not the client's
 fault: its mapper rethrows the DomainError as an unexpected error, so it is logged and answered 500.
 

@@ -473,6 +473,9 @@ test.describe('when something changed behind the panel\'s back', () => {
     await openAdmin(page, privateBackend.url);
     await H.signIn({ page, password: privateBackend.password });
     await expect(pastList(page).getByRole('listitem')).toHaveCount(2);
+    // every section done loading: a call still on its way when the clock moves would be refused while the panel is
+    // open, and it would rightly ask for the password there and then, before the reload
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
     await privateBackend.advanceClock(8 * 3600_000 + 60_000);
     await page.reload();
     const again = page.getByRole('dialog', { name: 'Влез отново' });

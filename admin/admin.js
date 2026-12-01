@@ -46,6 +46,11 @@
      photoPreview({ input, img, current, withPhoto })  a photo's file box and its preview: the file chosen, or else the
                                              photo the item has; returns show(), to call when the form takes another
      uploadRefusal({ res, words })           what to say under the file box of an upload the backend refused, or ''
+     menuItemsEditor({ list, addButton, idPrefix })  the rows of a list of MenuItems in a form (a Category's items; a
+                                             Special night's own group's): show(items), body(), toFix(path),
+                                             fields(path), showOnSite(id), forgetIds()
+     bothOrNone(pair), missingHalf({ pair, prefix })  a text in both languages or null when both are empty; the empty
+                                             half of a pair typed in one language only, by its name, or false
    The controls the sections share (selects, time boxes, text areas, checkboxes, move up / down) are styled in
    admin.css. */
 'use strict';
@@ -296,13 +301,15 @@
    * The `fields` entries (for showFieldErrors) of a text in both languages, by the names the backend gives it: `name`
    * for the whole text, on its Bulgarian box, and `name.bg`, `name.en` for one language, each on its own box in `inputs`
    * (a form's elements). `say` is the sentence for the whole text; `sayEach(lang)` the one for a language, `lang`
-   * being 'на български' or 'на английски'.
+   * being 'на български' or 'на английски'. A text of a list's row gives `at` too, its row's place in the body
+   * ('menu.ownGroups.0'): the names then start with it, and `inputs` are the row's boxes, by the text's own names.
    */
-  function bilingualFields({ inputs, name, say, sayEach }) {
+  function bilingualFields({ inputs, name, at, say, sayEach }) {
+    const path = at ? `${at}.${name}` : name;
     return {
-      [name]: { input: inputs[`${name}.bg`], message: say },
-      [`${name}.bg`]: { input: inputs[`${name}.bg`], message: sayEach(LANGS.bg) },
-      [`${name}.en`]: { input: inputs[`${name}.en`], message: sayEach(LANGS.en) }
+      [path]: { input: inputs[`${name}.bg`], message: say },
+      [`${path}.bg`]: { input: inputs[`${name}.bg`], message: sayEach(LANGS.bg) },
+      [`${path}.en`]: { input: inputs[`${name}.en`], message: sayEach(LANGS.en) }
     };
   }
 
@@ -463,6 +470,192 @@
       saved += 1;
     }
     return { failed: null, saved };
+  }
+
+  /* ---------- a list's rows in a form, moved and removed: MenuItems, a Special night's Own groups and picks ---------- */
+  /**
+   * Move `one` by -1 (up) or 1 (down) in `list`, an array in the form's order; at an end of it, nothing. `show()` then
+   * draws the list again, and the focus goes to the moved one's arrows, in the row `rowAt(index)` gives at its new place.
+   */
+  function moveInList({ list, one, by, show, rowAt }) {
+    const from = list.indexOf(one), to = from + by;
+    if (to < 0 || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+    show();
+    focusArrow({ row: rowAt(to), by });
+  }
+
+  /**
+   * Take `one` out of `list`, an array in the form's order. `show()` then draws the list again, and the focus goes to
+   * what `focusAt(index)` gives for the one now in its place (the one before, when it was the last), or to `none` once
+   * the list is empty.
+   */
+  function removeFromList({ list, one, show, focusAt, none }) {
+    const at = list.indexOf(one);
+    list.splice(at, 1);
+    show();
+    (list.length ? focusAt(Math.min(at, list.length - 1)) : none).focus();
+  }
+
+  /**
+   * What names a row of a list in a form, and moves and removes it: its <legend>, its up and down arrows and its remove
+   * button (`removeLabel` on screen), each saying for a screen reader which row it is. `move(by)` and `remove()` do the
+   * work. Returns those, and:
+   *   name({ legend, name })   the legend's words, and the row's name in what the buttons say ("По-нагоре: „Adios“")
+   *   place({ index, count })  each arrow off at its end of the list
+   */
+  function rowControls({ removeLabel, move, remove }) {
+    const legend = el('legend', 'ad-item-h');
+    const up = moveButton({ direction: 'up', name: '', disabled: true, onClick: () => move(-1) });
+    const down = moveButton({ direction: 'down', name: '', disabled: true, onClick: () => move(1) });
+    const removeButton = button({ label: removeLabel, screenReaderText: '', onClick: remove });
+    return {
+      legend, up, down, removeButton,
+      name({ legend: words, name }) {
+        legend.textContent = words;
+        up.firstChild.textContent = arrowWords({ direction: 'up', name });
+        down.firstChild.textContent = arrowWords({ direction: 'down', name });
+        removeButton.lastChild.textContent = ` „${name}“`;
+      },
+      place({ index, count }) {
+        up.disabled = index === 0;
+        down.disabled = index === count - 1;
+      }
+    };
+  }
+
+  /**
+   * A text box of a list's row, with its label (text, or several parts) and its error line: `id` is the box's, its
+   * error line's is `${id}-err`, and `hint` the id of a hint it is described by too, if any. `onInput(value)` hears each
+   * change. Returns { field, input }: the <div class="ad-field"> to place, and the box.
+   */
+  function inputField({ id, label, value, lang, inputMode, hint, onInput }) {
+    const input = el('input', '');
+    input.id = id;
+    input.value = value;
+    input.autocomplete = 'off';
+    if (lang) input.lang = lang;
+    if (inputMode) input.inputMode = inputMode;
+    input.setAttribute('aria-describedby', [hint, `${id}-err`].filter(Boolean).join(' '));
+    input.addEventListener('input', () => onInput(input.value));
+    const tag = el('label', '', ...[].concat(label));
+    tag.htmlFor = id;
+    const err = el('p', 'ad-err');
+    err.id = `${id}-err`;
+    return { field: el('div', 'ad-field', tag, input, err), input };
+  }
+
+  /* ---------- a list of MenuItems in a form: a Category's items (#40), a Special night's Own group's (#48) ---------- */
+  // a text in both languages, or null when both are left empty (a note, a serving size)
+  const bothOrNone = ({ bg, en }) => (bg.trim() === '' && en.trim() === '' ? null : { bg, en });
+  // of a pair given in one language only, the empty one, by its name under `prefix` ('servingSize.en'); false otherwise
+  const missingHalf = ({ pair, prefix }) => (pair.bg.trim() === '') !== (pair.en.trim() === '') && `${prefix}.${pair.bg.trim() === '' ? 'bg' : 'en'}`;
+
+  /**
+   * The rows of a list of MenuItems in a form, each a group of fields named by its place and Bulgarian name ("3. Adios"):
+   * the name and the note in both languages, the price, «Скрит от сайта», the up and down arrows and «Премахни». `list`
+   * is the <ol> they go in; `addButton` the «Добави ред» that adds an empty one at the end; `idPrefix` keeps their ids
+   * apart from every other list's on the page. Returns:
+   *   show(items)      the rows for these items, as the backend gives them ([] for none)
+   *   body()           the items as the backend takes them: [{ id, name, note, price, hidden }], a new one with id null
+   *   toFix(path)      the backend's names of the fields the panel can see are wrong, in the form's order, under `path`
+   *                    (the list's own name in the body: 'items', 'menu.ownGroups.0.items'). A price that can't be read
+   *                    is one: it is never sent, as it would have to become "unconfirmed" or a guess
+   *   fields(path)     what to say next to each field, by those names, for showFieldErrors
+   *   showOnSite(id)   the item with that id no longer hidden
+   *   forgetIds()      every item made new (its id null): what was typed goes as new, its own having been deleted
+   */
+  function menuItemsEditor({ list, addButton, idPrefix }) {
+    let items = [];             // { key, id, name: { bg, en }, note: { bg, en }, price (as typed), hidden }
+    let inputs = new Map();     // key → that item's inputs, by the field's name ('name.bg', 'price' …)
+    let nextKey = 0;
+
+    const draftOf = item => ({
+      key: nextKey++,
+      id: item ? item.id : null,
+      name: item ? { ...item.name } : { bg: '', en: '' },
+      note: item && item.note ? { ...item.note } : { bg: '', en: '' },
+      price: item && item.price !== null ? euros(item.price) : '',
+      hidden: item ? item.hidden : false
+    });
+    const itemName = draft => draft.name.bg.trim() || 'нов ред';
+
+    /** One item's fields, in a group named by its place and Bulgarian name ("3. Adios"). */
+    function itemRow({ draft, index }) {
+      const own = {};
+      const field = ({ name, ...box }) => {
+        const { field: placed, input } = inputField({ id: `${idPrefix}-${draft.key}-${name.replace('.', '-')}`, ...box });
+        own[name] = input;
+        return placed;
+      };
+      const controls = rowControls({
+        removeLabel: 'Премахни',
+        move: by => moveInList({ list: items, one: draft, by, show: render, rowAt: at => list.children[at] }),
+        remove: () => removeFromList({ list: items, one: draft, show: render, focusAt: at => list.children[at].querySelector('input'), none: addButton })
+      });
+      // what names the item for a screen reader follows its Bulgarian name as it is typed
+      const renamed = () => controls.name({ legend: `${index + 1}. ${itemName(draft)}`, name: itemName(draft) });
+      renamed();
+      controls.place({ index, count: items.length });
+      const hidden = el('input', '');
+      hidden.type = 'checkbox';
+      hidden.checked = draft.hidden;
+      hidden.addEventListener('change', () => { draft.hidden = hidden.checked; });
+      inputs.set(draft.key, own);
+      return el('li', '', el('fieldset', 'ad-item', controls.legend,
+        el('div', 'ad-grid',
+          field({ name: 'name.bg', label: 'Име на български', value: draft.name.bg, onInput: v => { draft.name.bg = v; renamed(); } }),
+          field({ name: 'name.en', label: 'Име на английски', value: draft.name.en, lang: 'en', onInput: v => { draft.name.en = v; } }),
+          field({ name: 'note.bg', label: 'Бележка на български', value: draft.note.bg, onInput: v => { draft.note.bg = v; } }),
+          field({ name: 'note.en', label: 'Бележка на английски', value: draft.note.en, lang: 'en', onInput: v => { draft.note.en = v; } })),
+        el('div', 'ad-item-end',
+          field({ name: 'price', label: 'Цена, €', value: draft.price, inputMode: 'decimal', onInput: v => { draft.price = v; } }),
+          el('label', 'ad-check', hidden, ' Скрит от сайта'),
+          el('span', 'ad-moves', controls.up, controls.down),
+          controls.removeButton)));
+    }
+
+    function render() {
+      inputs = new Map();
+      list.replaceChildren(...items.map((draft, index) => itemRow({ draft, index })));
+    }
+
+    addButton.addEventListener('click', () => {
+      items.push(draftOf(null));
+      render();
+      list.lastElementChild.querySelector('input').focus();
+    });
+
+    return {
+      show(loaded) { items = loaded.map(draftOf); render(); },
+      body: () => items.map(draft => ({
+        id: draft.id, name: { ...draft.name }, note: bothOrNone(draft.note), price: eurosToCents(draft.price), hidden: draft.hidden
+      })),
+      toFix: path => items.flatMap((draft, i) => [
+        draft.name.bg.trim() === '' && `${path}.${i}.name.bg`,
+        draft.name.en.trim() === '' && `${path}.${i}.name.en`,
+        missingHalf({ pair: draft.note, prefix: `${path}.${i}.note` }),
+        eurosToCents(draft.price) === undefined && `${path}.${i}.price`
+      ]).filter(Boolean),
+      fields(path) {
+        const fields = {};
+        items.forEach((draft, i) => {
+          const own = inputs.get(draft.key);
+          const at = `${path}.${i}`;
+          const note = 'Напиши бележката на двата езика, или остави и двете празни.';
+          Object.assign(fields, {
+            [at]: { input: own['name.bg'], message: 'Напиши реда: името на двата езика и цената.' },
+            [`${at}.id`]: { input: own['name.bg'], message: 'Този ред е изтрит междувременно. Откажи промяната и опитай пак.' },
+            [`${at}.price`]: { input: own.price, message: 'Напиши цена в евро, например 3 или 4,50, или остави празно, докато не е потвърдена.' }
+          },
+          bilingualFields({ inputs: own, at, name: 'name', say: 'Напиши името на двата езика.', sayEach: lang => `Напиши името ${lang}.` }),
+          bilingualFields({ inputs: own, at, name: 'note', say: note, sayEach: () => note }));
+        });
+        return fields;
+      },
+      showOnSite(id) { items.filter(draft => draft.id === id).forEach(draft => { draft.hidden = false; }); render(); },
+      forgetIds() { items.forEach(draft => { draft.id = null; }); }
+    };
   }
 
   /* ---------- events ---------- */
@@ -777,7 +970,9 @@
       // out of sight until it holds what the bar keeps: what is typed before then would be written over, and a form
       // left empty by a failed load would replace the bar's details with whatever is typed into it
       form.hidden = true;
+      form.setAttribute('aria-busy', 'true');
       const res = await callAsAdmin({ method: 'GET', path: '/admin/venue-settings' });
+      form.removeAttribute('aria-busy');
       const none = codeOf(res) === 'VENUE_SETTINGS_NOT_FOUND';
       const loaded = res.status === 200 || none;
       $('#venue-load-err').textContent = loaded ? '' : `Данните за заведението не се заредиха: ${failureReason(res.status)}`;
@@ -819,106 +1014,18 @@
     let categories = [];        // as last loaded
     let editingCategory = null; // the category the form changes, or null for a new one
     let slugTyped = false;      // once the admin types the slug, the English name stops filling it in
-    let items = [];             // the form's items: { key, id, name: { bg, en }, note: { bg, en }, price (as typed), hidden }
-    let itemInputs = new Map(); // key → that item's inputs, by the field's name ('name.bg', 'price' …)
-    let nextKey = 0;
     let listSaving = false;     // a move or a «Покажи» is being saved: the list's arrows and «Покажи» wait till it's reloaded
 
     const rowsWord = n => `${n} ${n === 1 ? 'ред' : 'реда'}`;
     const hiddenWord = n => `${n} ${n === 1 ? 'скрит' : 'скрити'}`;
-    // a text in both languages, or null when both are left empty (a note, a serving size)
-    const bothOrNone = ({ bg, en }) => (bg.trim() === '' && en.trim() === '' ? null : { bg, en });
     // what is typed in the category's own pair of boxes, by their name: typedPair('name') → { bg, en }
     const typedPair = name => ({ bg: catFields[`${name}.bg`].value, en: catFields[`${name}.en`].value });
     const lastPosition = section => Math.max(0, ...categories.filter(c => c.section === section).map(c => c.position));
     // a category saved whole, over the one with its id
     const saveCategory = ({ id, ...category }) => callAsAdmin({ method: 'PUT', path: `/admin/categories/${encodeURIComponent(id)}`, body: category });
 
-    /* ---- the items in the form ---- */
-    const draftOf = item => ({
-      key: nextKey++,
-      id: item ? item.id : null,
-      name: item ? { ...item.name } : { bg: '', en: '' },
-      note: item && item.note ? { ...item.note } : { bg: '', en: '' },
-      price: item && item.price !== null ? euros(item.price) : '',
-      hidden: item ? item.hidden : false
-    });
-    const itemName = draft => draft.name.bg.trim() || 'нов ред';
-
-    /** One item's fields, in a group named by its place and Bulgarian name ("3. Adios"). */
-    function itemRow({ draft, index }) {
-      const inputs = {};
-      const field = ({ name, label, value, lang, inputMode, onInput }) => {
-        const input = el('input', '');
-        input.id = `cat-item-${draft.key}-${name.replace('.', '-')}`;
-        input.value = value;
-        input.autocomplete = 'off';
-        if (lang) input.lang = lang;
-        if (inputMode) input.inputMode = inputMode;
-        input.setAttribute('aria-describedby', `${input.id}-err`);
-        input.addEventListener('input', () => onInput(input.value));
-        inputs[name] = input;
-        const tag = el('label', '', label);
-        tag.htmlFor = input.id;
-        const err = el('p', 'ad-err');
-        err.id = `${input.id}-err`;
-        return el('div', 'ad-field', tag, input, err);
-      };
-      const legend = el('legend', 'ad-item-h', `${index + 1}. ${itemName(draft)}`);
-      const up = moveButton({ direction: 'up', name: itemName(draft), disabled: index === 0, onClick: () => moveItem({ draft, by: -1 }) });
-      const down = moveButton({ direction: 'down', name: itemName(draft), disabled: index === items.length - 1, onClick: () => moveItem({ draft, by: 1 }) });
-      const remove = button({ label: 'Премахни', screenReaderText: ` „${itemName(draft)}“`, onClick: () => removeItem(draft) });
-      // what names the item for a screen reader follows its Bulgarian name as it is typed
-      const renamed = () => {
-        legend.textContent = `${index + 1}. ${itemName(draft)}`;
-        up.firstChild.textContent = arrowWords({ direction: 'up', name: itemName(draft) });
-        down.firstChild.textContent = arrowWords({ direction: 'down', name: itemName(draft) });
-        remove.lastChild.textContent = ` „${itemName(draft)}“`;
-      };
-      const hidden = el('input', '');
-      hidden.type = 'checkbox';
-      hidden.checked = draft.hidden;
-      hidden.addEventListener('change', () => { draft.hidden = hidden.checked; });
-      itemInputs.set(draft.key, inputs);
-      return el('li', '', el('fieldset', 'ad-item', legend,
-        el('div', 'ad-grid',
-          field({ name: 'name.bg', label: 'Име на български', value: draft.name.bg, onInput: v => { draft.name.bg = v; renamed(); } }),
-          field({ name: 'name.en', label: 'Име на английски', value: draft.name.en, lang: 'en', onInput: v => { draft.name.en = v; } }),
-          field({ name: 'note.bg', label: 'Бележка на български', value: draft.note.bg, onInput: v => { draft.note.bg = v; } }),
-          field({ name: 'note.en', label: 'Бележка на английски', value: draft.note.en, lang: 'en', onInput: v => { draft.note.en = v; } })),
-        el('div', 'ad-item-end',
-          field({ name: 'price', label: 'Цена, €', value: draft.price, inputMode: 'decimal', onInput: v => { draft.price = v; } }),
-          el('label', 'ad-check', hidden, ' Скрит от сайта'),
-          el('span', 'ad-moves', up, down),
-          remove)));
-    }
-
-    function showItems() {
-      itemInputs = new Map();
-      itemList.replaceChildren(...items.map((draft, index) => itemRow({ draft, index })));
-    }
-
-    function moveItem({ draft, by }) {
-      const from = items.indexOf(draft), to = from + by;
-      if (to < 0 || to >= items.length) return;
-      [items[from], items[to]] = [items[to], items[from]];
-      showItems();
-      focusArrow({ row: itemList.children[to], by });
-    }
-
-    function removeItem(draft) {
-      const at = items.indexOf(draft);
-      items.splice(at, 1);
-      showItems();
-      const next = itemList.children[Math.min(at, items.length - 1)];
-      (next ? next.querySelector('input') : catForm.querySelector('[data-add-item]')).focus();
-    }
-
-    catForm.querySelector('[data-add-item]').addEventListener('click', () => {
-      items.push(draftOf(null));
-      showItems();
-      itemList.lastElementChild.querySelector('input').focus();
-    });
+    /* ---- the items in the form: added, changed, moved, hidden or removed there, and saved with the rest ---- */
+    const itemsInForm = menuItemsEditor({ list: itemList, addButton: catForm.querySelector('[data-add-item]'), idPrefix: 'cat-item' });
 
     /* ---- the form ---- */
     /** Put the form in "change this category" mode with what it holds, or back to an empty new one (null). */
@@ -927,7 +1034,6 @@
       clearMessages(catForm);
       catForm.reset();
       slugTyped = Boolean(category);
-      items = category ? category.items.map(draftOf) : [];
       if (category) {
         catFields.section.value = category.section;
         catFields.slug.value = category.slug;
@@ -936,7 +1042,7 @@
         catFields['servingSize.bg'].value = category.servingSize ? category.servingSize.bg : '';
         catFields['servingSize.en'].value = category.servingSize ? category.servingSize.en : '';
       }
-      showItems();
+      itemsInForm.show(category ? category.items : []);
       showCategoryFormMode();
       if (category) {
         catForm.scrollIntoView({ block: 'start' });
@@ -971,21 +1077,7 @@
         'servingSize.bg': { input: catFields['servingSize.bg'], message: serving },
         'servingSize.en': { input: catFields['servingSize.en'], message: serving }
       };
-      items.forEach((draft, i) => {
-        const inputs = itemInputs.get(draft.key);
-        const note = 'Напиши бележката на двата езика, или остави и двете празни.';
-        Object.assign(fields, {
-          [`items.${i}`]: { input: inputs['name.bg'], message: 'Напиши реда: името на двата езика и цената.' },
-          [`items.${i}.id`]: { input: inputs['name.bg'], message: 'Този ред е изтрит междувременно. Откажи промяната и опитай пак.' },
-          [`items.${i}.name`]: { input: inputs['name.bg'], message: both },
-          [`items.${i}.name.bg`]: { input: inputs['name.bg'], message: 'Напиши името на български.' },
-          [`items.${i}.name.en`]: { input: inputs['name.en'], message: 'Напиши името на английски.' },
-          [`items.${i}.note`]: { input: inputs['note.bg'], message: note },
-          [`items.${i}.note.bg`]: { input: inputs['note.bg'], message: note },
-          [`items.${i}.note.en`]: { input: inputs['note.en'], message: note },
-          [`items.${i}.price`]: { input: inputs.price, message: 'Напиши цена в евро, например 3 или 4,50, или остави празно, докато не е потвърдена.' }
-        });
-      });
+      Object.assign(fields, itemsInForm.fields('items'));
       return fields;
     }
 
@@ -996,19 +1088,12 @@
      */
     function categoryFieldsToFix() {
       const empty = name => catFields[name].value.trim() === '';
-      // of a pair given in one language only, the empty one, by its name: 'servingSize.en'
-      const missingHalf = ({ pair, prefix }) => (pair.bg.trim() === '') !== (pair.en.trim() === '') && `${prefix}.${pair.bg.trim() === '' ? 'bg' : 'en'}`;
       return [
         !SLUG.test(catFields.slug.value.trim()) && 'slug',
         empty('name.bg') && 'name.bg',
         empty('name.en') && 'name.en',
         missingHalf({ pair: typedPair('servingSize'), prefix: 'servingSize' }),
-        ...items.flatMap((draft, i) => [
-          draft.name.bg.trim() === '' && `items.${i}.name.bg`,
-          draft.name.en.trim() === '' && `items.${i}.name.en`,
-          missingHalf({ pair: draft.note, prefix: `items.${i}.note` }),
-          eurosToCents(draft.price) === undefined && `items.${i}.price`
-        ])
+        ...itemsInForm.toFix('items')
       ].filter(Boolean);
     }
 
@@ -1026,9 +1111,7 @@
         name: typedPair('name'),
         servingSize: bothOrNone(typedPair('servingSize')),
         position: stays ? loaded.position : lastPosition(section) + 1,
-        items: items.map(draft => ({
-          id: draft.id, name: { ...draft.name }, note: bothOrNone(draft.note), price: eurosToCents(draft.price), hidden: draft.hidden
-        }))
+        items: itemsInForm.body()
       };
     }
 
@@ -1060,7 +1143,7 @@
       } else if (codeOf(res) === 'CATEGORY_NOT_FOUND') {
         // deleted meanwhile (another tab, another phone): what was typed stays, and can be added as a new category
         editingCategory = null;
-        items.forEach(draft => { draft.id = null; });
+        itemsInForm.forgetIds();
         showCategoryFormMode();
         formErr.textContent = 'Тази категория вече е изтрита. Написаното остава: можеш да я добавиш като нова.';
         loadCategories();
@@ -1166,8 +1249,7 @@
       const res = await saveCategory({ ...category, items: category.items.map(i => (i.id === item.id ? { ...i, hidden: false } : i)) });
       // the form, when it holds this category, follows: saving it later must not hide the item again
       if (res.status === 200 && editingCategory && editingCategory.id === category.id) {
-        items.filter(draft => draft.id === item.id).forEach(draft => { draft.hidden = false; });
-        showItems();
+        itemsInForm.showOnSite(item.id);
       }
       await answerThenReload(res.status === 200 ? `„${item.name.bg}“ отново се показва на сайта.` : `Не е запазено: ${failureReason(res.status)}`);
       listSaving = false;
@@ -1567,15 +1649,24 @@
   }
   // [/#41 cocktails]
 
-  // [#47 special nights] the Special nights section: each night's title, short text and Banner
+  // [#47 special nights] the Special nights section: each night's title, short text, Banner and (#48) menu
   {
     /* GET /admin/special-nights lists every night, by its Bulgarian title:
-         [{ id, title: { bg, en }, shortText: { bg, en } | null, banner: { path, width, height, alt: { bg, en } } }]
+         [{ id, title: { bg, en }, shortText: { bg, en } | null,
+            menu: { ownGroups: [{ id, name: { bg, en }, servingSize: { bg, en } | null, items: [{ id, name, note, price, hidden }] }],
+                    picks: [{ kind: 'cocktail' | 'category', id, nightPrice: cents | null }] },
+            banner: { path, width, height, alt: { bg, en } } }]
        A night always has its Banner. One form adds a night, or changes the one picked from the list, and every Save is
        one call: a new night comes with its Banner, in one form upload; a change sends a new Banner the same way, or keeps
-       the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, alt }). «Дублирай» adds a
-       copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it. (Its menu, #48, and
-       switching it on, #49, come later.) */
+       the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, menu, alt }). «Дублирай»
+       adds a copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it. (Switching a night
+       on, #49, comes later.)
+       The menu (#48) is saved with the rest of the night, whole, as the backend keeps it: its own groups, each with its
+       items (the Categories' rows, menuItemsEditor), a group or item sent with its id staying that one and a new one going
+       with id null; and its picks from the bar's menu, by id, each part in its own order: the signature cocktails, the
+       classic ones, the categories, the order guests see them in. A picked cocktail may have a price for the night. What
+       the bar's menu holds comes from GET /admin/cocktails and GET /admin/categories, loaded with the list, and again
+       each time the admin comes back to this section from another. */
     const form = $('#night-form');
     const field = form.elements;
     const said = $('#nights-said');
@@ -1599,6 +1690,304 @@
     /* ---- the Banner: the one chosen, or the one the night has, shown whole ---- */
     const showBanner = photoPreview({ input: field.file, img: $('#sn-preview'), current: () => editing && editing.banner, withPhoto: $('#sn-alt') });
 
+    /* ---- the bar's menu, as last loaded: what can be picked, by kind of pick ('cocktail', 'category'), then by id ---- */
+    const NONE_LOADED = () => ({ cocktail: new Map(), category: new Map() });
+    let regular = NONE_LOADED();
+    const SECTION_WORDS = { shots: 'Шотове', sets: 'Сетове', spirits: 'Спиртни напитки' };
+
+    /**
+     * Fetch the bar's cocktails and categories, for the pickers to offer and the picks to be named by. Resolves to the
+     * status of the answer: 200 once both came, or the status of one that didn't.
+     */
+    async function loadRegularMenu() {
+      const [cocktails, categories] = await Promise.all([
+        callAsAdmin({ method: 'GET', path: '/admin/cocktails' }),
+        callAsAdmin({ method: 'GET', path: '/admin/categories' })
+      ]);
+      const failed = [cocktails, categories].find(res => res.status !== 200);
+      if (failed) return failed.status;
+      regular = {
+        cocktail: new Map(cocktails.body.map(c => [c.id, c])),
+        category: new Map(categories.body.map(c => [c.id, c]))
+      };
+      return 200;
+    }
+
+    /**
+     * The bar's menu fetched again as the admin comes back to this section, the night's menu busy meanwhile: a cocktail
+     * or category added or deleted in another section since is offered, or let go, at once, so a save never sends a pick
+     * of something gone. One that fails keeps the copy there is (a save then says what is gone).
+     */
+    async function refreshRegularMenu() {
+      const box = $('#sn-menu');
+      box.setAttribute('aria-busy', 'true');
+      const status = await loadRegularMenu();
+      box.removeAttribute('aria-busy');
+      if (status === 200) showPicks();
+    }
+    addEventListener('hashchange', () => { if (signedInOnScreen && location.hash === '#special-nights') refreshRegularMenu(); });
+
+    /* ---- the menu's own groups: each with its name, its serving size and its items ---- */
+    const groupList = $('#sn-groups');
+    const addGroupButton = form.querySelector('[data-add-group]');
+    let groups = [];          // { key, id, name: { bg, en }, servingSize: { bg, en }, inputs, items (menuItemsEditor), li, place() }
+    let nextGroupKey = 0;
+    const groupName = group => group.name.bg.trim() || 'нова група';
+
+    /**
+     * One group's fields, as a draft that keeps its own row: a move only puts the rows in another order, so nothing typed
+     * in a group (its items included) is lost. place(index) names it by its place, and sets its arrows for it.
+     */
+    function groupDraft(group) {
+      const key = nextGroupKey++;
+      const draft = {
+        key,
+        id: group ? group.id : null,
+        name: group ? { ...group.name } : { bg: '', en: '' },
+        servingSize: group && group.servingSize ? { ...group.servingSize } : { bg: '', en: '' },
+        inputs: {}
+      };
+      const box = ({ name, ...rest }) => {
+        const [part, language] = name.split('.');
+        const onInput = value => { draft[part][language] = value; if (name === 'name.bg') renamed(); };
+        const { field: placed, input } = inputField({ id: `sn-g${key}-${name.replace('.', '-')}`, value: draft[part][language], onInput, ...rest });
+        draft.inputs[name] = input;
+        return placed;
+      };
+      const servingHint = `sn-g${key}-serving-hint`;
+      const controls = rowControls({
+        removeLabel: 'Премахни групата',
+        // the group's own arrows, not its items'
+        move: by => moveInList({ list: groups, one: draft, by, show: showGroups, rowAt: () => draft.li.querySelector('.ad-own-end') }),
+        remove: () => removeFromList({ list: groups, one: draft, show: showGroups, focusAt: at => groups[at].inputs['name.bg'], none: addGroupButton })
+      });
+      const itemsHeading = Object.assign(el('h5', 'ad-h4', 'Редове'), { id: `sn-g${key}-items-h` });
+      const itemList = el('ol', 'ad-item-list');
+      itemList.setAttribute('aria-labelledby', itemsHeading.id);
+      const addItem = Object.assign(el('button', 'ad-quiet', 'Добави ред'), { type: 'button' });
+      draft.items = menuItemsEditor({ list: itemList, addButton: addItem, idPrefix: `sn-g${key}-item` });
+      draft.items.show(group ? group.items : []);
+      let index = 0;
+      // what names the group for a screen reader follows its place and its Bulgarian name as it is typed
+      function renamed() {
+        controls.name({ legend: `Група ${index + 1}. ${groupName(draft)}`, name: groupName(draft) });
+      }
+      draft.place = at => {
+        index = at;
+        controls.place({ index: at, count: groups.length });
+        renamed();
+      };
+      draft.li = el('li', '', el('fieldset', 'ad-item ad-own-group', controls.legend,
+        el('div', 'ad-grid',
+          box({ name: 'name.bg', label: 'Име на групата на български' }),
+          box({ name: 'name.en', label: 'Име на групата на английски', lang: 'en' }),
+          box({ name: 'servingSize.bg', label: 'Мярка на български', hint: servingHint }),
+          box({ name: 'servingSize.en', label: 'Мярка на английски', lang: 'en', hint: servingHint }),
+          Object.assign(el('p', 'ad-hint ad-wide', 'Например 50 ml. Празно: без мярка.'), { id: servingHint })),
+        el('div', 'ad-items', itemsHeading, itemList, el('p', 'ad-actions', addItem)),
+        el('div', 'ad-item-end ad-own-end', el('span', 'ad-moves', controls.up, controls.down), controls.removeButton)));
+      return draft;
+    }
+
+    /** The groups' rows in their order, each named by its place. */
+    function showGroups() {
+      groupList.replaceChildren(...groups.map(group => group.li));
+      groups.forEach((group, i) => group.place(i));
+    }
+
+    addGroupButton.addEventListener('click', () => {
+      const draft = groupDraft(null);
+      groups.push(draft);
+      showGroups();
+      draft.inputs['name.bg'].focus();
+    });
+
+    /* ---- the picks: three parts, each in its own order, saved one after another as guests see them ---- */
+    const PARTS = ['signature', 'classic', 'category'];
+    let picks = { signature: [], classic: [], category: [] };   // each: { kind, id, nightPrice (as typed), input }
+    /**
+     * What differs between the two kinds of pick, by kind: the picker that offers them (its <select>, what it says when
+     * nothing is chosen, its groups of options and each option's words); the part of the night's menu one goes in; its
+     * name; what the bar's menu says of it, beside its name; and whether it can have a price for the night.
+     */
+    const KINDS = {
+      cocktail: {
+        select: '#sn-pick-cocktail',
+        chooseFirst: 'Избери коктейл от списъка.',
+        optionGroups: [['Авторски', c => c.signature], ['Класически', c => !c.signature]],
+        option: c => (c.hidden ? `${c.name} (скрит)` : c.name),
+        part: c => (c.signature ? 'signature' : 'classic'),
+        name: c => c.name,
+        // its own price, and that guests don't see it
+        meta: c => [`${euros(c.price)} € в менюто`, c.hidden && 'скрит от сайта'].filter(Boolean).join(' · '),
+        nightPrice: true
+      },
+      category: {
+        select: '#sn-pick-category',
+        chooseFirst: 'Избери категория от списъка.',
+        optionGroups: Object.entries(SECTION_WORDS).map(([section, word]) => [word, c => c.section === section]),
+        option: c => c.name.bg,
+        part: () => 'category',
+        name: c => c.name.bg,
+        // its section
+        meta: c => SECTION_WORDS[c.section],
+        nightPrice: false
+      }
+    };
+    const pickedOne = draft => regular[draft.kind].get(draft.id);
+    const partOf = ({ kind, thing }) => KINDS[kind].part(thing);
+    const pickName = draft => KINDS[draft.kind].name(pickedOne(draft));
+    const pickMeta = draft => KINDS[draft.kind].meta(pickedOne(draft));
+    // the picks as the backend takes them, in the order guests see the parts
+    const inOrder = () => PARTS.flatMap(part => picks[part]);
+
+    /** The picks of `menu` (a night's, as the backend gives it) by part. One of something the bar's menu no longer has is left out. */
+    function setPicks(menuPicks) {
+      picks = { signature: [], classic: [], category: [] };
+      menuPicks.forEach(({ kind, id, nightPrice }) => {
+        const draft = { kind, id, nightPrice: nightPrice === null ? '' : euros(nightPrice) };
+        const thing = pickedOne(draft);
+        if (thing) picks[partOf({ kind, thing })].push(draft);
+      });
+    }
+
+    /** A pick's row: its name and what the menu says of it, a cocktail's price for the night, its arrows, «Махни». */
+    function pickRow({ draft, part, index }) {
+      const name = pickName(draft);
+      const parts = [el('span', 'ad-pick-name', name, ' ', el('span', 'ad-pick-meta', pickMeta(draft)))];
+      draft.input = null;
+      if (KINDS[draft.kind].nightPrice) {
+        const { field: placed, input } = inputField({
+          id: `sn-pick-${draft.id}-price`,
+          label: ['Цена за вечерта', el('span', 'vh', ` на „${name}“`), ', €'],
+          value: draft.nightPrice,
+          inputMode: 'decimal',
+          hint: 'sn-night-price-hint',
+          onInput: value => { draft.nightPrice = value; }
+        });
+        placed.classList.add('ad-pick-price');
+        draft.input = input;
+        parts.push(placed);
+      }
+      parts.push(el('span', 'ad-pick-acts',
+        el('span', 'ad-moves',
+          moveButton({ direction: 'up', name, disabled: index === 0, onClick: () => movePick({ draft, part, by: -1 }) }),
+          moveButton({ direction: 'down', name, disabled: index === picks[part].length - 1, onClick: () => movePick({ draft, part, by: 1 }) })),
+        button({ label: 'Махни', screenReaderText: ` „${name}“`, onClick: () => unpick({ draft, part }) })));
+      return el('li', '', ...parts);
+    }
+
+    /**
+     * Each part's rows, a part with none hidden, and the pickers offering only what isn't picked yet. A pick of something
+     * the bar's menu no longer has (deleted meanwhile, in another section) is let go, as the backend lets it go.
+     */
+    function showPicks() {
+      PARTS.forEach(part => {
+        picks[part] = picks[part].filter(pickedOne);
+        $(`#sn-${part}`).replaceChildren(...picks[part].map((draft, index) => pickRow({ draft, part, index })));
+        $(`#sn-part-${part}`).hidden = picks[part].length === 0;
+      });
+      showPickers();
+    }
+
+    // a part's rows, as drawn (its <ol>)
+    const partRows = part => $(`#sn-${part}`).children;
+
+    function movePick({ draft, part, by }) {
+      moveInList({ list: picks[part], one: draft, by, show: showPicks, rowAt: at => partRows(part)[at] });
+    }
+
+    function unpick({ draft, part }) {
+      removeFromList({
+        list: picks[part], one: draft, show: showPicks,
+        focusAt: at => partRows(part)[at].querySelector('button'),
+        none: $(KINDS[draft.kind].select)
+      });
+    }
+
+    /** The two pickers: what the bar's menu has and the night hasn't picked, by kind or section; hidden ones say so. */
+    function showPickers() {
+      const taken = new Set(inOrder().map(draft => `${draft.kind}:${draft.id}`));
+      Object.entries(KINDS).forEach(([kind, { select, optionGroups, option }]) => {
+        const free = [...regular[kind].values()].filter(thing => !taken.has(`${kind}:${thing.id}`));
+        const optgroups = optionGroups.map(([word, belongs]) => {
+          const box = el('optgroup', '');
+          box.label = word;
+          box.append(...free.filter(belongs).map(thing => Object.assign(el('option', '', option(thing)), { value: thing.id })));
+          return box;
+        }).filter(box => box.children.length > 0);
+        $(select).replaceChildren(Object.assign(el('option', '', free.length ? 'Избери…' : 'Няма какво да се избере'), { value: '' }), ...optgroups);
+      });
+    }
+
+    form.querySelectorAll('[data-pick]').forEach(add => add.addEventListener('click', () => {
+      const kind = add.dataset.pick;
+      const select = $(KINDS[kind].select);
+      if (!select.value) {
+        markInvalid({ input: select, message: KINDS[kind].chooseFirst });
+        select.focus();
+        return;
+      }
+      select.removeAttribute('aria-invalid');
+      $(`#${select.id}-err`).textContent = '';
+      const draft = { kind, id: select.value, nightPrice: '' };
+      const part = partOf({ kind, thing: pickedOne(draft) });
+      picks[part].push(draft);
+      showPicks();
+      select.focus();
+    }));
+
+    /** The menu's fields by the backend's names, with what to say next to each, for showFieldErrors. */
+    function menuFields() {
+      const fields = {};
+      groups.forEach((group, g) => {
+        const at = `menu.ownGroups.${g}`;
+        const serving = 'Напиши мярката на двата езика, или остави и двете празни.';
+        Object.assign(fields, {
+          [at]: { input: group.inputs['name.bg'], message: 'Напиши групата: името ѝ на двата езика и редовете ѝ.' },
+          [`${at}.id`]: { input: group.inputs['name.bg'], message: 'Тази група е премахната междувременно. Откажи промяната и опитай пак.' }
+        },
+        bilingualFields({ inputs: group.inputs, at, name: 'name', say: 'Напиши името на групата на двата езика.', sayEach: lang => `Напиши името на групата ${lang}.` }),
+        bilingualFields({ inputs: group.inputs, at, name: 'servingSize', say: serving, sayEach: () => serving }),
+        group.items.fields(`${at}.items`));
+      });
+      inOrder().forEach((draft, n) => {
+        if (draft.input) fields[`menu.picks.${n}.nightPrice`] = { input: draft.input, message: 'Напиши цената за вечерта в евро, например 8 или 8,50, или остави празно за цената от менюто.' };
+      });
+      return fields;
+    }
+
+    /** The menu as the form holds it, as the backend takes it, and the backend's names of what is wrong in it, in the form's order. */
+    function readMenu() {
+      const toFix = [
+        ...groups.flatMap((group, g) => [
+          group.name.bg.trim() === '' && `menu.ownGroups.${g}.name.bg`,
+          group.name.en.trim() === '' && `menu.ownGroups.${g}.name.en`,
+          missingHalf({ pair: group.servingSize, prefix: `menu.ownGroups.${g}.servingSize` }),
+          ...group.items.toFix(`menu.ownGroups.${g}.items`)
+        ]),
+        ...inOrder().map((draft, n) => eurosToCents(draft.nightPrice) === undefined && `menu.picks.${n}.nightPrice`)
+      ].filter(Boolean);
+      const menu = {
+        ownGroups: groups.map(group => ({
+          id: group.id,
+          name: { ...group.name },
+          servingSize: bothOrNone(group.servingSize),
+          items: group.items.body()
+        })),
+        picks: inOrder().map(({ kind, id, nightPrice }) => ({ kind, id, nightPrice: eurosToCents(nightPrice) }))
+      };
+      return { menu, toFix };
+    }
+
+    /** The menu of `night` (a night as the backend gives it) in the form, or an empty one (null). */
+    function showMenu(night) {
+      groups = night ? night.menu.ownGroups.map(groupDraft) : [];
+      showGroups();
+      setPicks(night ? night.menu.picks : []);
+      showPicks();
+    }
+
     /** Put the form in "change this night" mode with what it holds, or back to an empty new one (null). */
     function showInForm(night) {
       editing = night;
@@ -1611,6 +2000,7 @@
           field[`alt.${lang}`].value = night.banner.alt[lang];
         }
       }
+      showMenu(night);
       showBanner();
       showFormMode();
       if (night) {
@@ -1631,7 +2021,7 @@
      * What the form holds, as the backend takes it: { details, file, alt }, and `toFix`, the fields the panel can see
      * are wrong without asking the backend, by the backend's names, in the form's order, so the admin fixes everything
      * in one pass. A new night needs its Banner chosen; one being changed has its own. A short text in one language
-     * only is never sent: it would have to be dropped or made up.
+     * only is never sent: it would have to be dropped or made up; nor is a price that can't be read.
      */
     function readForm() {
       const pair = name => ({ bg: field[`${name}.bg`].value.trim(), en: field[`${name}.en`].value.trim() });
@@ -1640,12 +2030,14 @@
       const file = field.file.files[0] || null;
       const hasBanner = Boolean(file || editing);
       const halfText = Boolean(shortText.bg) !== Boolean(shortText.en);
+      const { menu, toFix: menuToFix } = readMenu();
       const toFix = [
         ...blank({ name: 'title', value: title }),
         ...(halfText ? blank({ name: 'shortText', value: shortText }) : []),
-        ...(hasBanner ? blank({ name: 'alt', value: alt }) : ['file'])
+        ...(hasBanner ? blank({ name: 'alt', value: alt }) : ['file']),
+        ...menuToFix
       ];
-      return { details: { title, shortText: shortText.bg ? shortText : null }, file, alt, toFix };
+      return { details: { title, shortText: shortText.bg ? shortText : null, menu }, file, alt, toFix };
     }
 
     /** One call: a new night with its Banner; a change with a new Banner (a form upload) or with its own (JSON). */
@@ -1662,7 +2054,16 @@
      */
     function whyNotSaved(res) {
       const code = codeOf(res);
-      if (code === 'VALIDATION_FAILED' && res.body.details && res.body.details.some(d => NIGHT_FIELDS[d.field])) return { fields: res.body.details.map(d => d.field) };
+      const details = code === 'VALIDATION_FAILED' && res.body.details ? res.body.details : [];
+      // something picked that the bar's menu no longer has: deleted meanwhile, in another tab
+      const gonePick = details.map(d => /^menu\.picks\.(\d+)\.id$/.exec(d.field)).find(Boolean);
+      if (gonePick) {
+        const draft = inOrder()[Number(gonePick[1])];
+        const name = draft && pickedOne(draft) ? `„${pickName(draft)}“` : 'Нещо от избраното';
+        return { sentence: `${name} вече го няма в менюто на бара. Махни го и запази пак.` };
+      }
+      const fields = { ...NIGHT_FIELDS, ...menuFields() };
+      if (details.some(d => fields[d.field])) return { fields: details.map(d => d.field) };
       const refused = uploadRefusal({ res, words: BANNER_WORDS });
       if (refused) return { field: 'file', message: refused };
       if (code === 'SPECIAL_NIGHT_NOT_FOUND') return { sentence: 'Тази вечер вече е изтрита. Написаното остава: можеш да я добавиш като нова, с банер.', gone: true };
@@ -1676,7 +2077,7 @@
       said.textContent = '';
       clearMessages(form);
       const typed = readForm();
-      if (typed.toFix.length) { showFieldErrors({ fields: NIGHT_FIELDS, names: typed.toFix }); return; }
+      if (typed.toFix.length) { showFieldErrors({ fields: { ...NIGHT_FIELDS, ...menuFields() }, names: typed.toFix }); return; }
       const res = await busy({ form, work: () => save(typed) });
       if (res.status === 200 || res.status === 201) {
         said.textContent = editing ? 'Вечерта е запазена.' : 'Вечерта е добавена.';
@@ -1686,12 +2087,14 @@
       }
       const why = whyNotSaved(res);
       if (why.gone) {
-        // deleted meanwhile (another tab, another phone): what was typed can be added anew, with a Banner chosen
+        // deleted meanwhile (another tab, another phone): what was typed can be added anew, with a Banner chosen, its
+        // groups and items as new ones
         editing = null;
+        groups.forEach(group => { group.id = null; group.items.forgetIds(); });
         showFormMode();
         showBanner();
       }
-      if (why.fields) showFieldErrors({ fields: NIGHT_FIELDS, names: why.fields });
+      if (why.fields) showFieldErrors({ fields: { ...NIGHT_FIELDS, ...menuFields() }, names: why.fields });
       if (why.field) showFieldErrors({ fields: { [why.field]: { input: NIGHT_FIELDS[why.field].input, message: why.message } }, names: [why.field] });
       formErr.textContent = why.sentence || '';
       if (why.gone || res.timedOut) loadNights();
@@ -1748,24 +2151,30 @@
           button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteNight(night) })));
     }
 
-    /** Fetch the nights and show them, in the backend's order. */
+    /**
+     * Fetch the nights and the bar's menu they pick from, and show the nights, in the backend's order. Neither shows
+     * without the other: a night's menu names what it picks by the bar's menu.
+     */
     async function loadNights() {
       const box = $('#night-lists');
       box.setAttribute('aria-busy', 'true');
-      const res = await callAsAdmin({ method: 'GET', path: '/admin/special-nights' });
+      const [res, menuStatus] = await Promise.all([callAsAdmin({ method: 'GET', path: '/admin/special-nights' }), loadRegularMenu()]);
       box.removeAttribute('aria-busy');
-      const loaded = res.status === 200;
-      $('#nights-load-err').textContent = loaded ? '' : `Вечерите не се заредиха: ${failureReason(res.status)}`;
+      const status = res.status === 200 ? menuStatus : res.status;
+      const loaded = status === 200;
+      $('#nights-load-err').textContent = loaded ? '' : `Вечерите не се заредиха: ${failureReason(status)}`;
       $('#nights-retry').hidden = loaded;
       if (!loaded) return;
       $('#night-list').replaceChildren(...res.body.map(nightRow));
       $('#night-list-none').hidden = res.body.length > 0;
+      showPickers();
     }
 
     $('#nights-retry button').addEventListener('click', loadNights);
 
-    // Signing out: the form back to a new night, the list and the last answer gone
+    // Signing out: the form back to a new night, the list, the bar's menu and the last answer gone
     function clearNights() {
+      regular = NONE_LOADED();
       showInForm(null);
       $('#night-list').replaceChildren();
       $('#night-list-none').hidden = true;
@@ -1773,6 +2182,7 @@
     }
 
     showBanner();
+    showMenu(null);
     registerSection({ id: 'special-nights', load: loadNights, clear: clearNights });
   }
   // [/#47 special nights]

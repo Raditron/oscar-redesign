@@ -4,14 +4,24 @@ import type { CocktailRepository } from '../../domain/cocktails/cocktail-reposit
 import { refuseSlugHeldByAnother } from '../../domain/shared/duplicate-slug-error.ts';
 import type { LocalizedText } from '../../domain/shared/localized-text.ts';
 import type { Photo } from '../../domain/shared/photo.ts';
+import type { SpecialNightRepository } from '../../domain/special-nights/special-night-repository.ts';
 import { PhotoFiles, type PhotoUpload } from '../photos/photo-files.ts';
 import type { PhotoStore } from '../ports/photo-store.ts';
+import { dropFromEveryNight } from '../special-nights/drop-picks.ts';
 import { CocktailNotFoundError } from './cocktail-errors.ts';
 
 /** What one Save of a Cocktail's form sends: its details, and the photo uploaded with them, or null for none. */
 export interface CocktailInput {
   readonly details: CocktailDetails;
   readonly photo: PhotoUpload | null;
+}
+
+/** What the service is built from: where the Cocktails are kept, the store of their photos, and the Special nights. */
+export interface CocktailServiceParts {
+  readonly cocktails: CocktailRepository;
+  readonly photos: PhotoStore;
+  /** The Special nights, whose menus may pick a Cocktail: a deleted one is taken off them. */
+  readonly nights: SpecialNightRepository;
 }
 
 /**
@@ -30,10 +40,13 @@ export interface CocktailInput {
 export class CocktailService {
   private readonly cocktails: CocktailRepository;
   private readonly photos: PhotoFiles;
+  /** The Special nights, whose menus may pick a Cocktail: a deleted one is taken off them. */
+  private readonly nights: SpecialNightRepository;
 
-  constructor(cocktails: CocktailRepository, photos: PhotoStore) {
+  constructor({ cocktails, photos, nights }: CocktailServiceParts) {
     this.cocktails = cocktails;
     this.photos = new PhotoFiles(photos);
+    this.nights = nights;
   }
 
   /** What guests see: the Cocktails that aren't hidden, in the bar's order. */
@@ -80,11 +93,23 @@ export class CocktailService {
     return cocktail;
   }
 
-  /** Throws CocktailNotFoundError when there is no Cocktail with that id. Its photo's file goes with it. */
+  /**
+   * Deletes the Cocktail, and its photo's file with it; then takes it off every Special night that picked it
+   * (dropFromEveryNight). Throws CocktailNotFoundError when there is no Cocktail with that id, but only once it is taken
+   * off the nights all the same: a delete whose drop failed part-way, asked again, finishes it.
+   */
   async delete(id: string): Promise<void> {
-    const cocktail = await this.found(id);
-    if (!(await this.cocktails.delete(id))) throw new CocktailNotFoundError();
+    const deleted = await this.deletedWithItsPhoto(id);
+    await dropFromEveryNight({ nights: this.nights, picked: { kind: 'cocktail', id } });
+    if (!deleted) throw new CocktailNotFoundError();
+  }
+
+  /** Deletes the Cocktail with that id, and then its photo's file; false when there is none. */
+  private async deletedWithItsPhoto(id: string): Promise<boolean> {
+    const cocktail = await this.cocktails.findById(id);
+    if (cocktail === undefined || !(await this.cocktails.delete(id))) return false;
     await this.photos.discardFileOf(cocktail.photo);
+    return true;
   }
 
   /**

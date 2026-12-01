@@ -19,6 +19,7 @@ import {
 } from '../../../domain/cocktails/cocktail.ts';
 import { DomainError } from '../../../domain/shared/domain-error.ts';
 import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
+import { UnknownOwnGroupError, UnknownOwnItemError, UnknownPickError } from '../../../domain/special-nights/special-night-menu.ts';
 import { BannerRequiredError } from '../../../domain/special-nights/special-night.ts';
 import { HttpError } from './http-error.ts';
 
@@ -68,10 +69,12 @@ export function toHttpError(error: unknown): HttpError | undefined {
   if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });
   // A DomainError too, but one no schema can check: whether the Category has an item depends on the Category as saved.
   // The error says which item, so it gets the detail a schema would give, on that item's id, for the admin panel.
-  if (error instanceof UnknownMenuItemError) {
-    const details = [{ field: `items.${error.index}.id`, message: error.message }];
-    return new HttpError(400, { code: 'VALIDATION_FAILED', message: error.message, details });
-  }
+  if (error instanceof UnknownMenuItemError) return onField({ error, field: `items.${error.index}.id` });
+  // The same for a Special night's menu (#48): a group or item id the night doesn't have, and a Pick of something the
+  // regular menu doesn't have (deleted meanwhile). Each says which, so the detail lands on that id.
+  if (error instanceof UnknownOwnGroupError) return onField({ error, field: `menu.ownGroups.${error.group}.id` });
+  if (error instanceof UnknownOwnItemError) return onField({ error, field: `menu.ownGroups.${error.group}.items.${error.item}.id` });
+  if (error instanceof UnknownPickError) return onField({ error, field: `menu.picks.${error.pick}.id` });
   // A backstop. Request bodies are checked by their zod schemas first, which name each field; a DomainError only
   // gets here if a schema let through a value the domain refuses. Still the client's value, so still a 400, with
   // the domain's message but no field, since the domain doesn't know the request's field names.
@@ -81,6 +84,11 @@ export function toHttpError(error: unknown): HttpError | undefined {
   }
   if (isUnreadableBody(error)) return unreadableBody(error);
   return undefined;
+}
+
+/** A refusal no schema could see, answered as a schema would answer it: 400 with a detail on the field it names. */
+function onField({ error, field }: { readonly error: Error; readonly field: string }): HttpError {
+  return new HttpError(400, { code: 'VALIDATION_FAILED', message: error.message, details: [{ field, message: error.message }] });
 }
 
 /**

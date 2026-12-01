@@ -262,6 +262,25 @@ button,input,select,textarea{font:inherit;color:inherit}
   .ad-nights li{grid-template-columns:128px 1fr auto}
   .ad-night-acts{grid-column:auto;justify-content:flex-end}
 }
+/* the night's menu (#48): a heading for each part, under the menu's own (.ad-h2), in the text face: they label, they
+   don't announce */
+.ad-h4{font:600 16px/1.3 var(--f-body);color:var(--ivory)}
+#sn-menu{gap:16px}
+#sn-menu > .ad-h4{margin-top:12px}
+/* an own group: its fields, then its items, as a category's form has them, between the hairlines of the groups' list;
+   its items sit in from the left, so it reads which group they belong to */
+.ad-own-group > .ad-items{padding-left:clamp(12px,3vw,24px)}
+.ad-own-group .ad-item-list>li:last-child{border-bottom:0}
+.ad-part{display:grid;gap:8px}
+/* a pick: its name and what the bar's menu says of it, a cocktail's price for the night, its arrows and «Махни», on one
+   line where it fits; a hairline between picks, no cards */
+.ad-picks{display:grid;margin:0;padding:0;list-style:none}
+.ad-picks li{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 24px;padding:12px 0;border-top:1px solid var(--hair)}
+.ad-picks li:last-child{border-bottom:1px solid var(--hair)}
+.ad-pick-name{flex:1 1 12em;align-self:center;font-weight:600;overflow-wrap:anywhere}
+.ad-pick-meta{display:block;font-size:15px;font-weight:400;color:var(--ivory-2)}
+.ad-pick-price{flex:0 1 160px}
+.ad-pick-acts{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
 /* [/#47 special nights] */
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
