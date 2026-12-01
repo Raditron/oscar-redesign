@@ -4,6 +4,11 @@ import { DomainError } from './domain-error.ts';
 export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
+/** A value for each weekday, made from its name: `{ monday: make('monday'), …, sunday: make('sunday') }`. */
+export function eachWeekday<Value>(make: (weekday: Weekday) => Value): Record<Weekday, Value> {
+  return Object.fromEntries(WEEKDAYS.map((weekday) => [weekday, make(weekday)])) as Record<Weekday, Value>;
+}
+
 /** Text that isn't a date on the calendar, such as "2026-02-30" or "31.10.2026". */
 export class InvalidCalendarDateError extends DomainError {
   override readonly name = 'InvalidCalendarDateError';

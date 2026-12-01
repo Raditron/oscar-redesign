@@ -4,11 +4,9 @@ import type { SeedStep } from '../seed-step.ts';
 const open = (opensAt: string, closesAt: string) => ({ opensAt, closesAt });
 
 /**
- * The bar's details as the site shows them today: the hours from `OC.hours` in js/main.js (the same in the hours
- * table and the opening-hours JSON-LD of index.html and en/index.html), the happy hour from `OC.happyHour` (50 % off,
- * 18:00–20:00, every night), and the contacts from the home pages: the reservation phone in the header, the general
- * email and the Facebook page in the visit section, the events email and phone in the events section, the address as
- * the footer writes it, the Maps link behind every "Directions" button, the Instagram handle in its links.
+ * The bar's details as the site showed them before the backend kept them (#39): the hours and the happy hour (50 %
+ * off, 18:00–20:00, every night) that js/main.js held, and the contacts the home pages had written in. The site now
+ * reads all of them from the backend, and an Admin edits them in the panel; these are only the first ones saved.
  */
 const SITE_VENUE_SETTINGS = {
   weeklySchedule: {

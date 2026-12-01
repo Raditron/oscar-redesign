@@ -1,4 +1,4 @@
-import type { Weekday } from '../../domain/shared/calendar-date.ts';
+import { eachWeekday, type Weekday } from '../../domain/shared/calendar-date.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
 import { TimeOfDay } from '../../domain/shared/time-of-day.ts';
 import { DayHours, WeeklySchedule } from '../../domain/shared/weekly-schedule.ts';
@@ -41,15 +41,7 @@ export function toVenueSettingsDocument(venueSettings: VenueSettings): VenueSett
   const { weeklySchedule, happyHour, contacts } = venueSettings;
   return {
     _id: VENUE_SETTINGS_ID,
-    weeklySchedule: {
-      monday: dayHoursDocument(weeklySchedule.hoursOn('monday')),
-      tuesday: dayHoursDocument(weeklySchedule.hoursOn('tuesday')),
-      wednesday: dayHoursDocument(weeklySchedule.hoursOn('wednesday')),
-      thursday: dayHoursDocument(weeklySchedule.hoursOn('thursday')),
-      friday: dayHoursDocument(weeklySchedule.hoursOn('friday')),
-      saturday: dayHoursDocument(weeklySchedule.hoursOn('saturday')),
-      sunday: dayHoursDocument(weeklySchedule.hoursOn('sunday')),
-    },
+    weeklySchedule: eachWeekday((weekday) => dayHoursDocument(weeklySchedule.hoursOn(weekday))),
     happyHour: { from: happyHour.from.toString(), to: happyHour.to.toString(), discountPercent: happyHour.discountPercent },
     contacts: {
       reservationPhone: contacts.reservationPhone.toString(),
@@ -69,15 +61,7 @@ export function toVenueSettings(document: VenueSettingsDocument): VenueSettings 
   return restoring('venueSettings', document._id, () => {
     const { weeklySchedule } = document;
     return VenueSettings.of({
-      weeklySchedule: WeeklySchedule.of({
-        monday: dayHours(weeklySchedule.monday),
-        tuesday: dayHours(weeklySchedule.tuesday),
-        wednesday: dayHours(weeklySchedule.wednesday),
-        thursday: dayHours(weeklySchedule.thursday),
-        friday: dayHours(weeklySchedule.friday),
-        saturday: dayHours(weeklySchedule.saturday),
-        sunday: dayHours(weeklySchedule.sunday),
-      }),
+      weeklySchedule: WeeklySchedule.of(eachWeekday((weekday) => dayHours(weeklySchedule[weekday]))),
       happyHour: HappyHour.of({
         from: TimeOfDay.parse(document.happyHour.from),
         to: TimeOfDay.parse(document.happyHour.to),

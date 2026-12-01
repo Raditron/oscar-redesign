@@ -17,8 +17,9 @@ const item = (name: LocalizedTextJson, price: number | null, note: LocalizedText
 const shot = (name: string, bg: string, en: string) => item(both(name), 300, { bg, en });
 
 /**
- * The menu as mainmenu/index.html and en/mainmenu/index.html show it today, in their order, with prices in whole
- * euro cents. The slugs are the pages' anchors (#vodka, #whisky, …), which the category bar links to.
+ * The menu as mainmenu/index.html and en/mainmenu/index.html showed it before the backend kept it (#40), in their
+ * order, with prices in whole euro cents. The pages now show the Categories from the backend. The slugs are the
+ * pages' anchors (#vodka, #whisky, …), which the category bar links to.
  *
  * The pages list the shots and the sets as two flat lists, and a Category always has a name, so each is one
  * Category named as the page's headings name them: "Шотове" / "Shots" (the category bar's chip) and "Сетове" /

@@ -1,7 +1,8 @@
-/* Oscar Club — the one behaviour script. Progressive enhancement, but for one thing: the content that comes from the
-   backend (the Saturday gig list; the venue settings: hours, happy hour, contacts) is fetched by this script, so
-   without it those parts of the page say the content isn't available and give the reservation phone. Everything else
-   on the page is complete without it.
+/* Oscar Club — the one behaviour script. Progressive enhancement, but for one thing: all the content that comes from
+   the backend is fetched by this script: the events (the Saturday gig list), the venue settings (hours, happy hour,
+   contacts), the menu's categories (shots, sets, spirits) and the cocktails (the menu's cards and classics, the home
+   page's carousel and index). Without it, none of that shows: those parts of the page say the content isn't available
+   and give the reservation phone. The rest, the fixed design copy, is complete without it.
    Loaded with `defer` on all four pages, after js/config.js, so the DOM is ready when it runs. No framework, no
    third-party code.
 
@@ -44,6 +45,10 @@
    Content that arrives after start-up needs nothing more: the language switch and the category bar look up the page's
    parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). A link
    straight to a category (#whisky) opens its accordion once it has arrived.
+   Two events on window say what has arrived:
+     'oc:filled'   a part of the page is filled from the backend, or marked unavailable (OC.fill, below)
+     'oc:hours'    OC.hours and OC.happyHour are set from the venue settings ([#39 venue]); the week of hours
+                  ([#11 hours]) is drawn then
 
    Clock override (tests and demos): the time is read as Sofia local time and frozen.
      ?now=2026-11-20T01:30        in the page URL
@@ -328,6 +333,7 @@ if (location.hash.length > 1) {
 // [/#10 story]
 
 // [#10 carousel] featured-cocktail carousel (site-v2.js: feature / carousel)
+// (#41 rewrote it for the cocktails from the backend: it starts once they are in, on oc:filled, and finds its glasses then)
 {
   /* The drinks come from the backend ([#41 cocktails] puts in a glass and a slide per featured cocktail, the first
      carrying class "on"); it starts once they are in ('oc:filled'), and without them it never does (the controls stay
@@ -396,6 +402,7 @@ if (location.hash.length > 1) {
 // [/#10 carousel]
 
 // [#10 index] cocktail index: point or focus a row → preview + lit name (site-v2.js: index / pick)
+// (#41 rewrote it for the rows and glasses from the backend: they are looked up as they are used)
 {
   /* Pointing at a row, or focusing its name (a link to that drink's card on the menu), makes it the current one: from
      860px its name lights in the drink's colour (CSS, the name only) and the sticky glass beside the list swaps to it.
@@ -667,6 +674,7 @@ if (location.hash.length > 1) {
 // [/#12 catbar]
 
 // [#12 cocktails] base-spirit filter
+// (#41 rewrote it for the cards from the backend, and #45 for the classic cocktails' rows: one pick, both sections)
 {
   // The filter is hidden in the HTML (it can't work without script); [#41 cocktails] shows it, with each chip's count,
   // once the cocktails are in from the backend. Here it works, on both sections (#45): the signature cards and the

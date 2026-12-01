@@ -100,15 +100,15 @@ admin/              ← панелът за промени (нов, вижте �
     и натиснете „Тестване на URL адреса“. Трябва да се покаже, че страницата е валидна (бар с адрес, телефон и работно време), без грешки.</p>
 
   <h2>5. Панелът за промени</h2>
-  <p>На адрес <code>https://oscarclubsofia.com/admin/</code> е панелът, в който сами променяте съдържанието на сайта
-    (засега програмата с DJ вечерите: добавяте, поправяте и изтривате събития; и заведението: работното време, happy
-    hour и контактите). Всяка промяна се вижда на сайта при
-    следващото му зареждане. Влиза се с обща парола, която ще ви дадем отделно; затворите ли раздела в браузъра, излизате.
+  <p>На адрес <code>https://oscarclubsofia.com/admin/</code> е панелът, в който сами променяте цялото съдържание на
+    сайта. Той има четири раздела: „Събития“ (програмата с DJ вечерите), „Заведение“ (работното време, happy hour и
+    контактите), „Категории“ (шотовете, сетовете и спиртните напитки в менюто, с цените им) и „Коктейли“ (авторските
+    коктейли, всеки със снимка, и класическите). Всяка промяна се вижда на сайта при следващото му зареждане. Влиза се с обща парола, която ще ви дадем отделно; затворите ли раздела в браузъра, излизате.
     Работи и на телефон.</p>
   <p>Никоя страница на сайта не води до панела и търсачките не го показват, затова запазете адреса. Панелът ползва същия
     адрес на сървъра от <code>js/config.js</code>: докато той е празен, панелът казва, че не знае адреса.</p>
   <h3>Снимките на коктейлите</h3>
-  <p>Снимката на всеки коктейл ще се качва от панела, заедно с коктейла. Снимките не стоят на сървъра на сайта (този, на
+  <p>Снимката на всеки авторски коктейл се качва от панела, заедно с коктейла. Снимките не стоят на сървъра на сайта (този, на
     който качвате новия сайт), а на сървъра със съдържанието, в отделна папка за снимки. Който се грижи за този сървър,
     трябва да пази папката (и когато обновява или рестартира сървъра) и да я включва в резервните копия заедно с
     останалото съдържание. Ако папката се изгуби, снимките трябва да се качат отново.</p>
@@ -120,15 +120,23 @@ admin/              ← панелът за промени (нов, вижте �
       Трябва ни само потвърждение, че условията на партньорството са описани точно.</li>
     <li><strong>Името на основателя.</strong> Историята на бара засега не споменава име. Ако искате да има, напишете ни името
       точно както трябва да изглежда, на български и на английски.</li>
-    <li><strong>Работното време.</strong> Сайтът показва: понеделник–сряда и неделя 18:00–23:30, четвъртък 18:00–02:00,
-      петък и събота 18:00–03:00 (по Google, ноември 2026). Променило ли се е? Има ли празнично или сезонно работно време?</li>
     <li><strong>Оценките.</strong> Google 4,7 (671 отзива) и Tripadvisor 4,8 (141 отзива) са записани към ноември 2026 и
       не се обновяват сами. Кажете ни, когато искате да ги освежим.</li>
-    <li><strong>Цената на Averna.</strong> На стария сайт тя е в лева, затова в новото меню засега на мястото на цената има тире „—“. Трябва ни цената в евро.</li>
     <li><strong>Happy hour.</strong> Сайтът казва: −50%, всяка вечер 18:00–20:00 (на началната страница в първия екран и
-      под работното време, в менюто под заглавието; от 18:00 до 20:00 редът „Отворено“ казва, че е happy hour). Кажете
-      ни, ако някои напитки не влизат в отстъпката.</li>
+      под работното време, в менюто под заглавието; от 18:00 до 20:00 редът „Отворено“ казва, че е happy hour). Часовете
+      и отстъпката сменяте сами в панела. Кажете ни, ако някои напитки не влизат в отстъпката.</li>
   </ol>
+  <p>Тези неща въвеждате сами в панела, без да чакате нас:</p>
+  <ul>
+    <li><strong>Работното време и happy hour</strong> (раздел „Заведение“). Сайтът показва: понеделник–сряда и неделя
+      18:00–23:30, четвъртък 18:00–02:00, петък и събота 18:00–03:00 (по Google, ноември 2026), и happy hour −50%,
+      18:00–20:00. Ако нещо се промени, сменете го там.</li>
+    <li><strong>Цената на Averna</strong> (раздел „Категории“). На стария сайт тя е в лева, затова в новото меню засега на
+      мястото на цената има тире „—“. Напишете цената в евро и тирето изчезва.</li>
+    <li><strong>Класическите коктейли</strong> (раздел „Коктейли“). Освен авторските коктейли, със снимка, можете да
+      добавите и класически, без снимка, например Негрони. Щом има поне един, менюто ги показва в отделен списък след
+      авторските.</li>
+  </ul>
   <p>Всички останали цени в менюто са в евро, както в новия дизайн.</p>
 </article>
 
@@ -202,15 +210,16 @@ admin/              ← the editing panel (new, see section 5)</div>
     and press “Test URL”. It should say the page is valid (a bar with its address, phone and opening hours), with no errors.</p>
 
   <h2>5. The editing panel</h2>
-  <p>At <code>https://oscarclubsofia.com/admin/</code> is the panel where you change the site's content yourselves
-    (for now the line-up of DJ nights: you add, correct and delete events; and the venue: the opening hours, the happy
-    hour and the contacts). Every change shows on the site the next time
-    it loads. You sign in with a shared password, which we will give you separately; closing the browser tab signs you
+  <p>At <code>https://oscarclubsofia.com/admin/</code> is the panel where you change all of the site's content
+    yourselves. It has four sections: “Събития” (events: the line-up of DJ nights), “Заведение” (the venue: the opening
+    hours, the happy hour and the contacts), “Категории” (categories: the shots, the sets and the spirits on the menu,
+    with their prices) and “Коктейли” (cocktails: the signature ones, each with its photo, and the classic ones). Every
+    change shows on the site the next time it loads. You sign in with a shared password, which we will give you separately; closing the browser tab signs you
     out. It works on a phone too. The panel itself is in Bulgarian.</p>
   <p>No page of the site leads to the panel and search engines don't show it, so keep the address. The panel uses the
     same server address from <code>js/config.js</code>: while that is empty, the panel says it doesn't know the address.</p>
   <h3>The cocktail photos</h3>
-  <p>Each cocktail's photo will be uploaded from the panel, together with the cocktail. The photos are not kept on the
+  <p>Each signature cocktail's photo is uploaded from the panel, together with the cocktail. The photos are not kept on the
     website's server (the one you upload the new site to), but on the content server, in a folder of their own.
     Whoever looks after that server must keep the folder (also when they update or restart the server) and include it
     in the backups, along with the rest of the content. If the folder is lost, the photos have to be uploaded again.</p>
@@ -222,15 +231,23 @@ admin/              ← the editing panel (new, see section 5)</div>
       We only need confirmation that the partnership terms are described correctly.</li>
     <li><strong>The founder's name.</strong> The bar's story doesn't name anyone for now. If you want it to, send us the name
       exactly as it should appear, in Bulgarian and in English.</li>
-    <li><strong>Opening hours.</strong> The site shows: Monday–Wednesday and Sunday 18:00–23:30, Thursday 18:00–02:00,
-      Friday and Saturday 18:00–03:00 (from Google, November 2026). Have they changed? Are there holiday or seasonal hours?</li>
     <li><strong>The ratings.</strong> Google 4.7 (671 reviews) and Tripadvisor 4.8 (141 reviews) were noted in November 2026 and
       don't update by themselves. Tell us when you'd like them refreshed.</li>
-    <li><strong>The Averna price.</strong> The old site lists it in leva, so for now the new menu shows a dash “—” where the price goes. We need the price in euro.</li>
     <li><strong>Happy hour.</strong> The site says: −50%, every night 18:00–20:00 (on the home page in the first screen and
       under the opening hours, on the menu under the title; from 18:00 to 20:00 the “Open now” line says happy hour is on).
-      Tell us if any drinks are left out of the discount.</li>
+      You change the times and the discount yourselves in the panel. Tell us if any drinks are left out of the discount.</li>
   </ol>
+  <p>These you type in yourselves, in the panel, without waiting for us:</p>
+  <ul>
+    <li><strong>Opening hours and happy hour</strong> (the “Заведение” section). The site shows: Monday–Wednesday
+      and Sunday 18:00–23:30, Thursday 18:00–02:00, Friday and Saturday 18:00–03:00 (from Google, November 2026), and a
+      happy hour of −50%, 18:00–20:00. If anything changes, change it there.</li>
+    <li><strong>The Averna price</strong> (the “Категории” section). The old site lists it in leva, so for now the new menu
+      shows a dash “—” where the price goes. Type the price in euro and the dash goes away.</li>
+    <li><strong>The classic cocktails</strong> (the “Коктейли” section). Besides the signature cocktails, each with its
+      photo, you can add classic ones, without a photo, such as a Negroni. Once there is one, the menu shows them in a
+      list of their own, after the signature ones.</li>
+  </ul>
   <p>Every other price on the menu is in euro, as in the new design.</p>
 </article>
 

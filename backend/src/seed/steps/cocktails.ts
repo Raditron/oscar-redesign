@@ -10,7 +10,7 @@ interface SiteCocktail {
   /** The slide's second line (`.v2-lede`), where it says more than the ingredients; otherwise it is them. */
   readonly description?: LocalizedTextJson;
   readonly ingredients: LocalizedTextJson;
-  /** Its photo's file, in the seed's photos folder: the one the menu card shows today. */
+  /** Its photo's file, in the seed's photos folder: the one the menu card showed before the backend kept it. */
   readonly photo: string;
   readonly baseSpirit: string;
   readonly volumeMl: number;
@@ -19,12 +19,13 @@ interface SiteCocktail {
 }
 
 /**
- * The thirteen signature cocktails as mainmenu/index.html and en/mainmenu/index.html show them today, in their
- * order: the slug is the card's anchor (#tarator), the base spirit its filter key (data-base), the accent colour
- * its drink colour token (--drink:var(--d-garden) → "garden"), the price in whole euro cents. Every one is in the
- * home page carousel today (index.html and en/index.html), so every one is featured, and its slide gives it its
- * slogan and description, matched to it by name. The slides set the base spirit in bold (<b>водка</b>, …); the
- * description keeps the words, not the markup, since a LocalizedText is plain text.
+ * The thirteen signature cocktails as mainmenu/index.html and en/mainmenu/index.html showed them before the backend
+ * kept them (#41), in their order: the slug is the card's anchor (#tarator), the base spirit its filter key
+ * (data-base), the accent colour its drink colour token (--drink:var(--d-garden) → "garden"), the price in whole
+ * euro cents. Every one was in the home page's carousel (index.html and en/index.html), so every one is featured,
+ * and its slide gave it its slogan and description, matched to it by name. The slides set the base spirit in bold
+ * (<b>водка</b>, …); the description keeps the words, not the markup, since a LocalizedText is plain text. The pages
+ * now show the cocktails from the backend.
  */
 const SITE_COCKTAILS: readonly SiteCocktail[] = [
   {
@@ -185,8 +186,8 @@ const SITE_COCKTAILS: readonly SiteCocktail[] = [
 const PATH = '/admin/cocktails';
 
 /**
- * The folder the site's cocktail photos were copied into from its assets/img/cocktails/, as they are there, so the
- * seed uploads the photos guests see today. (The site keeps blue.webp too: it is also the home page's hero glass.)
+ * The seed's own copy of the cocktail photos the site had in its assets/img/cocktails/ before the backend kept them,
+ * so the seed uploads the photos guests saw. The site's folder now holds only blue.webp, the home page's hero glass.
  */
 const PHOTOS = new URL('../photos/', import.meta.url);
 
@@ -200,9 +201,9 @@ interface SeedCocktail {
 }
 
 /**
- * A cocktail as the admin API takes it: a Signature one, as every cocktail on the site is today (the seed loads no
- * Classic cocktails). Twelve of the carousel's slides describe their cocktail by its ingredients, so the description
- * is those unless the slide says more (only Tarator's does). Its photo's alt text is the one the pages give it, which
+ * A cocktail as the admin API takes it: a Signature one, as every cocktail on the site was (the seed loads no
+ * Classic cocktails). Twelve of the carousel's slides described their cocktail by its ingredients, so the description
+ * is those unless the slide said more (only Tarator's did). Its photo's alt text is the one the pages gave it, which
  * is always its name and its ingredients ("Tarator: водка, Скинос, лимон, битер"). The menu's order is its position.
  */
 function seedCocktail({ photo, description, ...cocktail }: SiteCocktail, index: number): SeedCocktail {

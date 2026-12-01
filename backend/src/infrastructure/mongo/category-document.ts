@@ -38,13 +38,13 @@ export function toCategoryDocument(category: Category): CategoryDocument {
     slug: category.slug.toString(),
     section: category.section,
     name: category.name.toPlain(),
-    servingSize: category.servingSize === null ? null : category.servingSize.toPlain(),
+    servingSize: category.servingSize?.toPlain() ?? null,
     position: category.position.value,
     items: category.items.map((item) => ({
       id: item.id,
       name: item.name.toPlain(),
-      note: item.note === null ? null : item.note.toPlain(),
-      priceCents: item.price === null ? null : item.price.cents,
+      note: item.note?.toPlain() ?? null,
+      priceCents: item.price?.cents ?? null,
       hidden: item.hidden,
     })),
   };

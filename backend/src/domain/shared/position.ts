@@ -10,8 +10,8 @@ export class InvalidPositionError extends DomainError {
 }
 
 /**
- * Where a Category stands among the Categories of its Section, or a Cocktail among the Cocktails: the bar's chosen
- * order, lowest first. Counted from 1, the way the bar's staff number things.
+ * Where a Category stands among the Categories of its Section, or a Cocktail among the Cocktails of its kind (the
+ * signature ones, or the classic ones): the bar's chosen order, lowest first. Counted from 1, the way the bar's staff number things.
  */
 export class Position {
   private readonly _value: number;

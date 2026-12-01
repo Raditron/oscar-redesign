@@ -1,4 +1,5 @@
 import type { ScheduleProvider } from '../../application/ports/schedule-provider.ts';
+import { eachWeekday } from '../../domain/shared/calendar-date.ts';
 import { DayHours, WeeklySchedule } from '../../domain/shared/weekly-schedule.ts';
 import type { VenueSettingsRepository } from '../../domain/venue-settings/venue-settings-repository.ts';
 
@@ -6,15 +7,7 @@ import type { VenueSettingsRepository } from '../../domain/venue-settings/venue-
  * Before the first save there are no VenueSettings, so no hours: every day counts as closed, and an Event is upcoming
  * from its own date in Sofia, with no night carried past midnight.
  */
-const NEVER_OPEN = WeeklySchedule.of({
-  monday: DayHours.closed(),
-  tuesday: DayHours.closed(),
-  wednesday: DayHours.closed(),
-  thursday: DayHours.closed(),
-  friday: DayHours.closed(),
-  saturday: DayHours.closed(),
-  sunday: DayHours.closed(),
-});
+const NEVER_OPEN = WeeklySchedule.of(eachWeekday(() => DayHours.closed()));
 
 /**
  * Adapter: the ScheduleProvider port, answered with the WeeklySchedule an Admin keeps in the VenueSettings. It reads

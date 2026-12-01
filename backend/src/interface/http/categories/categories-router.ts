@@ -31,7 +31,7 @@ export function categoriesRouter(categories: CategoryService): Router {
 
   router.put('/admin/categories/:id', async (request, response) => {
     const details = parseBody(CategoryBody, request.body);
-    const edited = await categories.edit(request.params.id, details);
+    const edited = await categories.edit({ id: request.params.id, details });
     response.json(adminCategoryJson(edited));
   });
 

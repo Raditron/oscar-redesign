@@ -85,7 +85,9 @@ const drawnWeek = page => page.locator('#visit table').evaluate(table => {
       now: line ? r((line.getBoundingClientRect().left - b.left) / b.width) : null
     };
   });
-  return { axis, rows, summary: wrap.nextElementSibling.textContent };
+  // the summary as it is seen: its text, or what its CSS draws in its place (::before) when it has none
+  const summary = wrap.nextElementSibling, drawn = getComputedStyle(summary, '::before').content;
+  return { axis, rows, summary: summary.textContent || (/^(none|normal)$/.test(drawn) ? '' : drawn.replace(/^"|"$/g, '')) };
 });
 
 test.describe('the week of hours is drawn from the hours the bar keeps', () => {
@@ -131,10 +133,23 @@ test.describe('the week of hours is drawn from the hours the bar keeps', () => {
     await changeVenue({ backend: privateBackend, change: v => { Object.keys(v.weeklySchedule).forEach(d => { v.weeklySchedule[d] = null; }); } });
     await H.openPage(page, '/en/index.html', { backend: privateBackend.url, now: '2026-11-20T22:00' });
     await H.waitUntilFilled(page.locator('#visit'));
-    expect((await drawnWeek(page)).rows.map(r => r.hours)).toEqual(Array(7).fill('Closed'));
+    const week = await drawnWeek(page);
+    expect(week.rows.map(r => r.hours)).toEqual(Array(7).fill('Closed'));
+    expect(week.summary, 'the late nights under the week').toBe('');
     const lines = await page.locator('#visit .v2-bar').evaluateAll(bars => bars.map(b => getComputedStyle(b).backgroundImage));
     expect(lines, 'the bars\' hour lines').toEqual(Array(7).fill(expect.stringMatching(/^repeating-linear-gradient/)));
     await expect(H.headerStatus(page)).toHaveText('Closed');
+  });
+
+  test('no night past midnight: nothing is written under the week', async ({ page, privateBackend }) => {
+    await changeVenue({ backend: privateBackend, change: v => { Object.keys(v.weeklySchedule).forEach(d => { v.weeklySchedule[d] = { opensAt: '18:00', closesAt: '23:30' }; }); } });
+    for (const lang of ['bg', 'en']) {
+      await H.openPage(page, H.page(lang, 'home').path, { backend: privateBackend.url, now: '2026-11-20T22:00' });
+      await H.waitUntilFilled(page.locator('#visit'));
+      const week = await drawnWeek(page);
+      expect(week.rows.map(r => r.hours), lang).toEqual(Array(7).fill('18:00 – 23:30'));
+      expect(week.summary, `${lang}: the late nights under the week`).toBe('');
+    }
   });
 });
 
@@ -570,6 +585,8 @@ const openVenueSection = async ({ page, backend }) => {
 const day = ({ section, name }) => section.getByRole('group', { name });
 const saveVenue = section => section.getByRole('button', { name: 'Запази' }).click();
 const SAVED = 'Промените са запазени. Сайтът ги показва от следващото отваряне на страница.';
+// what the panel says of a happy hour whose times the backend refuses (one that ends before it starts, or after midnight)
+const HAPPY_HOUR_TIMES = 'Happy hour започва в 12:00 или по-късно и свършва по-късно същата вечер, преди полунощ.';
 
 test.describe('the admin panel\'s Venue section', () => {
   test('an admin changes Saturday\'s close and the happy hour, and the public hours, status and JSON-LD follow', async ({ page, privateBackend }) => {
@@ -704,11 +721,23 @@ test.describe('the admin panel\'s Venue section', () => {
 
     await expect(day({ section: section, name: 'Неделя' }).getByLabel('Отваря')).toHaveAccessibleDescription('Отваря и затваря в един и същи час. Ако денят е почивен, отбележи „Затворено“.');
     await expect(day({ section: section, name: 'Неделя' }).getByLabel('Отваря')).toBeFocused();
-    await expect(section.getByRole('group', { name: 'Happy hour' }).getByLabel('От', { exact: true })).toHaveAccessibleDescription('Happy hour започва, преди да свърши, в същата вечер.');
+    await expect(section.getByRole('group', { name: 'Happy hour' }).getByLabel('От', { exact: true })).toHaveAccessibleDescription(HAPPY_HOUR_TIMES);
     await expect(section.getByLabel('Телефон за резервации')).toHaveAccessibleDescription(/Напиши телефона с кода на държавата, например \+359 899 666 633\.$/);
     // what was typed stays; the bar's details are as they were
     await expect(section.getByLabel('Телефон за резервации')).toHaveValue('0899 666 633');
     expect((await privateBackend.callAsAdmin({ path: '/admin/venue-settings' })).contacts.reservationPhone).toBe('+359 899 666 633');
+  });
+
+  test('a happy hour after midnight is refused next to its start, as the site would never show it on, and nothing is saved', async ({ page, privateBackend }) => {
+    const section = await openVenueSection({ page, backend: privateBackend });
+    const happy = section.getByRole('group', { name: 'Happy hour' });
+    await happy.getByLabel('От', { exact: true }).fill('00:30');
+    await happy.getByLabel('До').fill('02:00');
+    await saveVenue(section);
+
+    await expect(happy.getByLabel('От', { exact: true })).toHaveAccessibleDescription(HAPPY_HOUR_TIMES);
+    await expect(happy.getByLabel('От', { exact: true })).toBeFocused();
+    expect((await privateBackend.callAsAdmin({ path: '/admin/venue-settings' })).happyHour).toEqual({ from: '18:00', to: '20:00', discountPercent: 50 });
   });
 
   test('with no venue settings saved yet, the form is empty and says to fill it all', async ({ page, privateBackend }) => {

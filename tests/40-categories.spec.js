@@ -334,6 +334,9 @@ test.describe('adding, changing and deleting categories', () => {
     await own(page).getByLabel('Име на български').fill('Тъмен ром');
     await own(page).getByLabel('Име на английски').fill('Dark rum');
     await expect(own(page).getByLabel('Адрес в менюто')).toHaveValue('dark-rum');
+    // made as a cocktail's is: an apostrophe is dropped, not turned into a dash
+    await own(page).getByLabel('Име на английски').fill('Blue’s Crème rum');
+    await expect(own(page).getByLabel('Адрес в менюто')).toHaveValue('blues-creme-rum');
     await own(page).getByLabel('Адрес в менюто').fill('rum');
     await own(page).getByLabel('Име на английски').fill('Dark rums');
     await expect(own(page).getByLabel('Адрес в менюто'), 'a slug typed by hand stays').toHaveValue('rum');

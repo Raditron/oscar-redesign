@@ -196,6 +196,16 @@ test.describe('the menu with classic cocktails', () => {
       await expect(page.locator('#tarator')).toBeVisible();
       await expect(rowNames(classicsSection({ page, name: T[lang].classics }))).toHaveCount(3);
     });
+
+    test(`${menu.name}: with the classics on screen, the menu passes the axe scan`, async ({ page }) => {
+      await cocktailsChangedTo({ page, change: withClassics });
+      await H.openPage(page, menu.path);
+      await H.waitUntilFilled(page);
+      const section = classicsSection({ page, name: T[lang].classics });
+      await section.scrollIntoViewIfNeeded();
+      await expect(rowNames(section)).toHaveCount(3);
+      await H.expectNoSeriousA11yViolations(page);
+    });
   }
 });
 

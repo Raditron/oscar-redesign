@@ -42,4 +42,17 @@ describe('HappyHour', () => {
   it('refuses a window across midnight, which the open-now line could never show', () => {
     expectRefusal(() => happyHour('23:00', '01:00', 50), InvalidHappyHourTimesError);
   });
+
+  // after midnight is the night before's small hours to the site (OC.status), not an evening of its own, so a window
+  // there would never show as on
+  it.each([
+    ['after midnight', '00:30', '02:00'],
+    ['in the morning, ending in the afternoon', '11:00', '13:00'],
+  ])('refuses a window that starts before noon: %s', (_case, from, to) => {
+    expectRefusal(() => happyHour(from, to, 50), InvalidHappyHourTimesError);
+  });
+
+  it('allows a window that starts at noon', () => {
+    expect(happyHour('12:00', '14:00', 50).from.toString()).toBe('12:00');
+  });
 });

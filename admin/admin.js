@@ -34,6 +34,11 @@
                                              screen readers only (which row it acts on)
      dateText(iso), weekday(iso), WEEKDAYS   '2026-11-28' → '28.11.2026', 'събота'; the weekdays, 0 = неделя
      eurosToCents(text), euros(cents)        what is typed in a euro box → whole cents, and back
+     NOT_SURE_SAVED                          what to say of a save that got no answer in time
+     SLUG, slugOf(name)                      the backend's rule for a slug; a name as one ('Blue’s’our' → 'bluesour')
+     moveButton({ direction, name, disabled, onClick })  an up or down arrow for a row of a list in the bar's order
+     focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
+     savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
    The controls the sections share (selects, time boxes, text areas, checkboxes, move up / down) are styled in
    admin.css. */
 'use strict';
@@ -342,6 +347,57 @@
     return `${Math.floor(cents / 100)}${rest ? `,${String(rest).padStart(2, '0')}` : ''}`;
   }
 
+  /* ---------- what a save can't tell ---------- */
+  // a save that got no answer in time (timedOut) may still have gone through: the admin checks the list before trying again
+  const NOT_SURE_SAVED = 'Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.';
+
+  /* ---------- addresses in the menu ---------- */
+  // the backend's rule for a slug (backend/src/domain/shared/slug.ts)
+  const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  // a name as a slug: 'Negroni Bianco' → 'negroni-bianco', 'Blue’s’our' → 'bluesour', 'Crème' → 'creme'
+  const slugOf = name => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+  /* ---------- lists in the bar's order: the up and down arrows, and the places they save ---------- */
+  // what an arrow says to a screen reader: "По-нагоре: „Adios“"
+  const arrowWords = ({ direction, name }) => `${direction === 'up' ? 'По-нагоре' : 'По-надолу'}: „${name}“`;
+  /** An up or down arrow (direction 'up' | 'down') for the row of `name`. */
+  function moveButton({ direction, name, disabled, onClick }) {
+    const b = el('button', `ad-move is-${direction}`, el('span', 'vh', arrowWords({ direction, name })));
+    b.type = 'button';
+    b.disabled = disabled;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  /**
+   * After a move by -1 (up) or 1 (down), the focus goes to the same arrow in `row`, the moved one at its new place. At
+   * an end of the list that arrow is off, so the focus goes to the other one. False when neither can take it (no row,
+   * or both arrows off), for the caller to put the focus somewhere else.
+   */
+  function focusArrow({ row, by }) {
+    if (!row) return false;
+    const [up, down] = row.querySelectorAll('.ad-move');
+    const arrow = [by < 0 ? up : down, by < 0 ? down : up].find(b => b && !b.disabled);
+    if (arrow) arrow.focus();
+    return Boolean(arrow);
+  }
+  /**
+   * Give each of `order` (one list, as it should be) its place there as its position, counted from 1, saving in turn,
+   * with save({ item, position }), every one whose position isn't that already. No two then share a position: the
+   * backend would put those that do in an order of its own. Stops at the first call that fails. Resolves to
+   * { failed: that call, or null; saved: how many were saved before it }.
+   */
+  async function savePositions({ order, save }) {
+    let saved = 0;
+    for (const [i, item] of order.entries()) {
+      if (item.position === i + 1) continue;
+      const res = await save({ item, position: i + 1 });
+      if (res.status !== 200) return { failed: res, saved };
+      saved += 1;
+    }
+    return { failed: null, saved };
+  }
+
   /* ---------- events ---------- */
   const eventForm = $('#event-form');
   const fields = eventForm.elements;
@@ -553,7 +609,7 @@
     }
 
     // What to say next to each field, by its name (the backend's). A day's own name is for a day that opens and
-    // closes at the same time; the happy hour's own, for one that doesn't start before it ends
+    // closes at the same time; the happy hour's own, for one that starts before noon or doesn't start before it ends
     const FIELDS = {};
     const explainField = ({ name, text, input = field(name) }) => { FIELDS[name] = { input, message: text }; };
     DAYS.forEach(([key]) => {
@@ -563,7 +619,7 @@
     });
     explainField({ name: 'happyHour.from', text: 'Напиши кога започва, например 18:00.' });
     explainField({ name: 'happyHour.to', text: 'Напиши кога свършва, например 20:00.' });
-    explainField({ name: 'happyHour', text: 'Happy hour започва, преди да свърши, в същата вечер.', input: field('happyHour.from') });
+    explainField({ name: 'happyHour', text: 'Happy hour започва в 12:00 или по-късно и свършва по-късно същата вечер, преди полунощ.', input: field('happyHour.from') });
     explainField({ name: 'happyHour.discountPercent', text: 'Напиши отстъпката като цяло число от 1 до 100.' });
     explainField({ name: 'contacts.address', text: 'Напиши адреса на двата езика.', input: field('contacts.address.bg') });
     CONTACT_PATHS.forEach(path => explainField({ name: `contacts.${path}`, text: CONTACTS[path] }));
@@ -595,7 +651,8 @@
     }
 
     // An address the site can take apart: "<street>, <postcode> <city>". The site cuts it at the last ", " and reads a
-    // postcode that starts with a figure, then the city (js/main.js, [#39 venue]); the backend only asks for some text
+    // postcode that starts with a figure, then the city (js/main.js, [#39 venue]); the backend checks it the same way
+    // (addressLine, backend/src/domain/venue-settings/contacts.ts)
     const isAddress = text => {
       const cut = text.lastIndexOf(', ');
       return cut > 0 && /^\d\S*\s+\S/.test(text.slice(cut + 2));
@@ -691,8 +748,6 @@
     const itemList = $('#cat-items');
     const catSaid = $('#categories-said');
     const LISTS = { shots: $('#cat-list-shots'), sets: $('#cat-list-sets'), spirits: $('#cat-list-spirits') };
-    // the backend's rule for a slug (backend/src/domain/shared/slug.ts)
-    const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
     let categories = [];        // as last loaded
     let editingCategory = null; // the category the form changes, or null for a new one
@@ -704,9 +759,6 @@
 
     const rowsWord = n => `${n} ${n === 1 ? 'ред' : 'реда'}`;
     const hiddenWord = n => `${n} ${n === 1 ? 'скрит' : 'скрити'}`;
-    // the English name as a slug: 'Irish whiskey' → 'irish-whiskey'
-    const slugFrom = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     // a text in both languages, or null when both are left empty (a note, a serving size)
     const bothOrNone = ({ bg, en }) => (bg.trim() === '' && en.trim() === '' ? null : { bg, en });
     // what is typed in the category's own pair of boxes, by their name: typedPair('name') → { bg, en }
@@ -714,24 +766,6 @@
     const lastPosition = section => Math.max(0, ...categories.filter(c => c.section === section).map(c => c.position));
     // a category saved whole, over the one with its id
     const saveCategory = ({ id, ...category }) => callAsAdmin({ method: 'PUT', path: `/admin/categories/${encodeURIComponent(id)}`, body: category });
-
-    /* ---- the up and down arrows: an item's in the form, a category's in its list ---- */
-    // what an arrow says to a screen reader: "По-нагоре: „Adios“"
-    const arrowWords = ({ direction, name }) => `${direction === 'up' ? 'По-нагоре' : 'По-надолу'}: „${name}“`;
-    function moveButton({ direction, name, disabled, onClick }) {
-      const b = el('button', `ad-move is-${direction}`, el('span', 'vh', arrowWords({ direction, name })));
-      b.type = 'button';
-      b.disabled = disabled;
-      b.addEventListener('click', onClick);
-      return b;
-    }
-    /** After a move by -1 (up) or 1 (down), the focus goes to the same arrow in `row`, the moved one at its new place.
-     *  At an end of the list that arrow is off, so the focus goes to the other one. */
-    function focusArrow({ row, by }) {
-      const [up, down] = row.querySelectorAll('.ad-move');
-      const sameArrow = by < 0 ? up : down, otherArrow = by < 0 ? down : up;
-      (sameArrow.disabled ? otherArrow : sameArrow).focus();
-    }
 
     /* ---- the items in the form ---- */
     const draftOf = item => ({
@@ -852,7 +886,7 @@
     catForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showCategoryInForm(null));
     // a new category's slug follows its English name, until the admin types one of their own
     catFields['name.en'].addEventListener('input', () => {
-      if (!slugTyped) catFields.slug.value = slugFrom(catFields['name.en'].value);
+      if (!slugTyped) catFields.slug.value = slugOf(catFields['name.en'].value);
     });
     catFields.slug.addEventListener('input', () => { slugTyped = catFields.slug.value !== ''; });
 
@@ -964,7 +998,7 @@
         formErr.textContent = 'Тази категория вече е изтрита. Написаното остава: можеш да я добавиш като нова.';
         loadCategories();
       } else if (res.timedOut) {
-        formErr.textContent = 'Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.';
+        formErr.textContent = NOT_SURE_SAVED;
         loadCategories();
       } else {
         formErr.textContent = `Не е запазено: ${failureReason(res.status)}`;
@@ -1036,13 +1070,7 @@
       [inSection[from], inSection[to]] = [inSection[to], inSection[from]];
       listSaving = true;
       catSaid.textContent = '';
-      let refused = null, saved = 0;
-      for (const [i, c] of inSection.entries()) {
-        if (c.position === i + 1) continue;
-        const res = await saveCategory({ ...c, position: i + 1 });
-        if (res.status !== 200) { refused = res; break; }
-        saved += 1;
-      }
+      const { failed: refused, saved } = await savePositions({ order: inSection, save: ({ item, position }) => saveCategory({ ...item, position }) });
       // once one category is saved at its new place, a refusal after it leaves the order half done: the list shows it
       catSaid.textContent = !refused ? 'Подредбата е запазена.'
         : saved ? `Подредбата може да е запазена само отчасти: ${failureReason(refused.status)}`
@@ -1050,7 +1078,7 @@
       await loadCategories();
       listSaving = false;
       const row = [...LISTS[category.section].children].find(li => li.dataset.category === category.id);
-      if (row) focusArrow({ row, by });
+      focusArrow({ row, by });
     }
 
     /** Say how it went, then rebuild the lists. The rebuild takes with it the button that had the focus, so the
@@ -1183,8 +1211,6 @@
 
     /* ---- the address: for a new cocktail, filled in from the name until the admin types one ---- */
     let slugTyped = false;
-    const slugOf = name => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, '')
-      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     ck.name.addEventListener('input', () => { if (!slugTyped) ck.slug.value = slugOf(ck.name.value); });
     ck.slug.addEventListener('input', () => { slugTyped = ck.slug.value !== ''; });
 
@@ -1270,7 +1296,7 @@
       const unwritten = fields => fields.flatMap(field => ['bg', 'en'].filter(lang => !details[field][lang]).map(lang => `${field}.${lang}`));
       const toFix = [
         !details.name && 'name',
-        !details.slug && 'slug',
+        !SLUG.test(details.slug) && 'slug',
         ...unwritten(signature ? ['slogan', 'description', 'ingredients'] : ['ingredients']),
         !(volumeMl > 0) && 'volumeMl',
         (price === null || price === undefined) && 'price',
@@ -1291,19 +1317,11 @@
       return body;
     }
     const putDetails = ({ id, details }) => callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}`, body: details });
-    /**
-     * Give each cocktail of `order` (one kind's list) its place there as its position (from 1), saving, in turn, every
-     * one whose position isn't that already. No two then share a position: the backend would put those that do in an
-     * order of its own (by their ids). Resolves to the call that failed, or null.
-     */
-    async function renumber(order) {
-      for (const [i, c] of order.entries()) {
-        if (c.position === i + 1) continue;
-        const res = await putDetails({ id: c.id, details: detailsOf({ cocktail: c, changes: { position: i + 1 } }) });
-        if (res.status !== 200) return res;
-      }
-      return null;
-    }
+    // each cocktail of `order` (one kind's list) saved at its place there (savePositions); resolves to the call that
+    // failed, or null
+    const renumber = async order => (await savePositions({
+      order, save: ({ item, position }) => putDetails({ id: item.id, details: detailsOf({ cocktail: item, changes: { position } }) })
+    })).failed;
     // the photo's words, as typed, differ from those it has
     const altChanged = alt => alt.bg !== editing.photo.alt.bg || alt.en !== editing.photo.alt.en;
 
@@ -1361,7 +1379,7 @@
       if (code === 'PHOTO_TOO_LARGE') return { field: 'file', message: 'Снимката е над 10 MB. Избери по-малка.' };
       if (code === 'COCKTAIL_NOT_FOUND') return { sentence: 'Този коктейл вече е изтрит. Написаното остава: можеш да го добавиш като нов.', gone: true };
       // the backend may have saved it before the time ran out: the list shows whether it did, and what was typed stays
-      if (res.timedOut) return { sentence: 'Сървърът не отговори навреме и не е ясно дали е запазено. Провери в списъка по-долу, преди да опиташ пак.' };
+      if (res.timedOut) return { sentence: NOT_SURE_SAVED };
       return { reason: failureReason(res.status) };
     }
 
@@ -1431,9 +1449,7 @@
       moving = false;
       // the list is rebuilt: the keyboard goes on from the same arrow of the cocktail moved, where it still can
       const moved = listOf(cocktail.signature).querySelector(`[data-id="${cocktail.id}"]`);
-      const arrows = moved ? [...moved.querySelectorAll('.ad-move')].filter(b => !b.disabled) : [];
-      const arrow = arrows.find(b => b.classList.contains(by < 0 ? 'is-up' : 'is-down')) || arrows[0];
-      if (arrow) arrow.focus(); else said.focus();
+      if (!focusArrow({ row: moved, by })) said.focus();
     }
 
     async function deleteCocktail(cocktail) {
@@ -1455,19 +1471,14 @@
     function cocktailRow({ cocktail, first, last }) {
       // each button says which cocktail it acts on, for a screen reader going from button to button
       const which = ` „${cocktail.name}“`;
-      const arrow = ({ up, disabled }) => {
-        const b = el('button', `ad-move ${up ? 'is-up' : 'is-down'}`, el('span', 'vh', `${up ? 'По-нагоре' : 'По-надолу'}:${which}`));
-        b.type = 'button';
-        b.disabled = disabled;
-        b.addEventListener('click', () => move({ cocktail, by: up ? -1 : 1 }));
-        return b;
-      };
+      const arrow = ({ direction, disabled }) =>
+        moveButton({ direction, name: cocktail.name, disabled, onClick: () => move({ cocktail, by: direction === 'up' ? -1 : 1 }) });
       const marks = [cocktail.hidden && 'скрит', cocktail.featured && 'в началната страница'].filter(Boolean);
       const li = el('li', cocktail.hidden ? 'is-hidden' : '',
         el('span', 'ad-ck-title', el('span', 'ad-ck-name', cocktail.name), marks.length ? el('span', 'ad-ck-marks', ` ${marks.join(' · ')}`) : ''),
         el('span', 'ad-ck-meta', `${spiritLabel(cocktail.baseSpirit)} · ${cocktail.volumeMl} ml · ${euros(cocktail.price)} €`),
         el('span', 'ad-ck-acts',
-          el('span', 'ad-moves', arrow({ up: true, disabled: first }), arrow({ up: false, disabled: last })),
+          el('span', 'ad-moves', arrow({ direction: 'up', disabled: first }), arrow({ direction: 'down', disabled: last })),
           button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(cocktail) }),
           button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteCocktail(cocktail) })));
       li.dataset.id = cocktail.id;

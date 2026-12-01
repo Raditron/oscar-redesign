@@ -460,7 +460,7 @@ is the same on every load.
 The other three aggregates follow the Events slice above, layer by layer: VenueSettings (#36), then Categories (#37),
 then Cocktails (#38). Each has its value objects and rules in the domain, a repository interface beside it, a service,
 a MongoDB repository with its document mapper, and its request schemas, JSON answers and router. Its routes and error
-codes are in the tables below, and its seed step is switched on.
+codes are in the tables below, and the seed has a step for it.
 
 Two things differ from Events, on purpose:
 
@@ -541,8 +541,8 @@ are the file's, for the `<img>`, so the page keeps the photo's space before the 
 
 - **Order.** Categories: each Section's by position. Cocktails: the Signature ones by position, then the Classic ones
   by theirs; each kind counts its positions on its own, so a Signature cocktail and a Classic may both be 1 (#45).
-  Items: the order sent. Where positions are equal, any order, as long as it is the same on every load (an Event's
-  list uses its ids; choose your own).
+  Items: the order sent. Where positions are equal, by id, as an Event's list is: an order that means nothing, but is
+  the same on every load.
 - **Items** belong to their Category. In a `PUT`, an item sent with its `id` stays that item, a `null` id makes a new
   one, and an item left out is removed. A `POST` has no items yet to name, so every id in it is null. An id the
   Category doesn't have, or the same id twice, is 400 `VALIDATION_FAILED` with a detail on that item's id
@@ -578,8 +578,12 @@ or what keeps the site working:
 - **A web link (the Maps link, the Facebook page) starts with `http://` or `https://`:** the site writes it into an
   `<a href>`, where a `javascript:` link would run on the bar's own page and a link without its scheme would lead to
   a page of the site that doesn't exist. Where it leads is the Admin's business.
-- **A happy hour starts before it ends, on the same evening:** `OC.status` in js/main.js compares the minutes since
-  that evening's midnight, so a window across midnight would never show on the open-now line.
+- **A happy hour starts at noon or later, and before it ends, on the same evening:** `OC.status` in js/main.js
+  compares the minutes since that evening's midnight, and counts a time after midnight as the night before's, so a
+  window across midnight, or one after it, would never show on the open-now line.
+- **An address is written "<street>, <postcode> <city>", in each language:** the site cuts it at its last ", " and
+  reads a postcode that starts with a figure, then the city, for the footer, the visit section and the JSON-LD; the
+  admin panel checks it the same way. One it couldn't cut is 400 on that language's field (`contacts.address.en`).
 - **A Signature cocktail always has a photo; a Classic never has one, and is never featured** (the user's decisions,
   #45, which replace #42's "a featured Cocktail has a photo"). The menu card and the carousel show a Signature
   cocktail by its photo; a Classic is a row of the menu's classics list. So a new Signature cocktail comes with its
@@ -909,8 +913,8 @@ line; a program (the browser suite) imports and calls it.
   events step holds the two Events the site used to list (2026's 31 October and 7 November, so both are past). The
   venue settings step saves them if none are saved (there is one, so "already there" means saved at all); the
   categories step holds the twelve Categories of the menu (the shots, the sets and ten spirits Categories) and the
-  cocktails step the thirteen cocktails, each skipping the slugs already there. A step whose admin routes don't exist
-  yet stays out of the list until they do.
+  cocktails step the thirteen cocktails, each skipping the slugs already there. Every kind of content the site keeps
+  has its step.
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 

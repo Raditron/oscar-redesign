@@ -37,8 +37,8 @@ export interface AdminCategoryJson extends Omit<PublicCategoryJson, 'items'> {
 
 const publicMenuItemJson = (item: MenuItem): PublicMenuItemJson => ({
   name: item.name.toPlain(),
-  note: item.note === null ? null : item.note.toPlain(),
-  price: item.price === null ? null : item.price.cents,
+  note: item.note?.toPlain() ?? null,
+  price: item.price?.cents ?? null,
 });
 
 const adminMenuItemJson = (item: MenuItem): AdminMenuItemJson => ({
@@ -51,7 +51,7 @@ export function publicCategoryJson(category: Category): PublicCategoryJson {
   return {
     slug: category.slug.toString(),
     name: category.name.toPlain(),
-    servingSize: category.servingSize === null ? null : category.servingSize.toPlain(),
+    servingSize: category.servingSize?.toPlain() ?? null,
     items: category.itemsShownToGuests().map(publicMenuItemJson),
   };
 }
@@ -62,7 +62,7 @@ export function adminCategoryJson(category: Category): AdminCategoryJson {
     slug: category.slug.toString(),
     section: category.section,
     name: category.name.toPlain(),
-    servingSize: category.servingSize === null ? null : category.servingSize.toPlain(),
+    servingSize: category.servingSize?.toPlain() ?? null,
     position: category.position.value,
     items: category.items.map(adminMenuItemJson),
   };

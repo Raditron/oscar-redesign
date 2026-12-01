@@ -19,18 +19,20 @@ and none of the old site's files are renamed, moved or overwritten except the tw
 
 The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
 hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu (the
-shots, the sets and the spirits).
+shots, the sets and the spirits). The cocktails are the signature ones, each with its photo, and the classic ones,
+shown on the menu as a list of their own once the bar adds any.
 
 `js/config.js` holds the backend's address. It is committed empty, which the site survives (below): set it before
 uploading (see Hand-off).
 
 ### The admin panel
 
-`/admin/` is where the bar's staff edit the content (today the Saturday gig list: add, change, delete events; and the
-venue: hours, happy hour, contacts). No page links to it, it carries `noindex` and it isn't listed in a robots.txt
-(that would advertise it); only its address leads there. One shared password signs in; the session lasts 8 hours and
-ends when the tab is closed; when it runs out mid-edit the panel asks for the password again and keeps what was typed.
-The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
+`/admin/` is where the bar's staff edit all of the content, in four sections: the events (the Saturday gig list), the
+venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices) and the
+cocktails (the signature ones with their photos, and the classic ones). No page links to it, it carries `noindex`
+and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
+signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the
+password again and keeps what was typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
 backend's address from `js/config.js`, like the pages. Its page, stylesheet and script are in `admin/`, apart from the
 public pages' files.
 
@@ -41,18 +43,21 @@ backend. Nothing from anyone else: no CDN, no web fonts, no analytics.
 
 ### Without JavaScript, or without the backend
 
-The content that comes from the backend needs the script to fetch it. Without JavaScript, when the backend can't be
-reached, answers with an error or hasn't answered within 10 seconds, or while no address is set, each part of the page
-that shows it says the content isn't available and gives the reservation phone, +359 899 666 633: the one data value
-the HTML keeps on purpose, so a guest can always reach the bar. While the content is on its way nothing stands in for
+All the content that comes from the backend (the events, the venue settings, the menu's categories and the cocktails)
+loads late, after the page, and only through the script. Without JavaScript, when the backend can't be reached,
+answers with an error or hasn't answered within 10 seconds, or while no address is set, each part of the page that
+shows it says the content isn't available and gives the reservation phone, +359 899 666 633: the one data value the
+HTML keeps on purpose, so a guest can always reach the bar. While the content is on its way nothing stands in for
 it (no spinner, no placeholder). When it lands, it pushes the page below it down: the gig list adds up to three rows.
 That is a known limit. Room kept for the rows would leave a gap, or close with the opposite jump, whenever nothing is
 upcoming. The venue settings' values (the open-now line, the phone, the address …) keep their place while they load,
 so nothing moves when they land, and stay empty when they can't be had. Chromium and Firefox keep what the guest is
 reading in place; Safari doesn't. A link to a part of the page (`/#visit`) holds its place in every browser.
 
-Everything else works without JavaScript; the script adds behaviour on top (open-now status, carousel, cocktail index
-preview, menu filter and category bar, copy buttons).
+Nothing drawn from the backend's content works without JavaScript: the open-now line, the week of hours, the
+carousel, the cocktail index and its preview, the menu's cards, rows and filter, the contacts and their copy buttons.
+What a page shows without it is the fixed design copy (the headings, the story, the music section's text) and the
+"not available" notes.
 
 ## Structure
 
@@ -196,8 +201,9 @@ Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (
 in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
 overwriting), that `js/config.js` must hold the backend's address, what must not be deleted on the server, three
 checks after the upload, the admin panel's address, where the cocktail photos are kept (on the backend, in a folder
-to keep and back up), and the open items (NX0 partnership terms, founder's name, opening hours, rating snapshot,
-Averna's euro price, any drinks left out of the happy hour).
+to keep and back up), the open items (NX0 partnership terms, founder's name, rating snapshot, any drinks left out
+of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the
+classic cocktails).
 
 ## Content still to confirm with the bar
 
@@ -205,9 +211,16 @@ Left off the site until the bar confirms them, never guessed (no "Питай б�
 
 - the NX0 partnership terms (the download link, https://nx0.ai/en/downloads, is on both menu pages);
 - the founder's name: hidden from the story until the owner confirms it;
-- whether the opening hours have changed since November 2026;
 - the Google and Tripadvisor ratings are a November 2026 snapshot;
-- Averna's price in euro (the old site lists it in leva): a dash "—" where the price goes on both menu pages;
-- whether any drinks are left out of the happy hour. Confirmed (#24): 50% off, every night 18:00–20:00, shown in the
-  hero slate and under the week on both home pages, under the title on both menu pages, and in every open-now line
-  while it is on.
+- whether any drinks are left out of the happy hour.
+
+The bar types these in the admin panel itself, so they wait for no one:
+
+- the opening hours and the happy hour (Заведение). The seed loads November 2026's: every night from 18:00 to 23:30,
+  to 02:00 on Thursdays and to 03:00 on Fridays and Saturdays, and a happy hour of 50% off, 18:00–20:00. The happy hour
+  shows in the hero slate and under the week on both home pages, under the title on both menu pages, and in every
+  open-now line while it is on;
+- Averna's price in euro (the old site lists it in leva) (Категории). The seed leaves it without a price, so both
+  menu pages show a dash "—" there until the bar types it;
+- the classic cocktails (Коктейли). The seed loads none; once the bar adds one, both menu pages show them in a list
+  of their own, after the signature cocktails.

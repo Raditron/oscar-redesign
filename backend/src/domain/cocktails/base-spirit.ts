@@ -1,8 +1,14 @@
 import { DomainError } from '../shared/domain-error.ts';
 
 /**
- * The spirits a Cocktail can be built on, in the order of the menu's filter chips. Extendable: a new spirit is one
- * more entry here (and a chip with its name on the site).
+ * The spirits a Cocktail can be built on, in the order of the menu's filter chips. Extendable, but by hand, in four
+ * places:
+ *   - here, the domain's list;
+ *   - admin/admin.js, the panel's copy (BASE_SPIRITS), with the spirit's Bulgarian name;
+ *   - mainmenu/index.html, a filter chip (data-base="<spirit>") with its Bulgarian name;
+ *   - en/mainmenu/index.html, the same chip with its English name.
+ * A spirit has no colour of its own. A new accent colour (accent-colour.ts) goes the same way: its list there,
+ * admin.js's copy (ACCENT_COLOURS), and its colour token in css/styles.css (--d-<colour>).
  */
 export const BASE_SPIRITS = ['vodka', 'whiskey', 'rum', 'tequila', 'gin', 'cognac', 'soju'] as const;
 export type BaseSpirit = (typeof BASE_SPIRITS)[number];

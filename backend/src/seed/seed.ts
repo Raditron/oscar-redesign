@@ -13,10 +13,7 @@ import { cocktailsStep } from './steps/cocktails.ts';
 import { eventsStep } from './steps/events.ts';
 import { venueSettingsStep } from './steps/venue-settings.ts';
 
-/**
- * The steps, in the order they load. A step whose backend routes don't exist yet stays out of this list until they
- * do; every kind of content the site keeps has its step here now.
- */
+/** The steps, in the order they load: one for every kind of content the site keeps. */
 const SEED_STEPS: readonly SeedStep[] = [eventsStep, venueSettingsStep, categoriesStep, cocktailsStep];
 
 export interface SeedOptions {

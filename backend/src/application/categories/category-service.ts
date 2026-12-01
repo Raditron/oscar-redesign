@@ -40,7 +40,7 @@ export class CategoryService {
   }
 
   /** Throws CategoryNotFoundError when there is no Category with that id, DuplicateSlugError when another has the slug. */
-  async edit(id: string, details: CategoryDetails): Promise<Category> {
+  async edit({ id, details }: { readonly id: string; readonly details: CategoryDetails }): Promise<Category> {
     const category = await this.categories.findById(id);
     if (category === undefined) throw new CategoryNotFoundError();
     category.edit(details);

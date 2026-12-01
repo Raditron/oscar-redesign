@@ -569,10 +569,11 @@ body{margin:0;background:#000}
 /* [#11 hours] v2.css "7 · visit": the week as a picture (.v2-week-wrap … .v2-nowline) */
 .v2-hours-h{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;margin-bottom:24px}
 .v2-hours>.v2-dim{margin-top:16px;font-size:14px}
-/* the late nights, written in by script. Until then the line holds the room they take in the bar's usual week (the
-   figures zeroed; unseen, as a [data-oc-spot]), so it wraps where they will, on a phone too */
-.v2-hours>.v2-dim:empty::before{content:"Четвъртък до 00:00. Петък и събота до 00:00."}
-.v2-hours>.v2-dim:lang(en):empty::before{content:"Thursdays until 00:00. Fridays and Saturdays until 00:00."}
+/* the late nights, written in by script. While the venue settings load, the line holds the room they take in the bar's
+   usual week (the figures zeroed; unseen, as a [data-oc-spot]), so it wraps where they will, on a phone too. Once
+   they are in, a week with no late night leaves it empty, and nothing is drawn in its place */
+[data-oc-venue]:not([data-oc-state="ready"]) .v2-hours>.v2-dim:empty::before{content:"Четвъртък до 00:00. Петък и събота до 00:00."}
+[data-oc-venue]:not([data-oc-state="ready"]) .v2-hours>.v2-dim:lang(en):empty::before{content:"Thursdays until 00:00. Fridays and Saturdays until 00:00."}
 /* the bars show when each night starts and how late it runs, on one axis from the earliest opening to the latest close
    (18:00 → 03:00 across the full width for the bar's usual week). js/main.js draws them from the venue settings: it sets
    --hours (the axis's length, in hours) on .v2-week-wrap, and on each bar --a and --w (where its night starts, and how
@@ -848,7 +849,7 @@ body{margin:0;background:#000}
 /* [/#40 categories] */
 
 /* [#41 cocktails] the signature cocktails from the backend */
-/* The stand-in for a cocktail's photo, where it has none or it doesn't load (js/main.js puts it in the photo's place,
+/* The stand-in for a cocktail's photo, shown only when the photo fails to load (js/main.js puts it in the photo's place,
    with the photo's class): two soft patches of the drink's own colour, one where the drink would be in the glass and a
    fainter one on the bar below it ("drink and spill", the mock the owner chose). It takes exactly the photo's box, so
    nothing moves. Nothing is drawn: no border, no radius, no shadow, no filter, only the drink's colour fading out, each

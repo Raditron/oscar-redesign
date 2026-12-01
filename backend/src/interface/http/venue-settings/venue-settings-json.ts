@@ -1,4 +1,4 @@
-import type { Weekday } from '../../../domain/shared/calendar-date.ts';
+import { eachWeekday, type Weekday } from '../../../domain/shared/calendar-date.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
 import type { DayHours } from '../../../domain/shared/weekly-schedule.ts';
 import type { VenueSettings } from '../../../domain/venue-settings/venue-settings.ts';
@@ -26,15 +26,7 @@ export interface VenueSettingsJson {
 
 export function venueSettingsJson({ weeklySchedule, happyHour, contacts }: VenueSettings): VenueSettingsJson {
   return {
-    weeklySchedule: {
-      monday: dayHoursJson(weeklySchedule.hoursOn('monday')),
-      tuesday: dayHoursJson(weeklySchedule.hoursOn('tuesday')),
-      wednesday: dayHoursJson(weeklySchedule.hoursOn('wednesday')),
-      thursday: dayHoursJson(weeklySchedule.hoursOn('thursday')),
-      friday: dayHoursJson(weeklySchedule.hoursOn('friday')),
-      saturday: dayHoursJson(weeklySchedule.hoursOn('saturday')),
-      sunday: dayHoursJson(weeklySchedule.hoursOn('sunday')),
-    },
+    weeklySchedule: eachWeekday((weekday) => dayHoursJson(weeklySchedule.hoursOn(weekday))),
     happyHour: { from: happyHour.from.toString(), to: happyHour.to.toString(), discountPercent: happyHour.discountPercent },
     contacts: {
       reservationPhone: contacts.reservationPhone.toString(),

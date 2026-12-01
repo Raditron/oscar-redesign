@@ -759,6 +759,14 @@ test.describe('the admin panel: Cocktails', () => {
     expect(await fits(), 'no sideways scroll with the errors showing').toBe(true);
     await H.expectNoSeriousA11yViolations(page);
 
+    // a slug the backend would refuse is named under its field too, before anything is sent
+    await f.getByLabel('Име').fill('Negroni Bianco');
+    await f.getByLabel('Адрес в менюто').fill('Negroni Bianco');
+    await f.getByRole('button', { name: 'Добави коктейл' }).click();
+    await expect(f.getByLabel('Адрес в менюто')).toHaveAccessibleDescription(/Напиши адреса: латински малки букви и цифри, с тире между думите, например negroni-bianco\.$/);
+    await expect(f.getByLabel('Адрес в менюто')).toBeFocused();
+    expect(await stored(privateBackend), 'nothing added').toHaveLength(13);
+
     await edit({ page, name: 'Tarator' });
     await expect(f.getByRole('img', { name: 'Снимката, както я показва сайтът' })).toBeVisible();
     expect(await fits(), 'no sideways scroll while changing one').toBe(true);
