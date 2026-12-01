@@ -4,7 +4,7 @@ import { BASE_SPIRITS, parseBaseSpirit } from '../../../domain/cocktails/base-sp
 import type { CocktailDetails } from '../../../domain/cocktails/cocktail.ts';
 import { Volume } from '../../../domain/cocktails/volume.ts';
 import { localizedText, money, nonBlank, parsedText, position, slug, viaDomain } from '../body-fields.ts';
-import { PHOTO_UPLOAD_FIELDS } from './photo-body.ts';
+import { PHOTO_UPLOAD_FIELDS } from '../photos/photo-body.ts';
 
 /** What to tell the Admin about each field, shown next to it when it is missing or is not the kind of value wanted. */
 const MESSAGES = {
@@ -73,7 +73,8 @@ const toDetails = ({ volumeMl, slogan, description, accentColour, ...rest }: Det
 });
 
 /**
- * The body of POST /admin/cocktails and PUT /admin/cocktails/:id, sent as JSON: a Cocktail's details, with no photo.
+ * The body of POST /admin/cocktails and PUT /admin/cocktails/:id, sent as JSON: a Cocktail's details, with no photo,
+ * handed over as the use case takes them (`{ details, photo: null }`).
  *
  * zod checks every field at once, so one 400 lists every problem, each with its field (`slogan.bg`), and a body that
  * passes is turned into domain values here, at the edge. The closed lists (base spirit, accent colour), the slug, the
@@ -81,11 +82,11 @@ const toDetails = ({ volumeMl, slogan, description, accentColour, ...rest }: Det
  * domain's. The name is a plain text, so only its blankness is written here, as the Cocktail checks it. Whether the
  * details go with a photo (a Signature cocktail's always do, a Classic's never) is the Cocktail's rule, not the body's.
  */
-export const CocktailBody = checked(DETAILS_FIELDS).transform(toDetails);
+export const CocktailBody = checked(DETAILS_FIELDS).transform((details) => ({ details: toDetails(details), photo: null }));
 
 /**
- * The same two routes' body sent as a form upload, as readCocktailUpload hands it over: the details, and a photo with
- * its alt text (photo-body.ts), all checked at once, by the same field names as JSON, so one 400 names every problem.
+ * The same two routes' body sent as a form upload, as readDetailsUpload hands it over: the details, and a photo with
+ * its alt text (photos/photo-body.ts), all checked at once, by the same field names as JSON, so one 400 names every problem.
  */
 export const CocktailUploadBody = checked({ ...DETAILS_FIELDS, ...PHOTO_UPLOAD_FIELDS }).transform(({ file, alt, ...details }) => ({
   details: toDetails(details),

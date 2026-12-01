@@ -1,24 +1,9 @@
 import type { Cocktail } from '../../../domain/cocktails/cocktail.ts';
-import type { Photo } from '../../../domain/cocktails/photo.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
-import { PHOTOS_PATH } from '../photos/photos-router.ts';
+import { photoJson, type PhotoJson } from '../photos/photo-json.ts';
 
 // How Cocktails look on the wire. The HTTP layer decides this, not the domain: a domain object never serialises
 // itself, so its fields can change without changing the API, and the API can change without touching the domain.
-
-/** A Cocktail's photo, as the site puts it in an <img>. */
-export interface PhotoJson {
-  /**
-   * Where the backend serves the file, from its own root: "photos/3f2a9c….webp". The site puts the backend's address
-   * in front. It is a path, not a full address, because behind a host's proxy the backend can't be sure of its own.
-   */
-  readonly path: string;
-  /** In pixels, for the <img>'s width and height, so the page keeps the photo's space before the file arrives. */
-  readonly width: number;
-  readonly height: number;
-  /** What the photo shows, for guests who can't see it. */
-  readonly alt: PlainLocalizedText;
-}
 
 /**
  * A Cocktail as guests get it from GET /public/cocktails: what the menu card or row and the carousel show, nothing of
@@ -72,8 +57,4 @@ export function publicCocktailJson(cocktail: Cocktail): PublicCocktailJson {
 
 export function adminCocktailJson(cocktail: Cocktail): AdminCocktailJson {
   return { id: cocktail.id, ...publicCocktailJson(cocktail), hidden: cocktail.hidden, position: cocktail.position.value };
-}
-
-function photoJson(photo: Photo): PhotoJson {
-  return { path: `${PHOTOS_PATH}/${photo.file}`, width: photo.width, height: photo.height, alt: photo.alt.toPlain() };
 }

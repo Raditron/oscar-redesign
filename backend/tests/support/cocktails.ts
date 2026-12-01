@@ -3,15 +3,8 @@
 import type { Test } from 'supertest';
 import { expectStatus } from './expect-status.ts';
 import { testImage } from './images.ts';
+import { attachPhoto, withDetails, type PhotoJson, type SentPhoto } from './photos.ts';
 import { logInAsAdmin, type LocalizedTextJson, type TestApi } from './test-backend.ts';
-
-/** A Cocktail's photo as the API gives it. */
-export interface PhotoJson {
-  readonly path: string;
-  readonly width: number;
-  readonly height: number;
-  readonly alt: LocalizedTextJson;
-}
 
 /** A Cocktail as the admin panel lists it. */
 export interface AdminCocktail {
@@ -85,32 +78,15 @@ export function classicAt(slug: string, position: number, changes: object = {}) 
   return { ...NEGRONI, slug, name: `Classic ${slug}`, position, ...changes };
 }
 
-/** A photo as a test sends it in a form upload, as the browser would: each part a small JPEG's unless given. */
-export interface SentPhoto {
-  /** The photo's bytes; a small JPEG unless given. */
-  readonly image?: Buffer;
-  /** The alt text sent with it; Tarator's unless given. Either language may be left out to test that. */
-  readonly alt?: Partial<LocalizedTextJson>;
-  /** The file's name and type as the browser sends them; a JPEG's unless given. Neither is trusted. */
-  readonly filename?: string;
-  readonly contentType?: string;
-}
-
 /** A small JPEG, the photo the tests give a Signature cocktail unless they say. */
 export const smallPhoto = (): Promise<Buffer> => testImage({ width: 800, height: 800, format: 'jpeg' });
 
 /**
- * Sends a Cocktail's details with a photo, as the admin panel does when a photo comes with them: a form upload, the
- * details as JSON text in `details` (sent as they are when given as text), the photo in `file` and its alt text in
- * `alt.bg` and `alt.en`.
+ * Sends a Cocktail's details with a photo, as the admin panel does when a photo comes with them (see withDetails): a
+ * small JPEG with Tarator's alt text unless given.
  */
 export async function withPhoto(request: Test, details: object | string, upload: SentPhoto = {}): Promise<Test> {
-  const { alt = TARATOR_ALT, filename = 'photo.jpg', contentType = 'image/jpeg' } = upload;
-  const detailsText = typeof details === 'string' ? details : JSON.stringify(details);
-  let form = request.field('details', detailsText).attach('file', upload.image ?? (await smallPhoto()), { filename, contentType });
-  if (alt.bg !== undefined) form = form.field('alt.bg', alt.bg);
-  if (alt.en !== undefined) form = form.field('alt.en', alt.en);
-  return form;
+  return withDetails(request, details, { ...upload, image: upload.image ?? (await smallPhoto()), alt: upload.alt ?? TARATOR_ALT });
 }
 
 /**
@@ -148,14 +124,8 @@ export async function editCocktail(api: TestApi, id: string, cocktail: object): 
 
 /** PUT /admin/cocktails/:id/photo as the admin panel sends it, a form upload; returns the raw answer. */
 export async function uploadPhoto(api: TestApi, id: string, image: Buffer, options: Omit<SentPhoto, 'image'> = {}) {
-  const { alt = TARATOR_ALT, filename = 'photo.jpg', contentType = 'image/jpeg' } = options;
-  let request = api
-    .put(`/admin/cocktails/${id}/photo`)
-    .set('Authorization', `Bearer ${await logInAsAdmin(api)}`)
-    .attach('file', image, { filename, contentType });
-  if (alt.bg !== undefined) request = request.field('alt.bg', alt.bg);
-  if (alt.en !== undefined) request = request.field('alt.en', alt.en);
-  return request;
+  const request = api.put(`/admin/cocktails/${id}/photo`).set('Authorization', `Bearer ${await logInAsAdmin(api)}`);
+  return attachPhoto(request, { ...options, image, alt: options.alt ?? TARATOR_ALT });
 }
 
 /** Gives the Cocktail a new photo, a small JPEG unless `image` is given, and returns it as the backend answered. */

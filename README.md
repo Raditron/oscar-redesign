@@ -13,8 +13,8 @@ and none of the old site's files are renamed, moved or overwritten except the tw
 - **The backend** (`backend/`): a Node + TypeScript API on MongoDB, on a host of its own. Its database is the single
   source of truth for everything at the bar that changes: the menu, the events, the opening hours and the contacts.
   The pages fetch that content from the backend's public reads as they load and render it into their markup; the
-  admin panel, where the bar's staff edit it, writes it. Cocktail photos are uploaded in the admin panel too, and the
-  backend keeps them as files in a folder on its own disk and serves them. See
+  admin panel, where the bar's staff edit it, writes it. Cocktail photos (and special nights' banners) are uploaded in
+  the admin panel too, and the backend keeps them as files in a folder on its own disk and serves them. See
   [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
@@ -27,9 +27,11 @@ uploading (see Hand-off).
 
 ### The admin panel
 
-`/admin/` is where the bar's staff edit all of the content, in four sections: the events (the Saturday gig list), the
-venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices) and the
-cocktails (the signature ones with their photos, and the classic ones). No page links to it, it carries `noindex`
+`/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
+venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices), the
+cocktails (the signature ones with their photos, and the classic ones) and the special nights (the bar's themed
+nights, each with its banner, title and short text; they are kept there and the site doesn't show them yet: their
+menus and switching one on come with #48 and #49). No page links to it, it carries `noindex`
 and it isn't listed in a robots.txt (that would advertise it); only its address leads there. One shared password
 signs in; the session lasts 8 hours and ends when the tab is closed; when it runs out mid-edit the panel asks for the
 password again and keeps what was typed. The panel's own words are Bulgarian only; content is typed in Bulgarian and English side by side. It reads the
@@ -193,16 +195,16 @@ Before packaging for the bar, set the backend's address in `js/config.js` (the p
 tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. Shipped empty, the site works, but the gig
 list, the cocktails, the menu, the hours and the contacts say they aren't available.
 
-Whoever hosts the backend: its `PHOTOS_DIR` (the cocktail photos) must be on a disk the host keeps across deploys,
-backed up along with the database, which doesn't hold the photos; and only one copy of the backend may run. See
-"Cocktail photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+Whoever hosts the backend: its `PHOTOS_DIR` (the cocktail photos and the special nights' banners) must be on a disk
+the host keeps across deploys, backed up along with the database, which doesn't hold the photos; and only one copy of
+the backend may run. See "Photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (source: `docs/handoff.html`) says,
 in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
 overwriting), that `js/config.js` must hold the backend's address, what must not be deleted on the server, three
-checks after the upload, the admin panel's address, where the cocktail photos are kept (on the backend, in a folder
-to keep and back up), the open items (NX0 partnership terms, founder's name, rating snapshot, any drinks left out
-of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the
+checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
+nights' banners are kept (on the backend, in a folder to keep and back up), the open items (NX0 partnership terms,
+founder's name, rating snapshot, any drinks left out of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the
 classic cocktails).
 
 ## Content still to confirm with the bar

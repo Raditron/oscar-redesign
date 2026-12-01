@@ -1,17 +1,12 @@
 import { Cocktail, type CocktailDetails } from '../../domain/cocktails/cocktail.ts';
 import { inMenuOrder, shownToGuests } from '../../domain/cocktails/cocktail-lists.ts';
 import type { CocktailRepository } from '../../domain/cocktails/cocktail-repository.ts';
-import { Photo } from '../../domain/cocktails/photo.ts';
-import type { LocalizedText } from '../../domain/shared/localized-text.ts';
 import { refuseSlugHeldByAnother } from '../../domain/shared/duplicate-slug-error.ts';
+import type { LocalizedText } from '../../domain/shared/localized-text.ts';
+import type { Photo } from '../../domain/shared/photo.ts';
+import { PhotoFiles, type PhotoUpload } from '../photos/photo-files.ts';
 import type { PhotoStore } from '../ports/photo-store.ts';
 import { CocktailNotFoundError } from './cocktail-errors.ts';
-
-/** A photo as an Admin uploads it: the image's bytes, as sent, and what it shows. */
-export interface PhotoUpload {
-  readonly bytes: Uint8Array;
-  readonly alt: LocalizedText;
-}
 
 /** What one Save of a Cocktail's form sends: its details, and the photo uploaded with them, or null for none. */
 export interface CocktailInput {
@@ -27,18 +22,18 @@ export interface CocktailInput {
  * here, since it is about all the Cocktails at once.
  *
  * A photo is a file and a Cocktail is a document, and no one save covers both. So the order is always: keep the new
- * file, save the Cocktail, then discard the file it no longer uses. A Cocktail never points at a file that isn't there;
- * if the Cocktail refuses the photo, or the save fails, the new file is discarded again. Discarding never fails (see
- * PhotoStore), so a saved change is answered as saved, and a failed save with its own error: at worst a file stays in
- * the folder, unused.
+ * file, save the Cocktail, then discard the file it no longer uses (PhotoFiles, which a Special night's Banner
+ * shares). A Cocktail never points at a file that isn't there; if the Cocktail refuses the photo, or the save fails,
+ * the new file is discarded again. Discarding never fails (see PhotoStore), so a saved change is answered
+ * as saved, and a failed save with its own error: at worst a file stays in the folder, unused.
  */
 export class CocktailService {
   private readonly cocktails: CocktailRepository;
-  private readonly photos: PhotoStore;
+  private readonly photos: PhotoFiles;
 
   constructor(cocktails: CocktailRepository, photos: PhotoStore) {
     this.cocktails = cocktails;
-    this.photos = photos;
+    this.photos = new PhotoFiles(photos);
   }
 
   /** What guests see: the Cocktails that aren't hidden, in the bar's order. */
@@ -63,7 +58,7 @@ export class CocktailService {
       await this.cocktails.save(cocktail);
       return cocktail;
     };
-    return photo === null ? create(null) : this.withPhotoKept(photo, create);
+    return photo === null ? create(null) : this.photos.withUploadKept({ upload: photo, work: create });
   }
 
   /**
@@ -80,8 +75,8 @@ export class CocktailService {
       await this.refuseSlugOfAnother(cocktail);
       await this.cocktails.save(cocktail);
     };
-    await (photo === null ? change() : this.withPhotoKept(photo, change));
-    if (cocktail.photo?.file !== before?.file) await this.discardFileOf(before);
+    await (photo === null ? change() : this.photos.withUploadKept({ upload: photo, work: change }));
+    if (cocktail.photo?.file !== before?.file) await this.photos.discardFileOf(before);
     return cocktail;
   }
 
@@ -89,7 +84,7 @@ export class CocktailService {
   async delete(id: string): Promise<void> {
     const cocktail = await this.found(id);
     if (!(await this.cocktails.delete(id))) throw new CocktailNotFoundError();
-    await this.discardFileOf(cocktail.photo);
+    await this.photos.discardFileOf(cocktail.photo);
   }
 
   /**
@@ -100,11 +95,12 @@ export class CocktailService {
   async setPhoto({ id, photo }: { readonly id: string; readonly photo: PhotoUpload }): Promise<Cocktail> {
     const cocktail = await this.found(id);
     const before = cocktail.photo;
-    await this.withPhotoKept(photo, async (kept) => {
+    const setPhoto = async (kept: Photo) => {
       cocktail.setPhoto(kept);
       await this.cocktails.save(cocktail);
-    });
-    await this.discardFileOf(before);
+    };
+    await this.photos.withUploadKept({ upload: photo, work: setPhoto });
+    await this.photos.discardFileOf(before);
     return cocktail;
   }
 
@@ -130,22 +126,6 @@ export class CocktailService {
     const cocktail = await this.cocktails.findById(id);
     if (cocktail === undefined) throw new CocktailNotFoundError();
     return cocktail;
-  }
-
-  /** Keeps the uploaded photo's file, and does `work` with the Photo made of it. If `work` throws, the file goes again. */
-  private async withPhotoKept<T>(photo: PhotoUpload, work: (kept: Photo) => Promise<T>): Promise<T> {
-    const kept = await this.photos.keep(photo.bytes);
-    try {
-      return await work(Photo.of({ ...kept, alt: photo.alt }));
-    } catch (error) {
-      await this.photos.discard(kept.file);
-      throw error;
-    }
-  }
-
-  /** Removes the file of a photo the Cocktail no longer has, when it had one. Never fails (see PhotoStore). */
-  private async discardFileOf(photo: Photo | null): Promise<void> {
-    if (photo !== null) await this.photos.discard(photo.file);
   }
 
   /** Nothing is saved before this passes, so a refused Cocktail leaves the stored one as it was. */

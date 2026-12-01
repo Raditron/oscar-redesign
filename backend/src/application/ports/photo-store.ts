@@ -15,9 +15,9 @@ export class UnsupportedPhotoError extends Error {
 }
 
 /**
- * Port: where Cocktails' photos are kept as files, and how an uploaded image becomes one. The adapter decides the
- * file's name, its format and its size (a folder on the backend's disk, WebP at most 1120 px wide, today), so the
- * application never touches a file system or an image library.
+ * Port: where photos (Cocktails' photos, Special nights' Banners) are kept as files, and how an uploaded image becomes
+ * one. The adapter decides the file's name, its format and its size (a folder on the backend's disk, WebP, at most as
+ * wide as the store was made for, today), so the application never touches a file system or an image library.
  */
 export interface PhotoStore {
   /**
@@ -25,6 +25,12 @@ export interface PhotoStore {
    * had. Refuses with UnsupportedPhotoError an upload that isn't a JPEG, PNG or WebP image.
    */
   keep(upload: Uint8Array): Promise<KeptPhoto>;
+  /**
+   * Keeps a copy of a kept photo's file under a new name of its own that no other photo has had, never over a file
+   * that is there, and returns that name: the same photo, byte for byte, for another use, so that discarding either
+   * file leaves the other.
+   */
+  copy(file: string): Promise<string>;
   /**
    * Removes a kept photo's file as well as it can, and never fails: it is called once a change is saved, or to undo a
    * file nothing uses, and neither may fail on it. One that is already gone is gone either way; one that can't be

@@ -1,11 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { constants, copyFile, rm, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import sharp, { type OutputInfo, type Sharp } from 'sharp';
 import { UnsupportedPhotoError, type KeptPhoto, type PhotoStore } from '../../application/ports/photo-store.ts';
-
-/** The widest a kept photo is, in pixels: twice the 560 CSS pixels the site shows one at, for sharp phone screens. */
-const MAX_WIDTH = 1120;
 
 /** The kinds of image an Admin may upload, as sharp names them from the file's own bytes, never from its name. */
 const ACCEPTED_FORMATS: ReadonlySet<string> = new Set(['jpeg', 'png', 'webp']);
@@ -22,27 +19,40 @@ const WEBP_QUALITY = 80;
 /**
  * Adapter: the PhotoStore, as WebP files in one folder on the backend's own disk (PHOTOS_DIR), which the HTTP layer
  * serves at /photos/<file>. sharp makes each upload ready for the site: turned upright as the camera held it, shrunk
- * to at most MAX_WIDTH (never enlarged), converted to sRGB and saved as WebP. Every bit of metadata is left behind,
- * so a phone's EXIF data, the GPS position where the photo was taken included, never reaches the site.
+ * to at most its `maxWidth` (never enlarged), converted to sRGB and saved as WebP. Every bit of metadata is left
+ * behind, so a phone's EXIF data, the GPS position where the photo was taken included, never reaches the site.
  *
  * Each photo gets a random name that is never reused, so a file's content never changes, and the site's browsers can
  * keep one for a year without asking again.
+ *
+ * How wide a photo is kept depends on where the site shows it, so each store is made for one use, with its own
+ * `maxWidth`: the composition root makes one for Cocktails' photos and one for Special nights' Banners, both in the
+ * same folder. The PhotoStore port knows nothing of widths.
  */
 export class DiskPhotoStore implements PhotoStore {
   private readonly folder: string;
+  private readonly maxWidth: number;
   private readonly log: ErrorLog;
 
-  constructor(folder: string, log: ErrorLog) {
+  constructor({ folder, maxWidth, log }: DiskPhotoStoreOptions) {
     this.folder = folder;
+    this.maxWidth = maxWidth;
     this.log = log;
   }
 
   async keep(upload: Uint8Array): Promise<KeptPhoto> {
-    const ready = await readyForTheSite(upload);
+    const ready = await readyForTheSite({ upload, maxWidth: this.maxWidth });
     const file = `${randomUUID()}.webp`;
     // 'wx': fail rather than write over a file that is already there, which a new random name never is.
     await writeFile(join(this.folder, file), ready.data, { flag: 'wx' });
     return { file, width: ready.info.width, height: ready.info.height };
+  }
+
+  async copy(file: string): Promise<string> {
+    const copied = `${randomUUID()}${extname(file)}`;
+    // COPYFILE_EXCL: fail rather than write over a file that is already there, which a new random name never is.
+    await copyFile(join(this.folder, file), join(this.folder, copied), constants.COPYFILE_EXCL);
+    return copied;
   }
 
   async discard(file: string): Promise<void> {
@@ -66,13 +76,25 @@ export interface ErrorLog {
   error(message: string, error: unknown): void;
 }
 
-/** The upload as the site shows it. Refuses with UnsupportedPhotoError anything but a JPEG, PNG or WebP that decodes. */
-async function readyForTheSite(upload: Uint8Array): Promise<{ data: Buffer; info: OutputInfo }> {
+/** What a DiskPhotoStore is made with, passed in as one object. */
+export interface DiskPhotoStoreOptions {
+  /** The photos folder, PHOTOS_DIR. */
+  readonly folder: string;
+  /** The widest a photo is kept, in pixels; a wider upload is shrunk to it. */
+  readonly maxWidth: number;
+  readonly log: ErrorLog;
+}
+
+/**
+ * The upload as the site shows it, at most `maxWidth` pixels wide. Refuses with UnsupportedPhotoError anything but a
+ * JPEG, PNG or WebP that decodes.
+ */
+async function readyForTheSite({ upload, maxWidth }: { readonly upload: Uint8Array; readonly maxWidth: number }): Promise<{ data: Buffer; info: OutputInfo }> {
   const image = await acceptedImage(upload);
   try {
     return await image
       .autoOrient()
-      .resize({ width: MAX_WIDTH, withoutEnlargement: true })
+      .resize({ width: maxWidth, withoutEnlargement: true })
       .webp({ quality: WEBP_QUALITY })
       .toBuffer({ resolveWithObject: true });
   } catch {

@@ -1,21 +1,13 @@
 import { parseAccentColour } from '../../domain/cocktails/accent-colour.ts';
 import { parseBaseSpirit } from '../../domain/cocktails/base-spirit.ts';
 import { Cocktail } from '../../domain/cocktails/cocktail.ts';
-import { Photo } from '../../domain/cocktails/photo.ts';
 import { Volume } from '../../domain/cocktails/volume.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
 import { Money } from '../../domain/shared/money.ts';
 import { Position } from '../../domain/shared/position.ts';
 import { Slug } from '../../domain/shared/slug.ts';
+import { toPhoto, toPhotoDocument, type PhotoDocument } from './photo-document.ts';
 import { restoring } from './restoring.ts';
-
-/** A Cocktail's Photo as it is kept, inside the Cocktail's document. The file itself is in the photos folder. */
-export interface PhotoDocument {
-  readonly file: string;
-  readonly width: number;
-  readonly height: number;
-  readonly alt: PlainLocalizedText;
-}
 
 /**
  * How a Cocktail is kept in the `cocktails` collection: plain data that MongoDB can store. As with every document,
@@ -71,10 +63,6 @@ export function toCocktailDocument(cocktail: Cocktail): CocktailDocument {
   };
 }
 
-function toPhotoDocument(photo: Photo): PhotoDocument {
-  return { file: photo.file, width: photo.width, height: photo.height, alt: photo.alt.toPlain() };
-}
-
 /** The way back goes through the domain's own factories (see `restoring`). */
 export function toCocktail(document: CocktailDocument): Cocktail {
   return restoring('cocktails', document._id, () =>
@@ -95,7 +83,7 @@ export function toCocktail(document: CocktailDocument): Cocktail {
         hidden: document.hidden,
         position: Position.of(document.position),
       },
-      photo: toPhoto(document.photo ?? null),
+      photo: optional(document.photo, toPhoto),
     }),
   );
 }
@@ -103,9 +91,4 @@ export function toCocktail(document: CocktailDocument): Cocktail {
 /** A part only a Signature cocktail needs, read back: null (or left out) for none, else made through the domain. */
 function optional<Stored, Value>(stored: Stored | null | undefined, make: (stored: Stored) => Value): Value | null {
   return stored === null || stored === undefined ? null : make(stored);
-}
-
-function toPhoto(document: PhotoDocument | null): Photo | null {
-  if (document === null) return null;
-  return Photo.of({ file: document.file, width: document.width, height: document.height, alt: LocalizedText.of(document.alt) });
 }

@@ -13,7 +13,10 @@ import { cocktailsStep } from './steps/cocktails.ts';
 import { eventsStep } from './steps/events.ts';
 import { venueSettingsStep } from './steps/venue-settings.ts';
 
-/** The steps, in the order they load: one for every kind of content the site keeps. */
+/**
+ * The steps, in the order they load: one for every kind of content the site keeps, but Special nights (#47), which
+ * are left out on purpose: the site never had one to carry over, and the bar makes its own in the admin panel.
+ */
 const SEED_STEPS: readonly SeedStep[] = [eventsStep, venueSettingsStep, categoriesStep, cocktailsStep];
 
 export interface SeedOptions {

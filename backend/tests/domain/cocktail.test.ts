@@ -15,7 +15,7 @@ import {
   SignatureWithoutPhotoError,
   type CocktailDetails,
 } from '../../src/domain/cocktails/cocktail.ts';
-import { Photo } from '../../src/domain/cocktails/photo.ts';
+import { Photo } from '../../src/domain/shared/photo.ts';
 import { Volume } from '../../src/domain/cocktails/volume.ts';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Money } from '../../src/domain/shared/money.ts';

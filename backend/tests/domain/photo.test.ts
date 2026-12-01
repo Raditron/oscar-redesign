@@ -1,8 +1,8 @@
-// Seam: the domain layer, without HTTP or a database. A Photo is a Cocktail's photo: one file in the photos folder,
-// its size in pixels, and what it shows in both languages. Its file name ends up in a path on disk and in the photo's
-// address, so it can only be one plain name.
+// Seam: the domain layer, without HTTP or a database. A Photo (a Cocktail's photo, a Special night's Banner) is one
+// file in the photos folder, its size in pixels, and what it shows in both languages. Its file name ends up in a path
+// on disk and in the photo's address, so it can only be one plain name.
 import { describe, expect, it } from 'vitest';
-import { InvalidPhotoFileError, InvalidPhotoSizeError, Photo, type PhotoDetails } from '../../src/domain/cocktails/photo.ts';
+import { InvalidPhotoFileError, InvalidPhotoSizeError, Photo, type PhotoDetails } from '../../src/domain/shared/photo.ts';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
 
@@ -58,5 +58,23 @@ describe('Photo', () => {
 
     expect([after.file, after.width, after.height, after.alt.en]).toEqual([before.file, 1120, 1132, 'A green cocktail']);
     expect(before.alt.en).toBe('Tarator: vodka, Skinos, lemon, bitters');
+  });
+
+  it('is kept in another file as a new Photo of the same size and words, leaving itself as it was', () => {
+    const before = Photo.of(photo());
+
+    const after = before.inFile('copy-of-tarator.webp');
+
+    expect([after.file, after.width, after.height, after.alt.en]).toEqual([
+      'copy-of-tarator.webp',
+      1120,
+      1132,
+      'Tarator: vodka, Skinos, lemon, bitters',
+    ]);
+    expect(before.file).toBe('3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp');
+  });
+
+  it('refuses to be kept in a file whose name is not one plain name', () => {
+    expectRefusal(() => Photo.of(photo()).inFile('../config.webp'), InvalidPhotoFileError);
   });
 });

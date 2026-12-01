@@ -1,5 +1,5 @@
-import { DomainError } from '../shared/domain-error.ts';
-import type { LocalizedText } from '../shared/localized-text.ts';
+import { DomainError } from './domain-error.ts';
+import type { LocalizedText } from './localized-text.ts';
 
 /** A photo's file name that isn't one plain name: a folder in it, a dot at the start, no extension, or nothing. */
 export class InvalidPhotoFileError extends DomainError {
@@ -39,10 +39,13 @@ const PLAIN_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\.[a-z0-9]+$/;
 const isPixels = (value: number): boolean => Number.isInteger(value) && value > 0;
 
 /**
- * A Cocktail's photo: which file in the photos folder it is, how big it is, and what it shows, in both languages.
+ * What an Admin uploads to be shown on the site, kept as a file in the photos folder: which file it is, how big it is,
+ * and what it shows, in both languages. A Signature cocktail's photo is one, and so is a Special night's Banner, so it lives among the
+ * values several aggregates share.
  *
- * Why the alt text lives here and not on the Cocktail: it describes this photo. With no photo there is nothing to
- * describe, and with one there must be a description, so keeping them as one value makes both rules hold by shape.
+ * Why the alt text lives here and not on the Cocktail or the Special night: it describes this photo. With no photo
+ * there is nothing to describe, and with one there must be a description, so keeping them as one value makes both
+ * rules hold by shape.
  * Its width and height let the site keep the photo's space before the file arrives, so the page doesn't jump.
  */
 export class Photo {
@@ -84,5 +87,13 @@ export class Photo {
   /** The same photo, described with other words. A Photo is a value, so it is a new one; this one is unchanged. */
   withAlt(alt: LocalizedText): Photo {
     return new Photo({ file: this._file, width: this._width, height: this._height, alt });
+  }
+
+  /**
+   * The same photo kept in another file, a copy of this one's (a duplicated Special night's Banner): the same size and
+   * alt text. A new Photo; this one is unchanged. Refuses a file name that isn't one plain name, as `of` does.
+   */
+  inFile(file: string): Photo {
+    return Photo.of({ file, width: this._width, height: this._height, alt: this._alt });
   }
 }

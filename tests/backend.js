@@ -75,6 +75,10 @@ async function startHangingBackend() {
   };
 }
 
+/** A wide picture to give a Special night as its Banner: the site's link-preview image, 1200 × 630, and its words. */
+const BANNER = path.resolve(__dirname, '..', 'assets', 'share', 'oscar-club.jpg');
+const BANNER_ALT = { bg: 'Оскар клуб: барът вечер', en: 'Oscar Club: the bar at night' };
+
 /** How long a private backend may take to start, MongoDB and the seed, on a busy machine. */
 const STARTUP_LIMIT = 50_000;
 /** How long it may take to stop once asked, before it is ended outright. */
@@ -93,6 +97,18 @@ const STOP_LIMIT = 10_000;
  *                       An answer other than 2xx throws an Error that carries it, as `status` and `body` (parsed), so
  *                       a test about a refusal reads them:
  *                         await expect(callAsAdmin({ … })).rejects.toMatchObject({ status: 400, body: { code: 'VALIDATION_FAILED' } })
+ *   uploadAsAdmin({ method, path, fields, file })
+ *                       a form upload, signed in, as the admin panel sends a photo with its details (#47): `fields` maps
+ *                       each text field to its value ('alt.bg': '…'), an object being sent as JSON text (details: { … });
+ *                       `file` is the picture, in the form's `file` field: a path on disk. method is 'POST' unless
+ *                       given. Resolves and throws as callAsAdmin does. E.g.
+ *                         uploadAsAdmin({ method: 'PUT', path: `/admin/special-nights/${id}`, fields: { details, 'alt.bg': …, 'alt.en': … }, file })
+ *   addSpecialNight({ title, shortText, banner })
+ *                       adds a Special night through POST /admin/special-nights, as the admin panel does, and resolves
+ *                       to it as the backend answered ({ id, title, shortText, banner: { path, width, height, alt } }):
+ *                       title { bg, en }; shortText { bg, en }, or null for none (the default); banner { file, alt }:
+ *                       a path on disk (BANNER, the site's 1200 × 630 link-preview image, unless given) and its alt
+ *                       text { bg, en } (words of its own unless given)
  *   addEvents(...e)     adds Events through POST /admin/events, as the admin panel does: { date, title: { bg, en }, entryFee }
  *   advanceClock(ms)    moves its clock on (a session expiring, a ServiceNight ending), and resolves once it has
  *   stop()              ends it, and resolves once its database's folder is gone
@@ -117,7 +133,9 @@ async function startBackend({ startupLimit = STARTUP_LIMIT } = {}) {
   }).catch(async error => { child.kill(); await removed; throw error; });
 
   const send = async (route, init = {}) => {
-    const res = await fetch(url + route, { ...init, headers: { 'Content-Type': 'application/json', ...init.headers } });
+    // a form upload (FormData) goes with the type fetch gives it, which names its boundary; anything else as JSON
+    const type = init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
+    const res = await fetch(url + route, { ...init, headers: { ...type, ...init.headers } });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       const refused = new Error(`${init.method || 'GET'} ${route} answered ${res.status}: ${JSON.stringify(body)}`);
@@ -132,12 +150,22 @@ async function startBackend({ startupLimit = STARTUP_LIMIT } = {}) {
     headers: { Authorization: `Bearer ${await logIn()}` },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
+  const uploadAsAdmin = async ({ method = 'POST', path: route, fields = {}, file }) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, typeof value === 'string' ? value : JSON.stringify(value));
+    if (file !== undefined) form.append('file', new Blob([await fs.promises.readFile(file)]), path.basename(file));
+    return send(route, { method, headers: { Authorization: `Bearer ${await logIn()}` }, body: form });
+  };
 
   return {
     url,
     password: ADMIN_PASSWORD,
     logIn,
     callAsAdmin,
+    uploadAsAdmin,
+    addSpecialNight({ title, shortText = null, banner: { file = BANNER, alt = BANNER_ALT } = {} }) {
+      return uploadAsAdmin({ path: '/admin/special-nights', fields: { details: { title, shortText }, 'alt.bg': alt.bg, 'alt.en': alt.en }, file });
+    },
     async addEvents(...events) {
       for (const body of events) await callAsAdmin({ method: 'POST', path: '/admin/events', body });
     },
@@ -171,4 +199,4 @@ const test = base.extend({
   }
 });
 
-module.exports = { test, expect, suiteTime, sharedBackendUrl, closedBackendUrl, startBackend };
+module.exports = { test, expect, suiteTime, sharedBackendUrl, closedBackendUrl, startBackend, BANNER };

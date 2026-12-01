@@ -10,6 +10,7 @@ import { CocktailService } from './application/cocktails/cocktail-service.ts';
 import { EventService } from './application/events/event-service.ts';
 import { HealthService } from './application/health/health-service.ts';
 import type { Clock } from './application/ports/clock.ts';
+import { SpecialNightService } from './application/special-nights/special-night-service.ts';
 import { VenueSettingsService } from './application/venue-settings/venue-settings-service.ts';
 import type { Config } from './config.ts';
 import { BcryptAdminPassword } from './infrastructure/auth/bcrypt-admin-password.ts';
@@ -18,6 +19,7 @@ import { MongoCategoryRepository } from './infrastructure/mongo/mongo-category-r
 import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-repository.ts';
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
 import { MongoEventRepository } from './infrastructure/mongo/mongo-event-repository.ts';
+import { MongoSpecialNightRepository } from './infrastructure/mongo/mongo-special-night-repository.ts';
 import { MongoVenueSettingsRepository } from './infrastructure/mongo/mongo-venue-settings-repository.ts';
 import { DiskPhotoStore } from './infrastructure/photos/disk-photo-store.ts';
 import { VenueSettingsScheduleProvider } from './infrastructure/schedule/venue-settings-schedule-provider.ts';
@@ -30,6 +32,7 @@ import { healthRouter } from './interface/http/health/health-router.ts';
 import { createHttpApp } from './interface/http/http-app.ts';
 import type { Logger } from './interface/http/logger.ts';
 import { photosRouter } from './interface/http/photos/photos-router.ts';
+import { specialNightsRouter } from './interface/http/special-nights/special-nights-router.ts';
 import { venueSettingsRouter } from './interface/http/venue-settings/venue-settings-router.ts';
 
 /**
@@ -55,8 +58,13 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
   // Cocktails' photos are files in one folder on this backend's disk, which the photos router below serves. A file it
-  // can't remove is logged, like an unexpected error.
-  const photoStore = new DiskPhotoStore(config.photosDir, logger);
+  // can't remove is logged, like an unexpected error. At most 1120 px wide: twice the 560 CSS pixels the site shows one
+  // at, for sharp phone screens.
+  const cocktailPhotos = new DiskPhotoStore({ folder: config.photosDir, maxWidth: 1120, log: logger });
+  // Special nights' Banners, in the same folder, served the same way. At most 1920 px wide (#46): a Banner spans the
+  // menu page, shown whole, on a wide screen too.
+  const bannerPhotos = new DiskPhotoStore({ folder: config.photosDir, maxWidth: 1920, log: logger });
+  const specialNightRepository = new MongoSpecialNightRepository(db);
   // The bar's hours are the ones an Admin keeps in the VenueSettings: the one line that tells Events where to look.
   const scheduleProvider = new VenueSettingsScheduleProvider(venueSettingsRepository);
 
@@ -66,7 +74,8 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const events = new EventService(eventRepository, scheduleProvider, clock);
   const venueSettings = new VenueSettingsService(venueSettingsRepository);
   const categories = new CategoryService(categoryRepository);
-  const cocktails = new CocktailService(cocktailRepository, photoStore);
+  const cocktails = new CocktailService(cocktailRepository, cocktailPhotos);
+  const specialNights = new SpecialNightService(specialNightRepository, bannerPhotos);
 
   // interface: HTTP, one router per resource
   return createHttpApp({
@@ -79,6 +88,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       venueSettingsRouter(venueSettings),
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
+      specialNightsRouter(specialNights),
       photosRouter(config.photosDir),
     ],
     requireAdmin: requireAdmin(adminAuth),

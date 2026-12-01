@@ -1,6 +1,8 @@
 import type { Request, Response } from 'express';
 import multer from 'multer';
+import type { z } from 'zod';
 import { HttpError } from '../errors/http-error.ts';
+import { parseBody } from '../validation.ts';
 
 /** The largest photo taken, in bytes: 10 MB, with room to spare for a full-size phone photo. */
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
@@ -14,7 +16,10 @@ const MAX_FIELD_BYTES = 100 * 1024;
 /** The form field the photo comes in; its alt text comes in `alt.bg` and `alt.en`. */
 const FILE_FIELD = 'file';
 
-/** The form field a Cocktail's details come in, with its photo: the same JSON as a body without one, as text. */
+/**
+ * The form field the details come in, with their photo (a Cocktail's, a Special night's): the same JSON as a body
+ * without one, as text.
+ */
 const DETAILS_FIELD = 'details';
 
 // multer reads a multipart/form-data body: the file into memory (it is at most MAX_PHOTO_BYTES, and goes straight on
@@ -64,14 +69,30 @@ export async function readPhotoUpload(request: Request, response: Response): Pro
 }
 
 /**
- * Reads the body of POST /admin/cocktails and PUT /admin/cocktails/:id sent with a photo, a form upload, and returns it
- * as CocktailUploadBody (cocktail-body.ts) checks it: the details from the JSON text in `details`, next to the photo
- * and its alt text, so every field is named as it is in a JSON body. Details that aren't JSON text of an object read as
- * none, and the schema then names each field as missing.
+ * Reads the body of a route that takes details with a photo in one form upload (POST /admin/cocktails and PUT
+ * /admin/cocktails/:id sent with a photo; POST /admin/special-nights and PUT /admin/special-nights/:id with a Banner),
+ * and returns it as the route's upload body checks it (CocktailUploadBody, SpecialNightUploadBody): the details from
+ * the JSON text in `details`, next to the photo and its alt text, so every field is named as it is in a JSON body.
+ * Details that aren't JSON text of an object read as none, and the schema then names each field as missing.
  */
-export async function readCocktailUpload(request: Request, response: Response): Promise<unknown> {
+export async function readDetailsUpload(request: Request, response: Response): Promise<unknown> {
   const form = await readForm(request, response);
   return { ...detailsIn(form.fields[DETAILS_FIELD]), ...photoOf(form) };
+}
+
+/**
+ * Reads the body of a route that takes details as JSON, or the same details with a photo as one form upload (POST
+ * /admin/cocktails, PUT /admin/cocktails/:id, PUT /admin/special-nights/:id), and checks it by the schema for the way
+ * it came: `json` for JSON, `upload` for a form upload, as readDetailsUpload reads it. Each schema hands over what its
+ * use case takes, so the route passes it on as it is.
+ */
+export async function readJsonOrUpload<Json extends z.ZodType, Upload extends z.ZodType>(
+  request: Request,
+  response: Response,
+  { json, upload }: { readonly json: Json; readonly upload: Upload },
+): Promise<z.infer<Json> | z.infer<Upload>> {
+  if (!request.is('multipart/form-data')) return parseBody(json, request.body);
+  return parseBody(upload, await readDetailsUpload(request, response));
 }
 
 function detailsIn(text: unknown): object {

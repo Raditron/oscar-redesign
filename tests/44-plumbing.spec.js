@@ -188,7 +188,7 @@ test.describe('the category bar takes in categories that arrive after start-up',
 
 // The admin panel: the nav and its sections. The panel speaks Bulgarian only.
 const ADMIN = '/admin/';
-const SECTIONS = ['Събития', 'Заведение', 'Категории', 'Коктейли'];
+const SECTIONS = ['Събития', 'Заведение', 'Категории', 'Коктейли', 'Специални вечери'];
 const nav = page => page.getByRole('navigation', { name: 'Раздели' });
 /** The sections on screen: while signed in, only ever one. */
 const shownSections = page => page.getByRole('main').getByRole('region');

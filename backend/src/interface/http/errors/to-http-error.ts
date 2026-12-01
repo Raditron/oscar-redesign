@@ -8,6 +8,7 @@ import { CategoryNotFoundError } from '../../../application/categories/category-
 import { CocktailNotFoundError } from '../../../application/cocktails/cocktail-errors.ts';
 import { EventNotFoundError } from '../../../application/events/event-errors.ts';
 import { UnsupportedPhotoError } from '../../../application/ports/photo-store.ts';
+import { SpecialNightNotFoundError } from '../../../application/special-nights/special-night-errors.ts';
 import { VenueSettingsNotFoundError } from '../../../application/venue-settings/venue-settings-errors.ts';
 import { UnknownMenuItemError } from '../../../domain/categories/category.ts';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../../../domain/cocktails/cocktail.ts';
 import { DomainError } from '../../../domain/shared/domain-error.ts';
 import { DuplicateSlugError } from '../../../domain/shared/duplicate-slug-error.ts';
+import { BannerRequiredError } from '../../../domain/special-nights/special-night.ts';
 import { HttpError } from './http-error.ts';
 
 /**
@@ -42,6 +44,9 @@ export function toHttpError(error: unknown): HttpError | undefined {
   }
   if (error instanceof CategoryNotFoundError) return new HttpError(404, { code: 'CATEGORY_NOT_FOUND', message: error.message });
   if (error instanceof CocktailNotFoundError) return new HttpError(404, { code: 'COCKTAIL_NOT_FOUND', message: error.message });
+  if (error instanceof SpecialNightNotFoundError) {
+    return new HttpError(404, { code: 'SPECIAL_NIGHT_NOT_FOUND', message: error.message });
+  }
   // The upload was read, but it is the wrong kind of file: a media type the route doesn't take.
   if (error instanceof UnsupportedPhotoError) return new HttpError(415, { code: 'UNSUPPORTED_PHOTO', message: error.message });
   // DomainErrors too, so before the backstop below. There is no photo to describe or take away: what was asked for
@@ -55,6 +60,9 @@ export function toHttpError(error: unknown): HttpError | undefined {
   }
   if (error instanceof ClassicWithPhotoError) return new HttpError(409, { code: 'CLASSIC_WITH_PHOTO', message: error.message });
   if (error instanceof ClassicFeaturedError) return new HttpError(409, { code: 'CLASSIC_FEATURED', message: error.message });
+  // A DomainError too, so before the backstop: a Special night's Banner taken away (#47), a conflict with the night as
+  // it is, like a Signature cocktail's photo.
+  if (error instanceof BannerRequiredError) return new HttpError(409, { code: 'BANNER_REQUIRED', message: error.message });
   // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
   // understood and the values are fine, but they clash with what is already kept, which is a conflict.
   if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });

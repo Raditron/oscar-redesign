@@ -1,0 +1,101 @@
+// Seam: the domain layer, without HTTP or a database. A Special night is a themed night the bar runs (Halloween, New
+// Year's Eve, a guest bartender): a bilingual title, an optional short text, and a Banner, which it always has. An
+// Admin makes as many as they like and keeps them, to switch on again another time. (Its menu, and switching it on,
+// come in later slices: #48, #49.)
+import { describe, expect, it } from 'vitest';
+import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
+import { Photo } from '../../src/domain/shared/photo.ts';
+import { BannerRequiredError, SpecialNight, type SpecialNightDetails } from '../../src/domain/special-nights/special-night.ts';
+import { expectRefusal } from '../support/expect-refusal.ts';
+
+const HALLOWEEN: SpecialNightDetails = {
+  title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }),
+  shortText: LocalizedText.of({ bg: 'DJ от 22:00, дрескод черно', en: 'DJ from 22:00, dress code black' }),
+};
+
+/** A Banner in the file named `file`, 1920 × 640. */
+const banner = (file = '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp') =>
+  Photo.of({ file, width: 1920, height: 640, alt: LocalizedText.of({ bg: 'Тикви на бара', en: 'Pumpkins on the bar' }) });
+
+describe('SpecialNight', () => {
+  describe('when created', () => {
+    it('keeps its title, its short text and its Banner, under an id of its own', () => {
+      const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+
+      expect(night.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect([night.title.en, night.shortText?.en, night.banner.file]).toEqual([
+        'Halloween',
+        'DJ from 22:00, dress code black',
+        '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp',
+      ]);
+    });
+
+    it('may have no short text', () => {
+      const night = SpecialNight.create({ details: { ...HALLOWEEN, shortText: null }, banner: banner() });
+
+      expect(night.shortText).toBeNull();
+    });
+  });
+
+  describe('when edited', () => {
+    it('takes the new title, short text and Banner, and stays the same night', () => {
+      const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+      const { id } = night;
+      const title = LocalizedText.of({ bg: 'Хелоуин 2026', en: 'Halloween 2026' });
+
+      night.edit({ details: { title, shortText: null }, banner: banner('new-banner.webp') });
+
+      expect([night.id, night.title.en, night.shortText, night.banner.file]).toEqual([id, 'Halloween 2026', null, 'new-banner.webp']);
+    });
+  });
+
+  describe('when duplicated', () => {
+    it('makes another night, called "… (копие)" / "… (copy)", with the same short text and the Banner given', () => {
+      const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+
+      const copy = night.duplicate({ banner: banner('copy-of-the-banner.webp') });
+
+      expect(copy.id).not.toBe(night.id);
+      expect([copy.title.bg, copy.title.en, copy.shortText?.en, copy.banner.file]).toEqual([
+        'Хелоуин (копие)',
+        'Halloween (copy)',
+        'DJ from 22:00, dress code black',
+        'copy-of-the-banner.webp',
+      ]);
+      expect([night.title.en, night.banner.file], 'the night copied, as it was').toEqual(['Halloween', '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp']);
+    });
+
+    it('with no short text, makes a copy with none', () => {
+      const night = SpecialNight.create({ details: { ...HALLOWEEN, shortText: null }, banner: banner() });
+
+      expect(night.duplicate({ banner: banner('copy.webp') }).shortText).toBeNull();
+    });
+  });
+
+  describe('without a Banner', () => {
+    // The type says a night always has its Banner; these are the callers whose type doesn't (JavaScript, a value cast).
+    const none = undefined as unknown as Photo;
+
+    it('is refused when created', () => {
+      expectRefusal(() => SpecialNight.create({ details: HALLOWEEN, banner: none }), BannerRequiredError);
+    });
+
+    it('is refused when loaded back', () => {
+      expectRefusal(() => SpecialNight.restore({ id: 'the-halloween', details: HALLOWEEN, banner: none }), BannerRequiredError);
+    });
+
+    it('is refused when edited, and the night keeps what it had', () => {
+      const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+
+      expectRefusal(() => night.edit({ details: { ...HALLOWEEN, shortText: null }, banner: none }), BannerRequiredError);
+      expect([night.shortText?.en, night.banner.file]).toEqual(['DJ from 22:00, dress code black', '3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp']);
+    });
+  });
+
+  it('refuses to have its Banner taken away, and keeps it', () => {
+    const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+
+    expectRefusal(() => night.removeBanner(), BannerRequiredError);
+    expect(night.banner.file).toBe('3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp');
+  });
+});

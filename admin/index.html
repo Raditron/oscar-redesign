@@ -25,6 +25,7 @@
     <a href="#venue">Заведение</a>
     <a href="#categories">Категории</a>
     <a href="#cocktails">Коктейли</a>
+    <a href="#special-nights">Специални вечери</a>
   </nav>
   <button class="ad-quiet ad-out" type="button" data-sign-out data-signed-in hidden>Изход</button>
 </header>
@@ -418,6 +419,80 @@
   </div>
 </section>
 <!-- [/#41 cocktails] -->
+
+<!-- [#47 special nights] -->
+<section class="ad-sec" id="special-nights" aria-labelledby="special-nights-h" data-section hidden>
+  <h1 class="ad-h1" id="special-nights-h">Специални вечери</h1>
+  <p class="ad-voice">Тематичните вечери на бара, всяка с банер, заглавие и кратък текст. Пазят се тук, докато не ги изтриеш.</p>
+
+  <!-- the field names are the backend's (title.bg, shortText.en, alt.bg …), so its refusals land on them -->
+  <form class="ad-form" id="night-form" aria-labelledby="night-form-h" novalidate>
+    <h2 class="ad-h2" id="night-form-h">Нова специална вечер</h2>
+    <div class="ad-grid">
+      <div class="ad-field">
+        <label for="sn-title-bg">Заглавие на български</label>
+        <input id="sn-title-bg" name="title.bg" autocomplete="off" required aria-describedby="sn-title-bg-err">
+        <p class="ad-err" id="sn-title-bg-err"></p>
+      </div>
+      <div class="ad-field">
+        <label for="sn-title-en">Заглавие на английски</label>
+        <input id="sn-title-en" name="title.en" lang="en" autocomplete="off" required aria-describedby="sn-title-en-err">
+        <p class="ad-err" id="sn-title-en-err"></p>
+      </div>
+      <div class="ad-field">
+        <label for="sn-text-bg">Кратък текст на български</label>
+        <textarea id="sn-text-bg" name="shortText.bg" rows="2" aria-describedby="sn-text-hint sn-text-bg-err"></textarea>
+        <p class="ad-err" id="sn-text-bg-err"></p>
+      </div>
+      <div class="ad-field">
+        <label for="sn-text-en">Кратък текст на английски</label>
+        <textarea id="sn-text-en" name="shortText.en" lang="en" rows="2" aria-describedby="sn-text-hint sn-text-en-err"></textarea>
+        <p class="ad-err" id="sn-text-en-err"></p>
+      </div>
+      <p class="ad-hint ad-wide" id="sn-text-hint">Ред-два под заглавието, например „DJ от 22:00, дрескод черно“. Празно: без текст.</p>
+    </div>
+
+    <div class="ad-photo">
+      <div class="ad-field">
+        <label for="sn-banner">Банер</label>
+        <input id="sn-banner" name="file" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="sn-banner-hint sn-banner-err">
+        <p class="ad-hint" id="sn-banner-hint">Широка снимка: показва се цяла, без да се изрязва. JPEG, PNG или WebP, до 10 MB.</p>
+        <p class="ad-err" id="sn-banner-err"></p>
+      </div>
+      <!-- the Banner whole, as it will be seen: nothing is cut off -->
+      <figure class="ad-banner" hidden><img id="sn-preview" alt="Банерът, както ще се вижда"></figure>
+      <div class="ad-grid" id="sn-alt" hidden>
+        <div class="ad-field">
+          <label for="sn-alt-bg">Описание на банера на български</label>
+          <input id="sn-alt-bg" name="alt.bg" autocomplete="off" aria-describedby="sn-alt-hint sn-alt-bg-err">
+          <p class="ad-err" id="sn-alt-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="sn-alt-en">Описание на банера на английски</label>
+          <input id="sn-alt-en" name="alt.en" lang="en" autocomplete="off" aria-describedby="sn-alt-hint sn-alt-en-err">
+          <p class="ad-err" id="sn-alt-en-err"></p>
+        </div>
+        <p class="ad-hint ad-wide" id="sn-alt-hint">За който не вижда банера, например „Тикви и свещи на бара“.</p>
+      </div>
+    </div>
+
+    <p class="ad-err" id="night-form-err" role="alert"></p>
+    <div class="ad-actions">
+      <button class="ad-btn" type="submit">Добави вечерта</button>
+      <button class="ad-quiet" type="button" data-cancel-edit hidden>Откажи промяната</button>
+    </div>
+  </form>
+  <p class="ad-say" id="nights-said" role="status" tabindex="-1"></p>
+
+  <div class="ad-lists" id="night-lists">
+    <h2 class="ad-h2" id="night-list-h">Вечерите <span class="ad-h2-note">по азбучен ред</span></h2>
+    <ul class="ad-nights" id="night-list" aria-labelledby="night-list-h"></ul>
+    <p class="ad-hint" id="night-list-none" hidden>Още няма.</p>
+    <p class="ad-err" id="nights-load-err" role="alert"></p>
+    <p class="ad-actions" id="nights-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
+  </div>
+</section>
+<!-- [/#47 special nights] -->
 
 </main>
 </div>

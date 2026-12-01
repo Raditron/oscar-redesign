@@ -243,4 +243,25 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ad-cocktails + .ad-h2{margin-top:24px}
 /* [/#41 cocktails] */
 
+/* [#47 special nights] */
+/* the Banner as it will be seen: whole, as wide as the form, nothing cut off */
+.ad-banner{margin:0;width:100%}
+.ad-banner img{display:block;width:100%;height:auto}
+#nights-said{margin-top:20px}
+#nights-said:focus{outline:0}
+/* the list: a hairline between rows, no cards. Each night by its Banner, small and whole, its title, and its buttons,
+   which take a line of their own on a phone */
+.ad-lists .ad-h2 + .ad-nights{margin-top:-4px}
+.ad-nights li{display:grid;grid-template-columns:96px 1fr;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--hair)}
+.ad-nights li:last-child{border-bottom:1px solid var(--hair)}
+.ad-night-banner{display:block;width:100%;height:auto}
+.ad-night-title{font-weight:600;overflow-wrap:anywhere}
+.ad-night-en{display:block;font-weight:400;color:var(--ivory-2)}
+.ad-night-acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+@media (min-width:600px){
+  .ad-nights li{grid-template-columns:128px 1fr auto}
+  .ad-night-acts{grid-column:auto;justify-content:flex-end}
+}
+/* [/#47 special nights] */
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

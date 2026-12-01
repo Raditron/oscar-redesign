@@ -31,7 +31,7 @@ npm run seed -- --backend http://localhost:3000
 The backend's own configuration, the env config, comes from environment variables, described one by one in
 [.env.example](.env.example). For a local run, copy it to `.env` (git ignores it) and fill it in. The backend checks
 every variable at startup and refuses to start, naming each one that is missing or malformed, and refuses a
-`PHOTOS_DIR` folder it can't write to (make the folder first; see "Cocktail photos" below). ("Settings" on its own
+`PHOTOS_DIR` folder it can't write to (make the folder first; see "Photos" below). ("Settings" on its own
 is never used for this: it would be mistaken for VenueSettings, the bar's details that the admin panel edits.)
 
 ## The layers
@@ -57,7 +57,8 @@ touching them. `tests/architecture/dependencies.test.ts` reads every import in t
 `seed/`) and holds each layer to the "May import" column below, its layers and its packages alike, since a wrong
 import would otherwise compile and run without anyone noticing. What a test of imports can't see is a global; the
 domain uses two, both part of every JavaScript runtime rather than of Node or a library: `Intl`, to read an instant on
-Sofia's clock, and `crypto.randomUUID()`, to give a new Event, Category, MenuItem or Cocktail its id.
+Sofia's clock and to order the Special nights by their Bulgarian titles, and `crypto.randomUUID()`, to give a new
+Event, Category, MenuItem, Cocktail or Special night its id.
 
 | Layer              | What it holds                                                                                                                                                                                           | May import                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -90,15 +91,17 @@ A few consequences, each a choice the code makes on purpose:
 
 | You're writing …                                                               | It goes in                                                          |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| a value object or fact several aggregates share (Money, LocalizedText, …)      | `src/domain/shared/`                                                |
+| a value object or fact several aggregates share (Money, Photo, …)              | `src/domain/shared/`                                                |
 | an aggregate, its entities, its rules and its repository interface             | `src/domain/<aggregate>/`, e.g. `src/domain/events/`                |
 | a use case                                                                     | a method of the aggregate's service, `src/application/<aggregate>/` |
+| a step several services' use cases share (keeping a photo's file)              | `src/application/<what it is>/`, like `application/photos/`         |
 | an error a use case raises that isn't a domain rule (an unknown id)            | beside the service, `src/application/<aggregate>/`                  |
 | a port a use case needs (other than a repository interface)                    | `src/application/ports/`                                            |
 | an error a port's adapters raise, as part of what the port promises            | the port's file, like `UnsupportedPhotoError` in `photo-store.ts`   |
 | a MongoDB repository and its document mapper                                   | `src/infrastructure/mongo/`                                         |
 | any other adapter for a port                                                   | `src/infrastructure/<what it adapts>/`, like `clock/` or `auth/`    |
 | routes, their handlers, their zod request schemas and their JSON answers       | `src/interface/http/<resource>/`, like `interface/http/events/`     |
+| what several resources' routes share (a photo's upload, body and JSON)         | `src/interface/http/<what it is>/`, like `interface/http/photos/`   |
 | a new error code, or the HTTP answer for a domain or application error         | `src/interface/http/errors/`                                        |
 | a new environment variable                                                     | `src/config.ts`, and a described entry in `.env.example`            |
 | wiring a new object                                                            | `src/composition-root.ts`                                           |
@@ -129,22 +132,29 @@ src/
     shared/by-id.ts           byId(): the order that settles what a list leaves equal (the same on every load), for
                               Categories and Cocktails; event-lists.ts keeps its own copy, since Events stay as they were
     shared/duplicate-slug-error.ts   DuplicateSlugError, and the rule "no two share a slug"
+    shared/photo.ts           Photo: a file in the photos folder, its size and its alt text (a Cocktail's photo, a
+                              Special night's Banner)
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
                               (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
     categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
-    cocktails/                Cocktail (Signature or Classic), its parts (Volume, Photo, BaseSpirit, AccentColour),
+    cocktails/                Cocktail (Signature or Classic), its parts (Volume, BaseSpirit, AccentColour),
                               cocktail-lists.ts, its repository interface
+    special-nights/           SpecialNight with its Banner (#47), special-night-lists.ts (the admin list's order), its
+                              repository interface
   application/
     ports/clock.ts             Clock: where "now" comes from
     ports/schedule-provider.ts ScheduleProvider: the bar's WeeklySchedule
     ports/database-probe.ts    DatabaseProbe: "can the database answer?"
     ports/admin-password.ts    AdminPassword: "is this the admin password?", and a fingerprint of it
     ports/session-tokens.ts    SessionTokens: a session's expiry and password fingerprint, into a signed token and back
-    ports/photo-store.ts       PhotoStore: an upload kept as a Cocktail's photo file, and a file discarded; the
+    ports/photo-store.ts       PhotoStore: an upload kept as a photo file, a kept file copied, and a file discarded; the
                                UnsupportedPhotoError it refuses an upload with
+    photos/photo-files.ts      PhotoUpload, and PhotoFiles: the order a photo's file and its document are saved in (keep
+                               the file, save, discard the old one), which the Cocktails' and the Special nights'
+                               services share, each with its own PhotoStore
     events/event-service.ts    the use cases for Events
     events/event-errors.ts     what they refuse: an unknown id
-    venue-settings/, categories/, cocktails/
+    venue-settings/, categories/, cocktails/, special-nights/
                                each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
     health/health-service.ts   the use case: "can the backend serve requests?"
     auth/admin-auth-service.ts the use cases: log in, check a session
@@ -156,16 +166,20 @@ src/
     schedule/venue-settings-schedule-provider.ts   ScheduleProvider, answered with the hours an Admin keeps in VenueSettings
     mongo/mongo-event-repository.ts             EventRepository on MongoDB's `events` collection
     mongo/event-document.ts                     an Event's document, and the mapper both ways
-    mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts
-                                                the other three repositories, each with its document mapper
-                                                (venue-settings-document.ts, category-document.ts, cocktail-document.ts)
+    mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts,
+    mongo/mongo-special-night-repository.ts     the other four repositories, each with its document mapper
+                                                (venue-settings-document.ts, category-document.ts, cocktail-document.ts,
+                                                special-night-document.ts)
+    mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
+                                                Special night's)
     mongo/restoring.ts                          the way back from a document: a broken rule is an unexpected error
-                                                (the three mappers above; event-document.ts does the same in its own
+                                                (the four mappers above; event-document.ts does the same in its own
                                                 try/catch, since Events stay as they were)
     mongo/mongo-database-probe.ts               DatabaseProbe, answered by MongoDB's ping
     auth/bcrypt-admin-password.ts               AdminPassword, checked against the bcrypt hash in the env config
     auth/jwt-session-tokens.ts                  SessionTokens as JSON Web Tokens signed with JWT_SECRET
-    photos/disk-photo-store.ts                  PhotoStore as WebP files made by sharp, in the PHOTOS_DIR folder
+    photos/disk-photo-store.ts                  PhotoStore as WebP files made by sharp, in the PHOTOS_DIR folder, each
+                                                store at most as wide as it is made for
   interface/http/
     http-app.ts                the Express app: the order every request passes through
     cors.ts                    CORS for the configured origins only
@@ -181,10 +195,12 @@ src/
     events/event-body.ts       the request body for an Event: zod schema → EventDetails
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
     body-fields.ts             what request bodies are built from, and viaDomain(): a domain refusal as a field's problem
-    venue-settings/, categories/, cocktails/
+    venue-settings/, categories/, cocktails/, special-nights/
                                each: its body (zod → domain values), its JSON answers and its router
-    cocktails/photo-upload.ts  readPhotoUpload(), readCocktailUpload(): the form uploads with a photo, read by multer
-    cocktails/photo-body.ts    the photo's request bodies: the upload's fields, and new alt text
+    photos/photo-upload.ts     readPhotoUpload(), readDetailsUpload(): the form uploads with a photo, read by multer;
+                               readJsonOrUpload(): a body that comes as JSON or, with a photo, as a form upload
+    photos/photo-body.ts       the photo's request bodies: the upload's fields, and new alt text
+    photos/photo-json.ts       PhotoJson: a photo as the site and the admin panel put it in an <img>
     photos/photos-router.ts    GET /photos/<file>: the photo files, for guests
   seed/
     seed.ts                    seed(): the steps in order, and the refusal of a database that has content
@@ -417,7 +433,7 @@ every router:
 | `/public/…`   | the site's guests: read-only content, such as the menu and upcoming Events | none           |
 | `/auth/login` | whoever has the password: it is where an Admin gets a token                | none           |
 | `/health`     | the host's health checks and the test harnesses                            | none           |
-| `/photos/…`   | the site's guests: the Cocktails' photo files, for its `<img>` tags        | none           |
+| `/photos/…`   | the site's guests: the photo files (Cocktails' photos, Banners), for `<img>` | none         |
 
 Every router writes its paths in full (`/public/…`, `/admin/…`), so a route's whole path can be read where it is
 declared. The guard, `requireAdmin`, is mounted on the `/admin` prefix itself, ahead of the JSON body parser and
@@ -633,37 +649,89 @@ MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a
 a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
 the service that asks the repository, never in one instance.
 
-## Cocktail photos (#42)
+## Special nights: the API (#47)
 
-An Admin uploads a Cocktail's photo from the admin panel; the backend makes it ready for the site, keeps it as a
-file in one folder on its own disk, `PHOTOS_DIR`, and serves it from there at `/photos/<file>`. Since #45 a Signature
-cocktail always has its photo and a Classic never has one. Each layer does its own part:
+A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text and a Banner, and,
+from #48, a menu of its own. #47 builds the night itself, through every layer, as the aggregates above are built:
+`SpecialNight` (`domain/special-nights/`), its repository on MongoDB's `specialNights` collection, `SpecialNightService`
+and `specialNightsRouter`. The admin panel's «Специални вечери» section uses it; the site doesn't, yet.
 
-- **domain.** `Photo` (`domain/cocktails/photo.ts`) is a value: its file's name, its width and height, and its alt
+| Route                                    | Request body                                       | Answer                                                                                     |
+| ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /admin/special-nights`              | none                                               | 200 `[admin Special night]`, every one, by Bulgarian title (ties by id)                    |
+| `POST /admin/special-nights`             | Special night with Banner (form upload)            | 201 the admin Special night; 400 (a form without its `file`, or not a form, names `file`); 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
+| `PUT /admin/special-nights/:id`          | Special night (JSON), or with a Banner (form upload) | 200 the admin Special night as it now is: its Banner kept and described by `alt` (JSON), or replaced (form), the old file gone; 400; 404 `SPECIAL_NIGHT_NOT_FOUND`; 413, 415 as `POST` |
+| `DELETE /admin/special-nights/:id`       | none                                               | 204, no body, and its Banner's file is gone; 404 `SPECIAL_NIGHT_NOT_FOUND`                 |
+| `POST /admin/special-nights/:id/duplicate` | none                                             | 201 the copy (see below); 404 `SPECIAL_NIGHT_NOT_FOUND`                                    |
+| `DELETE /admin/special-nights/:id/banner` | none                                              | always refused: 409 `BANNER_REQUIRED` (a night keeps its Banner); 404 `SPECIAL_NIGHT_NOT_FOUND` |
+
+```
+Special night (sent)       { title: { bg, en }, shortText: { bg, en } | null, alt: { bg, en } }: the alt text of the
+                             Banner it keeps, which every Save sends as the form holds it
+Special night with Banner  a form upload: `details` ({ title, shortText } as JSON text), `file` (the Banner), `alt.bg`,
+                             `alt.en`
+admin Special night        { id, title, shortText, banner: { path: "photos/3f2a9c….webp", width: 1920, height: 640,
+                             alt: { bg, en } } }
+```
+
+- **The Banner is required.** A new night comes with it, in one form upload, and a night never is without it: it is
+  replaced (a `PUT` with a form upload) or described anew (a `PUT` as JSON), never taken away. The domain's type says
+  so (`banner: Photo`); `create`, `edit` and `restore` refuse a night without one with `BannerRequiredError` all the
+  same, for a caller whose type doesn't; and `removeBanner` is always refused with it, as a Signature cocktail's
+  `removePhoto` is.
+- **Its file goes when it isn't used.** A replaced Banner's file is discarded once the change is saved, and a deleted
+  night's with it, the same order a Cocktail's photo keeps (`application/photos/photo-files.ts`).
+- **Duplicate** adds a new night, its title marked as the copy (" (копие)", " (copy)"), the same short text, and its
+  own copy of the Banner's file (`PhotoStore.copy`), so deleting either night never takes the other's Banner.
+- **The order** of the admin list is the Bulgarian title's, as `Intl.Collator('bg')` orders words (capitals or not),
+  and the id's where two titles are the same (`special-night-lists.ts`).
+- **Not seeded.** The site never had a Special night, so the seed has no step for them (see "The seed").
+- **Left for later slices.** The night's menu (own groups, picks, night prices) is #48: it goes in the night's details,
+  and Duplicate copies it. Which night is on is #49: not a flag on each night, but one pointer document of its own that
+  names the night that is on, so switching from one night to another is a single write. No public route reads a
+  Special night yet.
+
+## Photos (#42, #47)
+
+An Admin uploads a Cocktail's photo, or a Special night's Banner, from the admin panel; the backend makes it ready for
+the site, keeps it as a file in one folder on its own disk, `PHOTOS_DIR`, and serves it from there at
+`/photos/<file>`. Since #45 a Signature cocktail always has its photo and a Classic never has one; a Special night
+always has its Banner (#47). Each layer does its own part:
+
+- **domain.** `Photo` (`domain/shared/photo.ts`) is a value: its file's name, its width and height, and its alt
   text. A `Cocktail` has one or none (`photo: Photo | null`), outside its details, since a photo is a file. A new
   Signature cocktail is created with it (`Cocktail.create({ details, photo })`), and an edit may bring a new one
   (`edit({ details, photo })`, how a Classic is made Signature). `setPhoto`, `changePhotoAlt` and `removePhoto` keep
-  its rules: a Signature cocktail has a photo, a Classic has none (so `removePhoto` is always refused).
+  its rules: a Signature cocktail has a photo, a Classic has none (so `removePhoto` is always refused). A
+  `SpecialNight` always has one, its Banner (see above).
 - **application.** The `PhotoStore` port (`application/ports/photo-store.ts`): `keep(upload)` makes an upload into a
-  photo and keeps it under a new name, refusing anything but a JPEG, PNG or WebP with `UnsupportedPhotoError`, and
-  `discard(file)` removes one as well as it can, and never fails. `CocktailService` orders the two kinds of save, a
-  file and a document, which no one save covers: keep the new file, save the Cocktail, then discard the file it no
-  longer uses. A Cocktail never points at a missing file; if the Cocktail refuses the photo or its save fails, the new
-  file is discarded again; deleting a Cocktail, or making it Classic, discards its photo. Since discarding never fails, a saved change is always answered as saved, and a failed
-  save with its own error.
+  photo and keeps it under a new name, refusing anything but a JPEG, PNG or WebP with `UnsupportedPhotoError`;
+  `copy(file)` keeps a copy of a kept file under a new name (a duplicated night's Banner), and `discard(file)` removes
+  one as well as it can, and never fails. A service orders the two kinds of save, a file and a document, which no one
+  save covers: keep the new file, save the document, then discard the file it no longer uses. `PhotoFiles`
+  (`application/photos/photo-files.ts`) writes that order once (`withUploadKept`, `withCopyKept`, `discardFileOf`),
+  for `CocktailService` and `SpecialNightService` alike, each making its own with its own store. A Cocktail or a night never points at a missing file; if it
+  refuses the photo or its save fails, the new file is discarded again; deleting a Cocktail or a night, or making a
+  Cocktail Classic, discards its photo. Since discarding never fails, a saved change is always answered as saved, and
+  a failed save with its own error.
 - **infrastructure.** `DiskPhotoStore` (`infrastructure/photos/`) runs each upload through sharp: judged by its own
   bytes, never its name; refused past 100 million pixels before it is decoded; turned upright as the camera was held;
-  shrunk to at most 1120 px wide (twice the 560 CSS pixels the site shows it at), never enlarged; sRGB; WebP at
-  quality 80; and every bit of metadata, a phone's EXIF and GPS position included, left behind. Each file gets a
-  random name (`<uuid>.webp`) that is never reused. A file it can't remove (the disk refuses) is logged and left.
-- **interface.** `readPhotoUpload` and `readCocktailUpload` (`interface/http/cocktails/photo-upload.ts`) read a form
+  shrunk to at most the width the store is made for, never enlarged; sRGB; WebP at quality 80; and every bit of
+  metadata, a phone's EXIF and GPS position included, left behind. Each file gets a random name (`<uuid>.webp`) that
+  is never reused. A file it can't remove (the disk refuses) is logged and left. The width depends on where the site
+  shows the photo, so the composition root makes two stores in the one folder, and the port knows nothing of widths:
+  the Cocktails' at 1120 px (twice the 560 CSS pixels the site shows one at) and the Banners' at 1920 px (#46: a
+  Banner spans the menu page, shown whole).
+- **interface.** `readPhotoUpload` and `readDetailsUpload` (`interface/http/photos/photo-upload.ts`) read a form
   upload with multer, in memory, stopping at 10 MB (413 `PHOTO_TOO_LARGE`) and at a text field over 100 kB, the size
   a JSON body is held to (413 `BODY_TOO_LARGE`), and read the whole form even when the
-  photo is in a field of another name; `PhotoUploadBody` (`photo-body.ts`) then requires the file and both alt texts,
-  and `CocktailUploadBody` (`cocktail-body.ts`) those and the Cocktail's details (JSON text in `details`), by the same
-  field names as a JSON body, so one 400 names every field that is missing. `photosRouter` (`interface/http/photos/`) serves the folder: since a name never changes
-  content, with `Cache-Control: public, max-age=31536000, immutable` (a return visit loads every photo from the
-  browser's own cache) and `X-Content-Type-Options: nosniff`.
+  photo is in a field of another name; `PhotoUploadBody` (`photos/photo-body.ts`) then requires the file and both alt
+  texts, and `CocktailUploadBody` and `SpecialNightUploadBody` those and the details (JSON text in `details`), by the
+  same field names as a JSON body, so one 400 names every field that is missing. A route whose body comes either way
+  (a Cocktail's, a night's change) reads it with `readJsonOrUpload`, by the schema for the way it came. `photoJson`
+  (`photos/photo-json.ts`) writes a photo as both answer with it. `photosRouter` (`interface/http/photos/`) serves the folder, Banners and
+  Cocktails' photos alike: since a name never changes content, with `Cache-Control: public, max-age=31536000,
+  immutable` (a return visit loads every photo from the browser's own cache) and `X-Content-Type-Options: nosniff`.
 - **outer shell.** `config.ts` reads `PHOTOS_DIR` (required, made absolute), and `checkPhotosDir`, run by `main.ts`
   at startup, refuses a folder that isn't there or can't be written to. It never makes the folder: on a host, a
   missing one usually means the persistent disk isn't mounted there. The seed uploads the site's 13 photos
@@ -685,8 +753,10 @@ cocktail always has its photo and a Classic never has one. Each layer does its o
 
 Known limits, accepted for now:
 
-- **Two uploads for one Cocktail at the same instant:** the last save wins, and the other upload's file stays in the
-  folder, used by nothing. The same one-Admin assumption as slug uniqueness.
+- **Two uploads for one Cocktail (or one night) at the same instant:** the last save wins, and the other upload's file
+  stays in the folder, used by nothing. The same one-Admin assumption as slug uniqueness.
+- **A night whose Banner's file is gone from the folder** (removed by hand, or a backup restored without its photos)
+  can't be duplicated: there is no file to copy, and the duplicate is answered 500, unexpected, and logged.
 - **A file that can't be removed** (the disk refuses): the change is saved and answered as usual, and the file stays
   in the folder, used by nothing. The backend logs its name, so it can be removed by hand.
 
@@ -813,12 +883,14 @@ Every error response, from every route, has the same JSON body:
 | 404        | no Event with that id                                                          | `EVENT_NOT_FOUND`               |
 | 404        | no Category with that id                                                       | `CATEGORY_NOT_FOUND`            |
 | 404        | no Cocktail with that id                                                       | `COCKTAIL_NOT_FOUND`            |
+| 404        | no Special night with that id                                                  | `SPECIAL_NIGHT_NOT_FOUND`       |
 | 404        | no VenueSettings saved yet                                                     | `VENUE_SETTINGS_NOT_FOUND`      |
 | 404        | a Cocktail with no photo, asked to describe or take away its photo             | `PHOTO_NOT_FOUND`               |
 | 409        | a slug another Category (or another Cocktail) already has                      | `DUPLICATE_SLUG`                |
 | 409        | a Signature cocktail without a photo: added or made Signature without one, or its photo taken away | `SIGNATURE_WITHOUT_PHOTO` |
 | 409        | a Classic cocktail with a photo: added, changed or given one                   | `CLASSIC_WITH_PHOTO`            |
 | 409        | a Classic cocktail featured                                                    | `CLASSIC_FEATURED`              |
+| 409        | a Special night's Banner taken away                                            | `BANNER_REQUIRED`               |
 | 413        | a body over 100 kB, or a text field of a form upload over 100 kB               | `BODY_TOO_LARGE`                |
 | 413        | a photo upload over 10 MB                                                      | `PHOTO_TOO_LARGE`               |
 | 415        | a photo upload that isn't a JPEG, PNG or WebP image (judged by its bytes)      | `UNSUPPORTED_PHOTO`             |
@@ -826,8 +898,8 @@ Every error response, from every route, has the same JSON body:
 | 429        | too many failed logins (with `Retry-After`)                                    | `TOO_MANY_FAILED_LOGINS`        |
 | 500        | anything unexpected                                                            | `INTERNAL_ERROR`                |
 
-Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `COCKTAIL_NOT_FOUND`; and
-`VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
+Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `COCKTAIL_NOT_FOUND`,
+`SPECIAL_NIGHT_NOT_FOUND`; and `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
 message, and never mistakes it for a route that doesn't exist. A slug another already has is a conflict, not a bad
 value: `DuplicateSlugError` is a DomainError, but `toHttpError` answers it 409 before the backstop below can answer 400.
 
@@ -914,7 +986,9 @@ line; a program (the browser suite) imports and calls it.
   venue settings step saves them if none are saved (there is one, so "already there" means saved at all); the
   categories step holds the twelve Categories of the menu (the shots, the sets and ten spirits Categories) and the
   cocktails step the thirteen cocktails, each skipping the slugs already there. Every kind of content the site keeps
-  has its step.
+  has its step, but one: Special nights (#47) are not seeded, on purpose. The site never had one to carry over; the
+  bar makes its own in the admin panel. So nights are not content the seed looks for either: a database that holds
+  only Special nights is not refused.
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 

@@ -10,7 +10,8 @@
    for the password again over what is on screen, and the call that was refused goes through once signed in, so nothing
    typed is lost.
 
-   The panel is a set of sections (Events, Venue, Categories, Cocktails), one on screen at a time, chosen in the nav.
+   The panel is a set of sections (Events, Venue, Categories, Cocktails, Special nights), one on screen at a time,
+   chosen in the nav.
    Each section's code sits in its own slot near the end of this file, inside its own block { … }, and uses these
    instead of making its own:
      registerSection({ id, load, clear })    load(): fetch and show what the section holds, as the admin signs in;
@@ -27,6 +28,8 @@
      markInvalid({ input, message })         one field's message, in the field's #<id>-err line (its description)
      clearMessages(form)                     every field message in the form gone
      showFieldErrors({ fields, names })      several fields' messages at once, the first wrong field focused (below)
+     bilingualFields({ inputs, name, say, sayEach })  the `fields` entries of a text in both languages: `name`,
+                                             `name.bg`, `name.en`, with the sentence for the whole and for each language
      confirmDelete(what)                     ask before deleting `what` → true only for «Изтрий»
      $(selector)                             the first element that matches, as document.querySelector
      el(tag, className, ...children)         an element with its class ('' for none) and its children (nodes or text)
@@ -39,6 +42,10 @@
      moveButton({ direction, name, disabled, onClick })  an up or down arrow for a row of a list in the bar's order
      focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
      savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
+     uploadBody({ details, file, alt })      details with a photo, as one form upload (FormData) for callAsAdmin
+     photoPreview({ input, img, current, withPhoto })  a photo's file box and its preview: the file chosen, or else the
+                                             photo the item has; returns show(), to call when the form takes another
+     uploadRefusal({ res, words })           what to say under the file box of an upload the backend refused, or ''
    The controls the sections share (selects, time boxes, text areas, checkboxes, move up / down) are styled in
    admin.css. */
 'use strict';
@@ -283,6 +290,22 @@
     return wrong.length > 0;
   }
 
+  // how a message names one language of a text
+  const LANGS = { bg: 'на български', en: 'на английски' };
+  /**
+   * The `fields` entries (for showFieldErrors) of a text in both languages, by the names the backend gives it: `name`
+   * for the whole text, on its Bulgarian box, and `name.bg`, `name.en` for one language, each on its own box in `inputs`
+   * (a form's elements). `say` is the sentence for the whole text; `sayEach(lang)` the one for a language, `lang`
+   * being 'на български' or 'на английски'.
+   */
+  function bilingualFields({ inputs, name, say, sayEach }) {
+    return {
+      [name]: { input: inputs[`${name}.bg`], message: say },
+      [`${name}.bg`]: { input: inputs[`${name}.bg`], message: sayEach(LANGS.bg) },
+      [`${name}.en`]: { input: inputs[`${name}.en`], message: sayEach(LANGS.en) }
+    };
+  }
+
   /**
    * Ask before deleting: the question names `what` („Винилова вечер“ (05.12.2026)), and its safe answer, «Откажи», has
    * the focus. Resolves to true only when the admin answers «Изтрий».
@@ -310,6 +333,50 @@
     if (className) node.className = className;
     node.append(...children);
     return node;
+  }
+
+  /* ---------- a photo with its details (a Cocktail's photo, #41; a Special night's Banner, #47) ---------- */
+  /** The details with a photo, as one form upload: the details as JSON text, the file, and its alt text in both languages. */
+  function uploadBody({ details, file, alt }) {
+    const body = new FormData();
+    body.append('details', JSON.stringify(details));
+    body.append('file', file);
+    body.append('alt.bg', alt.bg);
+    body.append('alt.en', alt.en);
+    return body;
+  }
+
+  /**
+   * A photo's file box and its preview: `img` shows the file chosen in `input`, or else the photo the item in the form
+   * has (`current()`: its { path } as the backend gives it, or nothing). While there is neither, the preview's <figure>
+   * and `withPhoto` (what only a photo needs: its alt text) are hidden. Choosing a file shows it; returns show(), to
+   * call whenever the form takes another item.
+   */
+  function photoPreview({ input, img, current, withPhoto }) {
+    let chosenUrl = '';
+    function show() {
+      if (chosenUrl) { URL.revokeObjectURL(chosenUrl); chosenUrl = ''; }
+      const file = input.files[0];
+      if (file) chosenUrl = URL.createObjectURL(file);
+      const photo = current();
+      const src = chosenUrl || (photo ? `${BACKEND}/${photo.path}` : '');
+      if (src) img.src = src; else img.removeAttribute('src');
+      img.closest('figure').hidden = !src;
+      withPhoto.hidden = !src;   // the words for a photo, with the photo
+    }
+    input.addEventListener('change', show);
+    return show;
+  }
+
+  /**
+   * What to say under a photo's file box when the backend refused the upload itself (not a JPEG, PNG or WebP; over
+   * 10 MB), or '' for any other answer. `words` say it of the photo: { it: 'Снимката', smaller: 'по-малка' }.
+   */
+  function uploadRefusal({ res, words: { it, smaller } }) {
+    const code = codeOf(res);
+    if (code === 'UNSUPPORTED_PHOTO') return `${it} трябва да е JPEG, PNG или WebP.`;
+    if (code === 'PHOTO_TOO_LARGE') return `${it} е над 10 MB. Избери ${smaller}.`;
+    return '';
   }
 
   /* ---------- dates ---------- */
@@ -1159,12 +1226,8 @@
     const spiritLabel = value => (BASE_SPIRITS.find(([v]) => v === value) || [value, value])[1];
 
     // The backend names a wrong field by its path in the body (details[].field); the panel uses the same names
-    const LANGS = { bg: 'на български', en: 'на английски' };
-    const texts = ({ field, noun }) => ({
-      [field]: { input: ck[`${field}.bg`], message: `Напиши ${noun} на двата езика.` },
-      [`${field}.bg`]: { input: ck[`${field}.bg`], message: `Напиши ${noun} ${LANGS.bg}.` },
-      [`${field}.en`]: { input: ck[`${field}.en`], message: `Напиши ${noun} ${LANGS.en}.` }
-    });
+    const texts = ({ field, noun }) =>
+      bilingualFields({ inputs: ck, name: field, say: `Напиши ${noun} на двата езика.`, sayEach: lang => `Напиши ${noun} ${lang}.` });
     const PHOTO_ALT = 'Опиши снимката';
     const COCKTAIL_FIELDS = {
       name: { input: ck.name, message: 'Напиши името.' },
@@ -1178,9 +1241,7 @@
       price: { input: ck.price, message: 'Напиши цената в евро, например 8 или 8,50.' },
       position: { input: ck.position, message: 'Напиши мястото в реда: цяло число, 1 или повече.' },
       file: { input: ck.file, message: 'Избери снимка: JPEG, PNG или WebP, до 10 MB.' },
-      alt: { input: ck['alt.bg'], message: `${PHOTO_ALT} на двата езика.` },
-      'alt.bg': { input: ck['alt.bg'], message: `${PHOTO_ALT} ${LANGS.bg}.` },
-      'alt.en': { input: ck['alt.en'], message: `${PHOTO_ALT} ${LANGS.en}.` },
+      ...bilingualFields({ inputs: ck, name: 'alt', say: `${PHOTO_ALT} на двата езика.`, sayEach: lang => `${PHOTO_ALT} ${lang}.` }),
       featured: { input: ck.featured, message: 'Отметни или махни отметката.' },
       hidden: { input: ck.hidden, message: 'Отметни или махни отметката.' }
     };
@@ -1215,17 +1276,7 @@
     ck.slug.addEventListener('input', () => { slugTyped = ck.slug.value !== ''; });
 
     /* ---- the photo: the one chosen, or the one the cocktail has, shown as the site shows it ---- */
-    let chosenUrl = '';
-    function showPhoto() {
-      if (chosenUrl) { URL.revokeObjectURL(chosenUrl); chosenUrl = ''; }
-      const file = ck.file.files[0];
-      if (file) chosenUrl = URL.createObjectURL(file);
-      const src = chosenUrl || (editing && editing.photo ? `${BACKEND}/${editing.photo.path}` : '');
-      if (src) preview.src = src; else preview.removeAttribute('src');
-      preview.closest('figure').hidden = !src;
-      $('#ck-alt').hidden = !src;   // the words for a photo, with the photo
-    }
-    ck.file.addEventListener('change', showPhoto);
+    const showPhoto = photoPreview({ input: ck.file, img: preview, current: () => editing && editing.photo, withPhoto: $('#ck-alt') });
 
     /** Put the form in "change this cocktail" mode with what it holds, or back to an empty new one (null). */
     function showInForm(cocktail) {
@@ -1307,15 +1358,6 @@
       return { details, place, file, alt, toFix };
     }
 
-    /** The details with a photo, as one form upload: the details as JSON text, the file, and its alt text in both languages. */
-    function withPhoto({ details, file, alt }) {
-      const body = new FormData();
-      body.append('details', JSON.stringify(details));
-      body.append('file', file);
-      body.append('alt.bg', alt.bg);
-      body.append('alt.en', alt.en);
-      return body;
-    }
     const putDetails = ({ id, details }) => callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${encodeURIComponent(id)}`, body: details });
     // each cocktail of `order` (one kind's list) saved at its place there (savePositions); resolves to the call that
     // failed, or null
@@ -1340,7 +1382,7 @@
       const others = ofKind(typed.signature).filter(c => !editing || c.id !== editing.id);
       const at = Math.min(place, others.length + 1) - 1;
       const details = { ...typed, position: at + 1 };
-      const body = file ? withPhoto({ details, file, alt }) : details;
+      const body = file ? uploadBody({ details, file, alt }) : details;
       let added = false, kept = '';
       if (!editing) {
         const res = await callAsAdmin({ method: 'POST', path: '/admin/cocktails', body });
@@ -1375,8 +1417,8 @@
       if (code === 'VALIDATION_FAILED' && res.body.details && res.body.details.some(d => COCKTAIL_FIELDS[d.field])) return { fields: res.body.details.map(d => d.field) };
       if (code === 'DUPLICATE_SLUG') return { field: 'slug', message: 'Друг коктейл вече е с този адрес. Избери друг.' };
       if (code === 'SIGNATURE_WITHOUT_PHOTO') return { field: 'file', message: COCKTAIL_FIELDS.file.message };
-      if (code === 'UNSUPPORTED_PHOTO') return { field: 'file', message: 'Снимката трябва да е JPEG, PNG или WebP.' };
-      if (code === 'PHOTO_TOO_LARGE') return { field: 'file', message: 'Снимката е над 10 MB. Избери по-малка.' };
+      const refused = uploadRefusal({ res, words: { it: 'Снимката', smaller: 'по-малка' } });
+      if (refused) return { field: 'file', message: refused };
       if (code === 'COCKTAIL_NOT_FOUND') return { sentence: 'Този коктейл вече е изтрит. Написаното остава: можеш да го добавиш като нов.', gone: true };
       // the backend may have saved it before the time ran out: the list shows whether it did, and what was typed stays
       if (res.timedOut) return { sentence: NOT_SURE_SAVED };
@@ -1524,6 +1566,216 @@
     registerSection({ id: 'cocktails', load: loadCocktails, clear: clearCocktails });
   }
   // [/#41 cocktails]
+
+  // [#47 special nights] the Special nights section: each night's title, short text and Banner
+  {
+    /* GET /admin/special-nights lists every night, by its Bulgarian title:
+         [{ id, title: { bg, en }, shortText: { bg, en } | null, banner: { path, width, height, alt: { bg, en } } }]
+       A night always has its Banner. One form adds a night, or changes the one picked from the list, and every Save is
+       one call: a new night comes with its Banner, in one form upload; a change sends a new Banner the same way, or keeps
+       the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, alt }). «Дублирай» adds a
+       copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it. (Its menu, #48, and
+       switching it on, #49, come later.) */
+    const form = $('#night-form');
+    const field = form.elements;
+    const said = $('#nights-said');
+    const formErr = $('#night-form-err');
+
+    // The backend names a wrong field by its path in the body (details[].field); the panel uses the same names
+    const texts = text => bilingualFields({ inputs: field, ...text });
+    const NIGHT_FIELDS = {
+      ...texts({ name: 'title', say: 'Напиши заглавието на двата езика.', sayEach: lang => `Напиши заглавието ${lang}.` }),
+      // a short text is in both languages or in none: one alone can't be kept
+      ...texts({ name: 'shortText', say: 'Напиши краткия текст на двата езика, или изтрий и двата.', sayEach: lang => `Напиши краткия текст и ${lang}, или изтрий и двата.` }),
+      file: { input: field.file, message: 'Избери банер: JPEG, PNG или WebP, до 10 MB.' },
+      ...texts({ name: 'alt', say: 'Опиши банера на двата езика.', sayEach: lang => `Опиши банера ${lang}.` })
+    };
+    // how the shared upload messages say it of a Banner
+    const BANNER_WORDS = { it: 'Банерът', smaller: 'по-малък' };
+
+    // the night the form changes (null: the form adds a new one)
+    let editing = null;
+
+    /* ---- the Banner: the one chosen, or the one the night has, shown whole ---- */
+    const showBanner = photoPreview({ input: field.file, img: $('#sn-preview'), current: () => editing && editing.banner, withPhoto: $('#sn-alt') });
+
+    /** Put the form in "change this night" mode with what it holds, or back to an empty new one (null). */
+    function showInForm(night) {
+      editing = night;
+      clearMessages(form);
+      form.reset();
+      if (night) {
+        for (const lang of ['bg', 'en']) {
+          field[`title.${lang}`].value = night.title[lang];
+          field[`shortText.${lang}`].value = night.shortText ? night.shortText[lang] : '';
+          field[`alt.${lang}`].value = night.banner.alt[lang];
+        }
+      }
+      showBanner();
+      showFormMode();
+      if (night) {
+        form.scrollIntoView({ block: 'start' });
+        field['title.bg'].focus();
+      }
+    }
+
+    function showFormMode() {
+      $('#night-form-h').textContent = editing ? 'Промяна на специална вечер' : 'Нова специална вечер';
+      form.querySelector('[type="submit"]').textContent = editing ? 'Запази промените' : 'Добави вечерта';
+      form.querySelector('[data-cancel-edit]').hidden = !editing;
+    }
+
+    form.querySelector('[data-cancel-edit]').addEventListener('click', () => showInForm(null));
+
+    /**
+     * What the form holds, as the backend takes it: { details, file, alt }, and `toFix`, the fields the panel can see
+     * are wrong without asking the backend, by the backend's names, in the form's order, so the admin fixes everything
+     * in one pass. A new night needs its Banner chosen; one being changed has its own. A short text in one language
+     * only is never sent: it would have to be dropped or made up.
+     */
+    function readForm() {
+      const pair = name => ({ bg: field[`${name}.bg`].value.trim(), en: field[`${name}.en`].value.trim() });
+      const blank = ({ name, value }) => ['bg', 'en'].filter(lang => !value[lang]).map(lang => `${name}.${lang}`);
+      const title = pair('title'), shortText = pair('shortText'), alt = pair('alt');
+      const file = field.file.files[0] || null;
+      const hasBanner = Boolean(file || editing);
+      const halfText = Boolean(shortText.bg) !== Boolean(shortText.en);
+      const toFix = [
+        ...blank({ name: 'title', value: title }),
+        ...(halfText ? blank({ name: 'shortText', value: shortText }) : []),
+        ...(hasBanner ? blank({ name: 'alt', value: alt }) : ['file'])
+      ];
+      return { details: { title, shortText: shortText.bg ? shortText : null }, file, alt, toFix };
+    }
+
+    /** One call: a new night with its Banner; a change with a new Banner (a form upload) or with its own (JSON). */
+    function save({ details, file, alt }) {
+      if (!editing) return callAsAdmin({ method: 'POST', path: '/admin/special-nights', body: uploadBody({ details, file, alt }) });
+      const body = file ? uploadBody({ details, file, alt }) : { ...details, alt };
+      return callAsAdmin({ method: 'PUT', path: `/admin/special-nights/${encodeURIComponent(editing.id)}`, body });
+    }
+
+    /**
+     * Why a save didn't go through: the backend's names of the fields to mark ({ fields }), one field and what to say
+     * under it ({ field, message }), or a sentence for the whole form ({ sentence }, and gone: true when the night is
+     * deleted).
+     */
+    function whyNotSaved(res) {
+      const code = codeOf(res);
+      if (code === 'VALIDATION_FAILED' && res.body.details && res.body.details.some(d => NIGHT_FIELDS[d.field])) return { fields: res.body.details.map(d => d.field) };
+      const refused = uploadRefusal({ res, words: BANNER_WORDS });
+      if (refused) return { field: 'file', message: refused };
+      if (code === 'SPECIAL_NIGHT_NOT_FOUND') return { sentence: 'Тази вечер вече е изтрита. Написаното остава: можеш да я добавиш като нова, с банер.', gone: true };
+      // the backend may have saved it before the time ran out: the list shows whether it did, and what was typed stays
+      if (res.timedOut) return { sentence: NOT_SURE_SAVED };
+      return { sentence: `Не е запазено: ${failureReason(res.status)}` };
+    }
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      said.textContent = '';
+      clearMessages(form);
+      const typed = readForm();
+      if (typed.toFix.length) { showFieldErrors({ fields: NIGHT_FIELDS, names: typed.toFix }); return; }
+      const res = await busy({ form, work: () => save(typed) });
+      if (res.status === 200 || res.status === 201) {
+        said.textContent = editing ? 'Вечерта е запазена.' : 'Вечерта е добавена.';
+        showInForm(null);
+        loadNights();
+        return;
+      }
+      const why = whyNotSaved(res);
+      if (why.gone) {
+        // deleted meanwhile (another tab, another phone): what was typed can be added anew, with a Banner chosen
+        editing = null;
+        showFormMode();
+        showBanner();
+      }
+      if (why.fields) showFieldErrors({ fields: NIGHT_FIELDS, names: why.fields });
+      if (why.field) showFieldErrors({ fields: { [why.field]: { input: NIGHT_FIELDS[why.field].input, message: why.message } }, names: [why.field] });
+      formErr.textContent = why.sentence || '';
+      if (why.gone || res.timedOut) loadNights();
+    });
+
+    /* ---- the list ---- */
+    let duplicating = false;
+
+    /** A copy of `night`, added by the backend, its Banner a file of its own. Not twice at once: a double click adds one. */
+    async function duplicate(night) {
+      if (duplicating) return;
+      duplicating = true;
+      said.textContent = '';
+      const res = await callAsAdmin({ method: 'POST', path: `/admin/special-nights/${encodeURIComponent(night.id)}/duplicate` });
+      duplicating = false;
+      if (res.status === 201) said.textContent = `Копието е добавено: „${res.body.title.bg}“.`;
+      else if (codeOf(res) === 'SPECIAL_NIGHT_NOT_FOUND') said.textContent = 'Тази вечер вече е изтрита: няма какво да се дублира.';
+      else if (res.timedOut) said.textContent = 'Сървърът не отговори навреме и не е ясно дали копието е добавено. Провери в списъка, преди да опиташ пак.';
+      else said.textContent = `Не е дублирана: ${failureReason(res.status)}`;
+      // the list is rebuilt next, taking with it the button that had the focus: the keyboard goes on from the answer
+      said.focus();
+      loadNights();
+    }
+
+    async function deleteNight(night) {
+      if (!(await confirmDelete(`„${night.title.bg}“`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/special-nights/${encodeURIComponent(night.id)}` });
+      // SPECIAL_NIGHT_NOT_FOUND: it was already gone, which is what the admin wanted
+      if (res.status === 204 || codeOf(res) === 'SPECIAL_NIGHT_NOT_FOUND') {
+        said.textContent = 'Вечерта е изтрита.';
+        if (editing && editing.id === night.id) showInForm(null);
+      } else {
+        said.textContent = `Не е изтрита: ${failureReason(res.status)}`;
+      }
+      said.focus();
+      loadNights();
+    }
+
+    /** A night's row: its Banner, small, its title in both languages, and what can be done with it. */
+    function nightRow(night) {
+      // each button says which night it acts on, for a screen reader going from button to button
+      const which = ` „${night.title.bg}“`;
+      const thumbnail = Object.assign(el('img', 'ad-night-banner'), {
+        src: `${BACKEND}/${night.banner.path}`, alt: night.banner.alt.bg, width: night.banner.width, height: night.banner.height, decoding: 'async'
+      });
+      const en = el('span', 'ad-night-en', night.title.en);
+      en.lang = 'en';
+      return el('li', '',
+        thumbnail,
+        el('span', 'ad-night-title', el('span', '', night.title.bg), en),
+        el('span', 'ad-night-acts',
+          button({ label: 'Промени', screenReaderText: which, onClick: () => showInForm(night) }),
+          button({ label: 'Дублирай', screenReaderText: which, onClick: () => duplicate(night) }),
+          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteNight(night) })));
+    }
+
+    /** Fetch the nights and show them, in the backend's order. */
+    async function loadNights() {
+      const box = $('#night-lists');
+      box.setAttribute('aria-busy', 'true');
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/special-nights' });
+      box.removeAttribute('aria-busy');
+      const loaded = res.status === 200;
+      $('#nights-load-err').textContent = loaded ? '' : `Вечерите не се заредиха: ${failureReason(res.status)}`;
+      $('#nights-retry').hidden = loaded;
+      if (!loaded) return;
+      $('#night-list').replaceChildren(...res.body.map(nightRow));
+      $('#night-list-none').hidden = res.body.length > 0;
+    }
+
+    $('#nights-retry button').addEventListener('click', loadNights);
+
+    // Signing out: the form back to a new night, the list and the last answer gone
+    function clearNights() {
+      showInForm(null);
+      $('#night-list').replaceChildren();
+      $('#night-list-none').hidden = true;
+      said.textContent = '';
+    }
+
+    showBanner();
+    registerSection({ id: 'special-nights', load: loadNights, clear: clearNights });
+  }
+  // [/#47 special nights]
 
   /* ---------- start ---------- */
   showScreen(Boolean(session.get()));

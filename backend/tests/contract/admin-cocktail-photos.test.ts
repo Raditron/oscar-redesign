@@ -5,8 +5,6 @@
 // (DELETE …/photo is refused), and a Classic cocktail has none. The backend makes every upload ready for the site
 // (WebP, at most 1120 px wide, upright, with no EXIF or GPS data) and serves it to anyone at the photo's path, which
 // never changes content. A file no Cocktail uses any more goes.
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   addCocktail,
@@ -24,30 +22,8 @@ import {
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
 import { describeImage, phonePhoto, testImage } from '../support/images.ts';
-import { asAdmin, freshPhotosFolder, type TestApi } from '../support/test-backend.ts';
-
-/**
- * A backend whose photos folder the test can look into, an Admin's Authorization header for it, and what the backend
- * logs. `stuck(photo)` makes the photo's file one the disk won't remove: a folder in its place, which removing a file
- * refuses on every system, as a disk refusing (a file held open, no permission) would.
- */
-async function withPhotosFolder() {
-  const folder = freshPhotosFolder();
-  const logged: string[] = [];
-  const logger = { error: (message: string) => void logged.push(message) };
-  const { api, authorization } = await asAdmin({ env: { PHOTOS_DIR: folder }, logger });
-  const stuck = (photo: { path: string }) => {
-    rmSync(join(folder, fileOf(photo)));
-    mkdirSync(join(folder, fileOf(photo)));
-  };
-  return { api, authorization, filesInFolder: () => readdirSync(folder), stuck, logged };
-}
-
-/** The photo's file in the photos folder: GET /photos/<file> serves <file> from PHOTOS_DIR, under the same name. */
-const fileOf = (photo: { path: string }) => photo.path.replace(/^photos\//, '');
-
-/** GET the photo as a guest's browser does: from its path, with no token. */
-const fetchPhoto = (api: TestApi, photo: { path: string }) => api.get(`/${photo.path}`).buffer(true);
+import { fetchPhoto, fileOf, withPhotosFolder } from '../support/photos.ts';
+import { asAdmin } from '../support/test-backend.ts';
 
 /** The photo a Cocktail has, failing the test when it has none. */
 function photoOf(cocktail: AdminCocktail) {

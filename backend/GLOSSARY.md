@@ -80,9 +80,9 @@ How much a Cocktail holds, in whole millilitres: 280.
 _Avoid_: size, serving size (that belongs to a Category), ml (on its own)
 
 **Photo**:
-A Cocktail's picture, uploaded by an Admin and kept by the backend as a file in its photos folder: the file's name
+What an Admin uploads for the site to show, kept by the backend as a file in its photos folder: the file's name
 ("3f2a9c….webp"), its width and height in pixels, and its alt text. A Signature cocktail always has one, which can be
-replaced but never taken away; a Classic cocktail has none.
+replaced but never taken away; a Classic cocktail has none. A Special night's Banner is one too.
 _Avoid_: image, picture, image path (the site's own images before #42)
 
 **Alt text**:
@@ -118,6 +118,43 @@ _Avoid_: order, index, rank, sort order
 Said of a MenuItem or Cocktail that stays in the admin panel but is left off the public site, e.g. while it's out
 of stock.
 _Avoid_: disabled, inactive, deleted, archived
+
+## Special nights
+
+**Special night**:
+A themed night the bar runs, such as Halloween, New Year's Eve or a guest bartender: a title, an optional short
+text, a Banner and a menu of its own. An Admin makes as many as they like and keeps them until they delete them, to
+switch them On again another time. While one is On, its Banner and menu replace the regular menu on the menu page.
+It is not an Event.
+_Avoid_: event (that is the dated gig list), theme night, party, promotion
+
+**On**:
+Said of the one Special night guests see now. Only an Admin switches a night on and off, by hand; nothing is
+scheduled, and at most one is on at a time.
+_Avoid_: active, live, enabled, published, current
+
+**Banner**:
+A Special night's Photo, the same for both languages, shown whole under the menu page's header while the night is On.
+A Special night always has one, which can be replaced but never taken away; a copy of the night gets a copy of it, a
+file of its own.
+_Avoid_: header, cover, hero (that is the home page's), poster
+
+**Own group**:
+A group of lines a Special night's menu has of its own, shaped like a Category: a name in both languages, an
+optional Serving size, and lines like MenuItems (a name, an optional note, a price that may be unconfirmed, Hidden or
+not). It belongs to its night alone.
+_Avoid_: custom category, section (that is the regular menu's), group (on its own)
+
+**Pick**:
+A Cocktail or a whole Category of the regular menu that a Special night's menu shows as it is there, live: a change
+there shows on the night, one Hidden there is hidden on the night too, and one deleted there is dropped from every
+night that picked it.
+_Avoid_: selection, reference, link, copy (a Pick is never a copy)
+
+**Night price**:
+A price a picked Cocktail may carry on one Special night, as Money: guests see it in place of the Cocktail's own price,
+with nothing struck through. A picked Category always shows its own prices.
+_Avoid_: special price, discount, override, event price
 
 ## Events
 

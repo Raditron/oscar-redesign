@@ -1,19 +1,17 @@
 import { Router, type Request, type Response } from 'express';
 import type { CocktailInput, CocktailService } from '../../../application/cocktails/cocktail-service.ts';
+import { PhotoAltBody, PhotoUploadBody } from '../photos/photo-body.ts';
+import { readJsonOrUpload, readPhotoUpload } from '../photos/photo-upload.ts';
 import { parseBody } from '../validation.ts';
 import { CocktailBody, CocktailUploadBody } from './cocktail-body.ts';
 import { adminCocktailJson, publicCocktailJson } from './cocktail-json.ts';
-import { PhotoAltBody, PhotoUploadBody } from './photo-body.ts';
-import { readCocktailUpload, readPhotoUpload } from './photo-upload.ts';
 
 /**
  * A Cocktail as one Save of the admin form sends it: as JSON, its details alone; as a form upload, its details with a
  * photo (how a Signature cocktail comes, and how a Classic is made Signature).
  */
-async function readCocktail(request: Request, response: Response): Promise<CocktailInput> {
-  if (!request.is('multipart/form-data')) return { details: parseBody(CocktailBody, request.body), photo: null };
-  return parseBody(CocktailUploadBody, await readCocktailUpload(request, response));
-}
+const readCocktail = (request: Request, response: Response): Promise<CocktailInput> =>
+  readJsonOrUpload(request, response, { json: CocktailBody, upload: CocktailUploadBody });
 
 /**
  * Every route for Cocktails, for guests and for the admin panel. Each handler (a controller) does only HTTP: read the

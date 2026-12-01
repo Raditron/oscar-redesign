@@ -1,11 +1,11 @@
 import { DomainError } from '../shared/domain-error.ts';
 import type { LocalizedText } from '../shared/localized-text.ts';
 import type { Money } from '../shared/money.ts';
+import type { Photo } from '../shared/photo.ts';
 import type { Position } from '../shared/position.ts';
 import type { Slug } from '../shared/slug.ts';
 import type { AccentColour } from './accent-colour.ts';
 import type { BaseSpirit } from './base-spirit.ts';
-import type { Photo } from './photo.ts';
 import type { Volume } from './volume.ts';
 
 /** A Cocktail's name with nothing in it. */

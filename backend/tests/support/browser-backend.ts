@@ -39,7 +39,8 @@ const running: (() => unknown)[] = [];
 if (process.send) process.once('disconnect', () => void stop());
 
 const clock = new FixedClock(now);
-// Cocktails' photos, as the seed uploads them, go in a temp folder of its own, removed when it stops.
+// The photos (the Cocktails' the seed uploads, and any Banner a test uploads in the admin panel) go in a temp folder of
+// its own, removed when it stops.
 const photosDir = await mkdtemp(join(tmpdir(), 'oscar-photos-'));
 running.push(() => rm(photosDir, { recursive: true, force: true, maxRetries: 10 }));
 const mongo = await MongoMemoryServer.create({ instance: { dbPath: values['db-path'] } });

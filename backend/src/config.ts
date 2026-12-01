@@ -24,7 +24,10 @@ export interface Config {
   readonly cors: CorsOptions;
   /** How many reverse proxies stand between the internet and the backend, to find each client's own IP address. */
   readonly trustProxyHops: number;
-  /** The folder Cocktails' photos are kept in, as an absolute path. It must outlive deploys: see checkPhotosDir. */
+  /**
+   * The folder photos are kept in (Cocktails' photos, Special nights' Banners), as an absolute path. It must outlive
+   * deploys: see checkPhotosDir.
+   */
   readonly photosDir: string;
 }
 
