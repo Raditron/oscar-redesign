@@ -11,7 +11,8 @@ bar's things (ServiceNight, Money, Event, …) are defined in [GLOSSARY.md](GLOS
 
 ## Running it
 
-Needs Node 22.13 or newer. Everything happens in this folder. The site's browser suite at the repo root runs this
+Needs Node 22, 22.13 or newer (`engines` in `package.json`; the host installs the newest 22.x). Everything happens in
+this folder. The site's browser suite at the repo root runs this
 backend too (`tests/support/browser-backend.ts`), so it needs these dependencies installed; the site package
 (`npm run package` at the root) ships nothing from here.
 
@@ -36,6 +37,62 @@ The backend's own configuration, the env config, comes from environment variable
 every variable at startup and refuses to start, naming each one that is missing or malformed. It needs no folder of
 its own: everything it keeps, the photos included, is in the database (see "Photos" below). ("Settings" on its own
 is never used for this: it would be mistaken for VenueSettings, the bar's details that the admin panel edits.)
+
+## Deploying it: Northflank (#53)
+
+The backend runs on [Northflank](https://northflank.com) as one always-on service. Northflank builds it from this
+folder with a buildpack: there is no Dockerfile. Every push to `main` builds it and deploys it again. The site is not
+part of this: it stays on the bar's own host, and only `js/config.js` there holds this service's address.
+
+Two files in this folder are for the host:
+
+- **`Procfile`**: `web: node --enable-source-maps dist/main.js`, the command the service runs. It is `node` itself,
+  not `npm start`, so the host's stop signal reaches the backend, which then finishes the requests in flight and
+  closes the database connection (`main.ts`). It also skips `.env`, which the host never has.
+- **`package.json`**: `engines` pins Node 22, which the tests run on. Without the pin, the buildpack would install the
+  newest Node there is.
+
+The buildpack installs the dependencies from `package-lock.json` (sharp's Linux build among them), runs
+`npm run build` (`src/` → `dist/`), then starts the `Procfile`'s command.
+
+### Setting it up, once
+
+1. **Let Northflank into MongoDB Atlas.** A Northflank service connects from shared addresses that change, so in
+   Atlas, under Network Access, allow access from anywhere (`0.0.0.0/0`). The database's own user and password
+   still guard it. To allow one address only, Northflank sells a fixed one ("Dedicated egress IP"): list that
+   instead.
+2. **A secret group** in the Northflank project, holding the runtime variables (each is described in
+   [.env.example](.env.example)):
+
+   | Variable | Value |
+   |---|---|
+   | `PORT` | `8080`, the port in step 3 |
+   | `MONGODB_URI` | the Atlas connection string, naming the database. Local runs use the same database, so whatever is changed while testing locally changes the live site. |
+   | `JWT_SECRET` | a new one, not the local one: `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"` |
+   | `ADMIN_PASSWORD_HASH` | the hash, pasted as it is, without the quotes `.env` needs around it |
+   | `CORS_ORIGINS` | `https://oscarclubsofia.com`, and also `https://www.oscarclubsofia.com` if the site answers there too, separated by a comma |
+   | `CORS_ALLOW_LOCALHOST` | `false` |
+   | `TRUST_PROXY_HOPS` | `1`: Northflank's load balancer is the one proxy in front, and it adds each visitor's own address to the end of `X-Forwarded-For` (see "Admin access" below) |
+
+3. **A combined service** (it builds and deploys in one):
+   - Repository `Raditron/oscar-redesign`, branch `main`, with building and deploying on every push switched on.
+   - Build type **Buildpack**, with the default Heroku builder (if it fails there, `heroku/builder:24`). Build
+     context **`/backend`**.
+   - Build argument `MONGOMS_DISABLE_POSTINSTALL=1`. It stops mongodb-memory-server, a test-only package, from
+     downloading a MongoDB server for the tests on every build. It is not a secret.
+   - One port: `8080`, HTTP, public. Northflank gives it an https address.
+   - Health checks: **readiness**, HTTP `GET /health` on port 8080. **Liveness**, TCP on port 8080. `/health` asks
+     the database too: as a liveness check, a short Atlas outage would restart a backend that is fine.
+   - One instance. Failed logins are counted in memory, so each copy would keep its own count (see "Admin access"
+     below). At least 512 MB of memory: sharp resizes uploads of up to 10 MB in memory.
+4. **Check it.** The build log says `Mongodb-Memory-Server* postinstall skipped`. The service's log says
+   `Oscar backend listening on port 8080`. `<address>/health` answers 200 `{"status":"ok",…}`, and a photo
+   (`<address>/photos/<file>`, from `GET <address>/public/cocktails`) answers 200 `image/webp`.
+5. **Point the site at it.** Put the address in `js/config.js` (no trailing slash), then package the site and send it
+   to the bar (the repo's README, "Hand-off").
+
+The admin password is the hash in the secret group. To change it, make a new hash (`npm run hash-password`), put it in
+the secret group, and restart the service: that also signs every admin out.
 
 ## The layers
 

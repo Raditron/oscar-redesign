@@ -5,7 +5,7 @@
   "description": "The Oscar Club content API: menu, events, hours and contacts. Deployed separately from the static site.",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.13.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
