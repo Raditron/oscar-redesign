@@ -232,7 +232,8 @@ URL answering with its original bytes while the four pages become the new ones.
 ## Hand-off
 
 Before packaging for the bar, set the backend's address in `js/config.js` (the package is a copy of the working
-tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. Shipped empty, the site works, but the gig
+tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. The backend runs on Northflank: its
+address, and how it is set up, are in "Deploying it" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md). Shipped empty, the site works, but the gig
 list, the cocktails, the menu, the hours and the contacts say they aren't available.
 
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
