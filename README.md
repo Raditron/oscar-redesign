@@ -212,8 +212,9 @@ Deletes `dist/` and builds it again from scratch:
 
 ```
 dist/oscarclubsofia.com/       the upload: exactly the files that go on the server, at their server paths
-dist/README-handoff.html       the hand-off note (from docs/handoff.html), next to the folder, not inside it
-dist/oscarclubsofia.com.zip    both of the above in one file, to send to the bar
+dist/oscarclubsofia.com.zip    the same files at the same paths, with no folder around them: extracted straight
+                               into the site's main folder on the server
+dist/README-handoff.html       the hand-off note (from docs/handoff.html), next to the folder and the zip, never in them
 ```
 
 `tools/package.js` follows references instead of using a list: it starts from the four pages and the admin panel
@@ -224,7 +225,7 @@ and JSON-LD), then everything those files reference. An image nobody references 
 outside the site's files, stops the build. The zip is written with Node's own zlib, so no zip tool is needed on any OS.
 
 The package test checks that the folder holds only site files and nothing from the dev side, that every shipped file
-is referenced and every reference resolves, that the zip matches the folder byte for byte, and, using the stand-in
+is referenced and every reference resolves, that the zip matches the folder byte for byte with no folder around the files, and, using the stand-in
 for the old site in `tests/fixtures/old-site/`, that uploading the folder over the old site leaves every old asset
 URL answering with its original bytes while the four pages become the new ones.
 
@@ -243,8 +244,8 @@ Whoever hosts the backend: the cocktail photos and the special nights' banners a
 A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over once with
 `npm run migrate-photos -- --from <that folder>`. See "Photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
-Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (source: `docs/handoff.html`) says,
-in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
+Send `dist/oscarclubsofia.com.zip` and `dist/README-handoff.html` beside it to the bar. The note (source:
+`docs/handoff.html`) says, in Bulgarian and English: what to upload (the zip's contents into the site's main folder,
 overwriting), that `js/config.js` already holds the backend's address and must not be changed, what must not be deleted on the server, three
 checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
 nights' banners are kept (in the backend's database, backed up with it), the open items (NX0 partnership terms,

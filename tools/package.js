@@ -4,8 +4,10 @@
 //
 // dist/ is deleted and rebuilt from scratch every run:
 //   dist/oscarclubsofia.com/       exactly the files that go on the server, at the paths they have there
-//   dist/README-handoff.html       the hand-off note for the client (from docs/handoff.html), NEXT TO the folder
-//   dist/oscarclubsofia.com.zip    both of the above, to send in one file
+//   dist/oscarclubsofia.com.zip    the same files at the same paths, with NO folder around them: it is extracted
+//                                  straight into the site's main folder on the server (index.html at its top)
+//   dist/README-handoff.html       the hand-off note for the client (from docs/handoff.html), NEXT TO the zip and
+//                                  the folder, never in them: it doesn't go on the server
 //
 // What ships is found by following references, not by a list: start from the four pages and the admin panel
 // (admin/index.html), follow every file they reference (src, href, srcset, url(), and absolute
@@ -183,16 +185,17 @@ function build({ out = path.join(REPO, 'dist'), log = () => {} } = {}) {
   const notePath = path.join(out, NOTE_OUT);
   fs.copyFileSync(note, notePath);
 
-  // zip: the note at the top, then the folder with every subfolder entry before its files
-  const entries = [{ name: NOTE_OUT, data: fs.readFileSync(notePath) }];
+  // zip: the site's files at their server paths, every subfolder entry before its files. No folder around them and
+  // no note, so extracting it into the site's main folder puts each file where it goes
+  const entries = [];
   const seen = new Set();
   for (const rel of list) {
-    const parts = `${SITE_DIR}/${rel}`.split('/');
+    const parts = rel.split('/');
     for (let i = 1; i < parts.length; i++) {
       const d = `${parts.slice(0, i).join('/')}/`;
       if (!seen.has(d)) { seen.add(d); entries.push({ name: d }); }
     }
-    entries.push({ name: `${SITE_DIR}/${rel}`, data: fs.readFileSync(path.join(siteDir, rel)) });
+    entries.push({ name: rel, data: fs.readFileSync(path.join(siteDir, rel)) });
   }
   const zipPath = path.join(out, `${SITE_DIR}.zip`);
   fs.writeFileSync(zipPath, zip(entries));
