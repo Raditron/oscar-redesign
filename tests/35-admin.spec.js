@@ -4,8 +4,6 @@
 //
 // Every test that adds content, moves the clock or spends the login rate limit runs against a backend of its own
 // (the privateBackend fixture, tests/backend.js), so it never disturbs the tests running beside it.
-const { execFileSync } = require('node:child_process');
-const path = require('node:path');
 const { test, expect, closedBackendUrl, sharedBackendUrl } = require('./backend');
 const { ADMIN_PASSWORD } = require('../backend/tests/support/valid-env.ts');
 const H = require('./helpers');
@@ -432,11 +430,11 @@ test.describe('accessible and usable at phone width', () => {
 });
 
 test.describe('when the backend can\'t be reached', () => {
-  test('with no backend address in js/config.js (as committed), the sign-in screen says where it goes, and asks nothing of anyone', async ({ page }) => {
+  // An empty address, never the committed one: that names the live backend (#53), which the suite never signs in to.
+  test('with no backend address in js/config.js (an empty one), the sign-in screen says where it goes, and asks nothing of anyone', async ({ page }) => {
     const fetched = [];
     page.on('request', req => { if (['fetch', 'xhr'].includes(req.resourceType())) fetched.push(req.url()); });
-    const committed = execFileSync('git', ['show', 'HEAD:js/config.js'], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8' });
-    await page.route('**/js/config.js', route => route.fulfill({ contentType: 'text/javascript', body: committed }));
+    await page.route('**/js/config.js', route => route.fulfill({ contentType: 'text/javascript', body: "window.OC_BACKEND = '';" }));
     await H.openPage(page, ADMIN, { backend: null });
     await expect(signInForm(page).getByRole('alert')).toHaveText('Панелът не знае адреса на сървъра: той се записва в js/config.js.');
     await H.signIn({ page, password: 'anything' });

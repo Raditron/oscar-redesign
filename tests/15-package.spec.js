@@ -163,6 +163,20 @@ test.describe('the upload folder', () => {
   });
 });
 
+test.describe('the backend address the upload ships (npm run package)', () => {
+  test('is taken only when it is an https address other than this machine, with nothing after the host', () => {
+    const config = address => `/* … */\nwindow.OC_BACKEND = '${address}';\n`;
+    expect(PKG.liveBackendAddress(config('https://site--oscar-backend--79gq9g7krjcc.code.run'))).toBe('https://site--oscar-backend--79gq9g7krjcc.code.run');
+    expect(PKG.liveBackendAddress(config('https://api.example.com/')), 'a trailing slash is dropped').toBe('https://api.example.com');
+    for (const [address, why] of [
+      ['', /names no backend/], ['http://api.example.com', /not https/], ['http://localhost:3000', /not https/],
+      ['https://localhost:3000', /this machine/], ['https://127.0.0.1', /this machine/], ['https://[::1]:3000', /this machine/],
+      ['https://api.example.com/v1', /more than scheme and host/], ['nonsense', /not an address/],
+    ]) expect(() => PKG.liveBackendAddress(config(address)), address || '(empty)').toThrow(why);
+    expect(() => PKG.liveBackendAddress('// nothing set\n'), 'no assignment').toThrow(/sets no window\.OC_BACKEND/);
+  });
+});
+
 test.describe('the hand-off note', () => {
   test('sits next to the upload folder (never inside it) and is the note from the repo', async () => {
     const note = path.join(out, PKG.NOTE_OUT);

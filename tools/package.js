@@ -205,8 +205,33 @@ function build({ out = path.join(REPO, 'dist'), log = () => {} } = {}) {
   return { siteDir, notePath, zipPath, files: list };
 }
 
-module.exports = { build, crawl, referencesIn, resolveReference, zip, unzip, PAGES, ADMIN_PAGE, SITE_DIR, NOTE_OUT, NOTE_SRC, HOST };
+/**
+ * The backend address js/config.js holds (its text given), if it is one the live site can use: https, a host other than
+ * this machine, nothing after the host. Throws, saying why, for anything else: empty, http://, localhost, 127.0.0.1, a
+ * path. A working copy pointed at a local backend to try the site must never become the upload.
+ */
+function liveBackendAddress(configText) {
+  const set = /^\s*window\.OC_BACKEND\s*=\s*(['"])(.*?)\1\s*;?\s*$/m.exec(configText);
+  const refuse = why => { throw new Error(`js/config.js ${why}: the upload must name the live backend (an https address, see backend/ARCHITECTURE.md, "Deploying it").`); };
+  if (!set) refuse('sets no window.OC_BACKEND');
+  const address = set[2];
+  if (address === '') refuse('names no backend');
+  let url;
+  try { url = new URL(address); } catch { refuse(`has "${address}", which is not an address`); }
+  if (url.protocol !== 'https:') refuse(`has "${address}", which is not https`);
+  if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/i.test(url.hostname) || /\.localhost$/i.test(url.hostname)) refuse(`has "${address}", this machine`);
+  if (url.origin !== address.replace(/\/+$/, '')) refuse(`has "${address}", with more than scheme and host`);
+  return url.origin;
+}
 
+module.exports = { build, crawl, referencesIn, resolveReference, zip, unzip, liveBackendAddress, PAGES, ADMIN_PAGE, SITE_DIR, NOTE_OUT, NOTE_SRC, HOST };
+
+// `npm run package`, the upload for the bar: refused unless js/config.js names the live backend. build() itself
+// doesn't check, so the suite can package a working copy pointed at a local backend (tools/test-dist.js).
 if (require.main === module) {
-  try { build({ log: s => console.log(s) }); } catch (e) { console.error(e.message); process.exit(1); }
+  try {
+    const backend = liveBackendAddress(fs.readFileSync(path.join(REPO, 'js/config.js'), 'utf8'));
+    build({ log: s => console.log(s) });
+    console.log(`backend: ${backend}`);
+  } catch (e) { console.error(e.message); process.exit(1); }
 }

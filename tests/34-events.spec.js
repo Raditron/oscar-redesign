@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test, expect, closedBackendUrl, sharedBackendUrl, suiteTime } = require('./backend');
 const H = require('./helpers');
+const { liveBackendAddress } = require('../tools/package.js');
 
 const T = {
   bg: { music: 'В събота често има DJ.', unavailable: 'Програмата не е достъпна в момента. Маса запазваш на +359 899 666 633.' },
@@ -109,12 +110,32 @@ test('an address written with a slash at the end works the same', async ({ page 
 const serveConfig = (page, body) => page.route('**/js/config.js', route => route.fulfill({ contentType: 'text/javascript', body }));
 const committed = file => execFileSync('git', ['show', `HEAD:${file}`], { cwd: path.resolve(__dirname, '..'), encoding: 'utf8' });
 
-test.describe('js/config.js as committed: no backend address', () => {
+test.describe('js/config.js as committed: the live backend (#53)', () => {
+  test('names an https address that `npm run package` accepts, never this machine', () => {
+    expect(liveBackendAddress(committed('js/config.js'))).toMatch(/^https:\/\/[^/]+$/);
+  });
+
+  for (const lang of ['bg', 'en']) {
+    // The suite never calls the live backend: each request to it is recorded and stopped, so the part says it isn't
+    // available, as it does whenever the backend can't be reached.
+    test(`${lang.toUpperCase()}: the page asks that address for its content`, async ({ page }) => {
+      const live = liveBackendAddress(committed('js/config.js'));
+      const asked = [];
+      await page.route(`${live}/**`, route => { asked.push(new URL(route.request().url()).pathname); return route.abort(); });
+      await serveConfig(page, committed('js/config.js'));
+      await H.openPage(page, H.page(lang, 'home').path, { backend: null });
+      await expectUnavailable(musicSection(page, lang), lang);
+      expect(asked, 'asked of the live backend').toContain('/public/events');
+    });
+  }
+});
+
+test.describe('js/config.js empty: no backend address', () => {
   for (const lang of ['bg', 'en']) {
     test(`${lang.toUpperCase()}: the note shows, and the page asks nothing of anyone`, async ({ page }) => {
       const fetched = [];
       page.on('request', req => { if (['fetch', 'xhr'].includes(req.resourceType())) fetched.push(req.url()); });
-      await serveConfig(page, committed('js/config.js'));
+      await serveConfig(page, "window.OC_BACKEND = '';");
       await H.openPage(page, H.page(lang, 'home').path, { backend: null });
       await expectUnavailable(musicSection(page, lang), lang);
       expect(fetched, 'content asked for').toEqual([]);
