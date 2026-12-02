@@ -54,8 +54,8 @@ opened anywhere else, a session that has ended), for a night that has been delet
 or the night can't be drawn, `preview` is ignored and the
 page shows what guests see.
 
-`js/config.js` holds the backend's address. It is committed empty, which the site survives (below): set it before
-uploading (see Hand-off).
+`js/config.js` holds the backend's address: the live one on Northflank, committed (#53). Were it empty, the site would
+survive it (below); `npm run package` refuses to build the upload unless it is an https address other than localhost.
 
 ### The admin panel
 
@@ -109,7 +109,7 @@ en/index.html              Home, English     https://oscarclubsofia.com/en/
 mainmenu/index.html        Menu, Bulgarian   https://oscarclubsofia.com/mainmenu/
 en/mainmenu/index.html     Menu, English     https://oscarclubsofia.com/en/mainmenu/
 css/styles.css             the one stylesheet
-js/config.js               the backend's address (committed empty; set it before uploading)
+js/config.js               the backend's address (the live one, committed; a local one is never committed)
 js/main.js                 the one behaviour script, which also fetches the backend's content (documented at the top)
 admin/                     the admin panel (index.html, admin.css, admin.js): unlinked, noindex
 assets/fonts/              self-hosted WOFF2 subsets (Poiret One, Cormorant italic, Onest) + their OFL licences
@@ -146,9 +146,10 @@ npm run serve              # http://localhost:4173/index.html, this machine only
 
 Add `?now=YYYY-MM-DDTHH:MM` to set the clock in Sofia time, e.g. `/index.html?now=2026-11-20T01:30`.
 
-With `js/config.js` empty, the gig list, the cocktails, the menu, the hours and the contacts say they aren't available.
-To see them filled, run
-a backend and put its address in `js/config.js` (don't commit it). The quickest is the one the test suite runs: the
+Served from this machine, the pages ask the live backend named in `js/config.js`, which answers only pages on
+oscarclubsofia.com (its CORS_ORIGINS): so the gig list, the cocktails, the menu, the hours and the contacts say they
+aren't available, as they do when `js/config.js` is empty. To see them filled, run a backend here and put its address
+in `js/config.js` instead (don't commit it; `npm run package` refuses it). The quickest is the one the test suite runs: the
 backend on an in-memory database filled by the seed, its clock stopped at `--now`, which decides which events are
 upcoming. The seed's two events are 31 October and 7 November 2026, so a moment before them lists both. It prints
 its address:
@@ -211,8 +212,9 @@ Deletes `dist/` and builds it again from scratch:
 
 ```
 dist/oscarclubsofia.com/       the upload: exactly the files that go on the server, at their server paths
-dist/README-handoff.html       the hand-off note (from docs/handoff.html), next to the folder, not inside it
-dist/oscarclubsofia.com.zip    both of the above in one file, to send to the bar
+dist/oscarclubsofia.com.zip    the same files at the same paths, with no folder around them: extracted straight
+                               into the site's main folder on the server
+dist/README-handoff.html       the hand-off note (from docs/handoff.html), next to the folder and the zip, never in them
 ```
 
 `tools/package.js` follows references instead of using a list: it starts from the four pages and the admin panel
@@ -223,7 +225,7 @@ and JSON-LD), then everything those files reference. An image nobody references 
 outside the site's files, stops the build. The zip is written with Node's own zlib, so no zip tool is needed on any OS.
 
 The package test checks that the folder holds only site files and nothing from the dev side, that every shipped file
-is referenced and every reference resolves, that the zip matches the folder byte for byte, and, using the stand-in
+is referenced and every reference resolves, that the zip matches the folder byte for byte with no folder around the files, and, using the stand-in
 for the old site in `tests/fixtures/old-site/`, that uploading the folder over the old site leaves every old asset
 URL answering with its original bytes while the four pages become the new ones.
 
@@ -231,19 +233,20 @@ URL answering with its original bytes while the four pages become the new ones.
 
 ## Hand-off
 
-Before packaging for the bar, set the backend's address in `js/config.js` (the package is a copy of the working
-tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. The backend runs on Northflank: its
-address, and how it is set up, are in "Deploying it" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md). Shipped empty, the site works, but the gig
-list, the cocktails, the menu, the hours and the contacts say they aren't available.
+`js/config.js` holds the live backend's address, committed. The package is a copy of the working tree, so package
+from a working copy that hasn't changed it: `npm run package` refuses an empty, `http://` or localhost address. The
+backend's `CORS_ORIGINS` must list the site's address (it lists `https://oscarclubsofia.com` and
+`https://www.oscarclubsofia.com`). The backend runs on Northflank: how it is set up is in "Deploying it" in
+[backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
 (the `photos` collection), so backing up the database backs them up too, and the backend needs no disk of its own.
 A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over once with
 `npm run migrate-photos -- --from <that folder>`. See "Photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
-Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (source: `docs/handoff.html`) says,
-in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
-overwriting), that `js/config.js` must hold the backend's address, what must not be deleted on the server, three
+Send `dist/oscarclubsofia.com.zip` and `dist/README-handoff.html` beside it to the bar. The note (source:
+`docs/handoff.html`) says, in Bulgarian and English: what to upload (the zip's contents into the site's main folder,
+overwriting), that `js/config.js` already holds the backend's address and must not be changed, what must not be deleted on the server, three
 checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
 nights' banners are kept (in the backend's database, backed up with it), the open items (NX0 partnership terms,
 founder's name, rating snapshot, any drinks left out of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the

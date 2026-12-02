@@ -1,5 +1,6 @@
-// #15 The upload: what goes on the server and what doesn't, that the package is complete on its own, the zip and the
-// hand-off note beside it, and that uploading it over the old site keeps every old asset URL answering.
+// #15 The upload: what goes on the server and what doesn't, that the package is complete on its own, the zip (the
+// files at their server paths, nothing around them) and the hand-off note beside it, and that uploading it over the
+// old site keeps every old asset URL answering.
 //
 // `npm test` builds the package into a temp folder for this spec. `npm run test:dist` sets SITE_ROOT to
 // dist/oscarclubsofia.com, and this spec checks that build (and the rest of the suite runs against it).
@@ -148,25 +149,49 @@ test.describe('the upload folder', () => {
     } finally { await srv.close(); }
   });
 
-  test('the zip holds the folder and the hand-off note beside it, byte for byte', async () => {
+  // The zip is extracted straight into the site's main folder on the server: a folder around the files would put the
+  // site one level too deep, and the note would end up on the server.
+  test('the zip holds the folder\'s files at their server paths, with no folder around them and no note, byte for byte', async () => {
     const zipPath = path.join(out, `${PKG.SITE_DIR}.zip`);
     expect(fs.existsSync(zipPath), 'the zip is built').toBe(true);
     const entries = PKG.unzip(fs.readFileSync(zipPath));
     const zipped = entries.filter(e => e.data).map(e => e.name).sort();
-    expect(zipped).toEqual([PKG.NOTE_OUT, ...files.map(f => `${PKG.SITE_DIR}/${f}`)].sort());
+    expect(zipped).toEqual([...files].sort());
+    expect([...new Set(entries.map(e => e.name.split('/')[0] + (e.name.includes('/') ? '/' : '')))].sort(), 'what extracting puts in the main folder')
+      .toEqual(['admin/', 'assets/', 'css/', 'en/', 'index.html', 'js/', 'mainmenu/']);
     for (const e of entries.filter(x => x.data)) {
-      const disk = e.name === PKG.NOTE_OUT ? path.join(out, PKG.NOTE_OUT) : path.join(out, e.name);
-      expect(e.data.equals(fs.readFileSync(disk)), `${e.name} unzips to the same bytes`).toBe(true);
+      expect(e.data.equals(fs.readFileSync(path.join(site, e.name))), `${e.name} unzips to the same bytes`).toBe(true);
+    }
+    // every folder's entry comes before its files, so every tool makes the folder before writing into it
+    const names = entries.map(e => e.name);
+    for (const [i, name] of names.entries()) {
+      const parent = name.replace(/[^/]+\/?$/, '');
+      if (parent) expect(names.indexOf(parent), `${parent} before ${name}`).toBeLessThan(i);
     }
     // plain ASCII names unzip the same with every tool (Windows Explorer, macOS Archive Utility, unzip)
     expect(entries.map(e => e.name).filter(n => /[^\x20-\x7e]/.test(n)), 'non-ASCII names').toEqual([]);
   });
 });
 
+test.describe('the backend address the upload ships (npm run package)', () => {
+  test('is taken only when it is an https address other than this machine, with nothing after the host', () => {
+    const config = address => `/* … */\nwindow.OC_BACKEND = '${address}';\n`;
+    expect(PKG.liveBackendAddress(config('https://site--oscar-backend--79gq9g7krjcc.code.run'))).toBe('https://site--oscar-backend--79gq9g7krjcc.code.run');
+    expect(PKG.liveBackendAddress(config('https://api.example.com/')), 'a trailing slash is dropped').toBe('https://api.example.com');
+    for (const [address, why] of [
+      ['', /names no backend/], ['http://api.example.com', /not https/], ['http://localhost:3000', /not https/],
+      ['https://localhost:3000', /this machine/], ['https://127.0.0.1', /this machine/], ['https://[::1]:3000', /this machine/],
+      ['https://api.example.com/v1', /more than scheme and host/], ['nonsense', /not an address/],
+    ]) expect(() => PKG.liveBackendAddress(config(address)), address || '(empty)').toThrow(why);
+    expect(() => PKG.liveBackendAddress('// nothing set\n'), 'no assignment').toThrow(/sets no window\.OC_BACKEND/);
+  });
+});
+
 test.describe('the hand-off note', () => {
-  test('sits next to the upload folder (never inside it) and is the note from the repo', async () => {
+  test('sits next to the upload folder and the zip (never inside them) and is the note from the repo', async () => {
     const note = path.join(out, PKG.NOTE_OUT);
     expect(fs.existsSync(note), `${PKG.NOTE_OUT} next to the folder`).toBe(true);
+    expect(PKG.unzip(fs.readFileSync(path.join(out, `${PKG.SITE_DIR}.zip`))).map(e => e.name).filter(n => /handoff|README/i.test(n)), 'no note inside the zip').toEqual([]);
     expect(files.filter(f => /handoff|README/i.test(f)), 'no note inside the upload').toEqual([]);
     expect(fs.readFileSync(note).equals(fs.readFileSync(path.join(REPO, PKG.NOTE_SRC)))).toBe(true);
   });

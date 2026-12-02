@@ -4,8 +4,10 @@
 //
 // dist/ is deleted and rebuilt from scratch every run:
 //   dist/oscarclubsofia.com/       exactly the files that go on the server, at the paths they have there
-//   dist/README-handoff.html       the hand-off note for the client (from docs/handoff.html), NEXT TO the folder
-//   dist/oscarclubsofia.com.zip    both of the above, to send in one file
+//   dist/oscarclubsofia.com.zip    the same files at the same paths, with NO folder around them: it is extracted
+//                                  straight into the site's main folder on the server (index.html at its top)
+//   dist/README-handoff.html       the hand-off note for the client (from docs/handoff.html), NEXT TO the zip and
+//                                  the folder, never in them: it doesn't go on the server
 //
 // What ships is found by following references, not by a list: start from the four pages and the admin panel
 // (admin/index.html), follow every file they reference (src, href, srcset, url(), and absolute
@@ -183,16 +185,17 @@ function build({ out = path.join(REPO, 'dist'), log = () => {} } = {}) {
   const notePath = path.join(out, NOTE_OUT);
   fs.copyFileSync(note, notePath);
 
-  // zip: the note at the top, then the folder with every subfolder entry before its files
-  const entries = [{ name: NOTE_OUT, data: fs.readFileSync(notePath) }];
+  // zip: the site's files at their server paths, every subfolder entry before its files. No folder around them and
+  // no note, so extracting it into the site's main folder puts each file where it goes
+  const entries = [];
   const seen = new Set();
   for (const rel of list) {
-    const parts = `${SITE_DIR}/${rel}`.split('/');
+    const parts = rel.split('/');
     for (let i = 1; i < parts.length; i++) {
       const d = `${parts.slice(0, i).join('/')}/`;
       if (!seen.has(d)) { seen.add(d); entries.push({ name: d }); }
     }
-    entries.push({ name: `${SITE_DIR}/${rel}`, data: fs.readFileSync(path.join(siteDir, rel)) });
+    entries.push({ name: rel, data: fs.readFileSync(path.join(siteDir, rel)) });
   }
   const zipPath = path.join(out, `${SITE_DIR}.zip`);
   fs.writeFileSync(zipPath, zip(entries));
@@ -205,8 +208,33 @@ function build({ out = path.join(REPO, 'dist'), log = () => {} } = {}) {
   return { siteDir, notePath, zipPath, files: list };
 }
 
-module.exports = { build, crawl, referencesIn, resolveReference, zip, unzip, PAGES, ADMIN_PAGE, SITE_DIR, NOTE_OUT, NOTE_SRC, HOST };
+/**
+ * The backend address js/config.js holds (its text given), if it is one the live site can use: https, a host other than
+ * this machine, nothing after the host. Throws, saying why, for anything else: empty, http://, localhost, 127.0.0.1, a
+ * path. A working copy pointed at a local backend to try the site must never become the upload.
+ */
+function liveBackendAddress(configText) {
+  const set = /^\s*window\.OC_BACKEND\s*=\s*(['"])(.*?)\1\s*;?\s*$/m.exec(configText);
+  const refuse = why => { throw new Error(`js/config.js ${why}: the upload must name the live backend (an https address, see backend/ARCHITECTURE.md, "Deploying it").`); };
+  if (!set) refuse('sets no window.OC_BACKEND');
+  const address = set[2];
+  if (address === '') refuse('names no backend');
+  let url;
+  try { url = new URL(address); } catch { refuse(`has "${address}", which is not an address`); }
+  if (url.protocol !== 'https:') refuse(`has "${address}", which is not https`);
+  if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/i.test(url.hostname) || /\.localhost$/i.test(url.hostname)) refuse(`has "${address}", this machine`);
+  if (url.origin !== address.replace(/\/+$/, '')) refuse(`has "${address}", with more than scheme and host`);
+  return url.origin;
+}
 
+module.exports = { build, crawl, referencesIn, resolveReference, zip, unzip, liveBackendAddress, PAGES, ADMIN_PAGE, SITE_DIR, NOTE_OUT, NOTE_SRC, HOST };
+
+// `npm run package`, the upload for the bar: refused unless js/config.js names the live backend. build() itself
+// doesn't check, so the suite can package a working copy pointed at a local backend (tools/test-dist.js).
 if (require.main === module) {
-  try { build({ log: s => console.log(s) }); } catch (e) { console.error(e.message); process.exit(1); }
+  try {
+    const backend = liveBackendAddress(fs.readFileSync(path.join(REPO, 'js/config.js'), 'utf8'));
+    build({ log: s => console.log(s) });
+    console.log(`backend: ${backend}`);
+  } catch (e) { console.error(e.message); process.exit(1); }
 }
