@@ -12,9 +12,6 @@ export const VALID_ENV: Readonly<Record<string, string>> = {
   // The bcrypt hash of ADMIN_PASSWORD, at bcrypt's lowest cost (04) so that every test login is quick.
   ADMIN_PASSWORD_HASH: '$2b$04$eawuC/RdafIgCpBapLM17ejXMtAdPkcw.8TWAKQidYn3uUinpQGDC',
   CORS_ORIGINS: 'https://oscarclubsofia.com',
-  // Only read by loadConfig, which never looks at the disk. A backend that runs gets a temp folder of its own instead
-  // (test-backend.ts, browser-backend.ts, the startup tests).
-  PHOTOS_DIR: '/srv/oscar/photos',
 };
 
 /** VALID_ENV without one variable, as if it had never been set. */

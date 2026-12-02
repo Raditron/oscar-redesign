@@ -18,10 +18,10 @@ const MAY_IMPORT: Record<Layer, { readonly layers: readonly Layer[]; readonly pa
   domain: { layers: ['domain'], packages: [] },
   application: { layers: ['domain', 'application'], packages: [] },
   // The libraries it adapts: MongoDB, bcrypt, JWT, sharp, and Node's crypto (for the password hash's fingerprint and
-  // photos' names), file system and paths (for the photos folder).
+  // photos' names). No file system: the backend keeps nothing on its own disk, its photos included (#51).
   infrastructure: {
     layers: ['domain', 'application', 'infrastructure'],
-    packages: ['mongodb', 'bcryptjs', 'jsonwebtoken', 'sharp', 'node:crypto', 'node:fs', 'node:path'],
+    packages: ['mongodb', 'bcryptjs', 'jsonwebtoken', 'sharp', 'node:crypto'],
   },
   // Express, zod for request bodies, and multer for the one form upload (a photo).
   interface: { layers: ['domain', 'application', 'interface'], packages: ['express', 'zod', 'multer'] },

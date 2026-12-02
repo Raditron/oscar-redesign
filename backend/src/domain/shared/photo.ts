@@ -6,7 +6,7 @@ export class InvalidPhotoFileError extends DomainError {
   override readonly name = 'InvalidPhotoFileError';
 
   constructor(file: string) {
-    super(`A photo is kept as one file in the photos folder, named like "3f2a9c.webp", not "${file}".`);
+    super(`A photo is kept as one file under a plain name, like "3f2a9c.webp", not "${file}".`);
   }
 }
 
@@ -21,7 +21,7 @@ export class InvalidPhotoSizeError extends DomainError {
 
 /** What a Photo is made of, passed in as one object. */
 export interface PhotoDetails {
-  /** The file's name in the photos folder: "3f2a9c….webp". The backend picks it; it is never the uploaded file's. */
+  /** The file's name among the kept photos: "3f2a9c….webp". The backend picks it; it is never the uploaded file's. */
   readonly file: string;
   /** In pixels, as the file is kept. */
   readonly width: number;
@@ -32,14 +32,20 @@ export interface PhotoDetails {
 
 /**
  * Letters, digits, "-" and "_", then one extension: a plain file name. No "/" or "\" (a folder), no ".." and no
- * leading dot, so it can only ever name a file inside the photos folder, both on disk and in the photo's address.
+ * leading dot, so it can only ever name one kept photo, in the photo's address too.
  */
 const PLAIN_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*\.[a-z0-9]+$/;
+
+/**
+ * Whether `file` could be a photo's file name: one plain name, as a Photo requires. What asks for a photo by its name
+ * (a guest's browser, the migration reading a folder) checks it with this before looking.
+ */
+export const isPhotoFileName = (file: string): boolean => PLAIN_FILE_NAME.test(file);
 
 const isPixels = (value: number): boolean => Number.isInteger(value) && value > 0;
 
 /**
- * What an Admin uploads to be shown on the site, kept as a file in the photos folder: which file it is, how big it is,
+ * What an Admin uploads to be shown on the site, kept by the backend as a file of its own: which file it is, how big it is,
  * and what it shows, in both languages. A Signature cocktail's photo is one, and so is a Special night's Banner, so it lives among the
  * values several aggregates share.
  *
@@ -63,7 +69,7 @@ export class Photo {
 
   /** Refuses with InvalidPhotoFileError a file name that isn't one plain name, and with InvalidPhotoSizeError a bad size. */
   static of(details: PhotoDetails): Photo {
-    if (!PLAIN_FILE_NAME.test(details.file)) throw new InvalidPhotoFileError(details.file);
+    if (!isPhotoFileName(details.file)) throw new InvalidPhotoFileError(details.file);
     if (!isPixels(details.width) || !isPixels(details.height)) throw new InvalidPhotoSizeError(details.width, details.height);
     return new Photo(details);
   }

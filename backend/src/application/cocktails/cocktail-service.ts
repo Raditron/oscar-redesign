@@ -35,7 +35,7 @@ export interface CocktailServiceParts {
  * file, save the Cocktail, then discard the file it no longer uses (PhotoFiles, which a Special night's Banner
  * shares). A Cocktail never points at a file that isn't there; if the Cocktail refuses the photo, or the save fails,
  * the new file is discarded again. Discarding never fails (see PhotoStore), so a saved change is answered
- * as saved, and a failed save with its own error: at worst a file stays in the folder, unused.
+ * as saved, and a failed save with its own error: at worst a file stays kept, unused.
  */
 export class CocktailService {
   private readonly cocktails: CocktailRepository;

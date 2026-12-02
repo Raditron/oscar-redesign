@@ -14,7 +14,7 @@ and none of the old site's files are renamed, moved or overwritten except the tw
   source of truth for everything at the bar that changes: the menu, the events, the opening hours and the contacts.
   The pages fetch that content from the backend's public reads as they load and render it into their markup; the
   admin panel, where the bar's staff edit it, writes it. Cocktail photos (and special nights' banners) are uploaded in
-  the admin panel too, and the backend keeps them as files in a folder on its own disk and serves them. See
+  the admin panel too, and the backend keeps them in its database and serves them. See
   [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
@@ -235,15 +235,16 @@ Before packaging for the bar, set the backend's address in `js/config.js` (the p
 tree), and make sure the backend's `CORS_ORIGINS` lists the site's address. Shipped empty, the site works, but the gig
 list, the cocktails, the menu, the hours and the contacts say they aren't available.
 
-Whoever hosts the backend: its `PHOTOS_DIR` (the cocktail photos and the special nights' banners) must be on a disk
-the host keeps across deploys, backed up along with the database, which doesn't hold the photos; and only one copy of
-the backend may run. See "Photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
+(the `photos` collection), so backing up the database backs them up too, and the backend needs no disk of its own.
+A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over once with
+`npm run migrate-photos -- --from <that folder>`. See "Photos" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Send `dist/oscarclubsofia.com.zip` to the bar. `README-handoff.html` inside it (source: `docs/handoff.html`) says,
 in Bulgarian and English: what to upload (the contents of `oscarclubsofia.com/` into the site's main folder,
 overwriting), that `js/config.js` must hold the backend's address, what must not be deleted on the server, three
 checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
-nights' banners are kept (on the backend, in a folder to keep and back up), the open items (NX0 partnership terms,
+nights' banners are kept (in the backend's database, backed up with it), the open items (NX0 partnership terms,
 founder's name, rating snapshot, any drinks left out of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the
 classic cocktails).
 

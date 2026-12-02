@@ -80,8 +80,8 @@ How much a Cocktail holds, in whole millilitres: 280.
 _Avoid_: size, serving size (that belongs to a Category), ml (on its own)
 
 **Photo**:
-What an Admin uploads for the site to show, kept by the backend as a file in its photos folder: the file's name
-("3f2a9c….webp"), its width and height in pixels, and its alt text. A Signature cocktail always has one, which can be
+What an Admin uploads for the site to show, kept by the backend as a file in its database (the `photos` collection,
+#51): the file's name ("3f2a9c….webp"), its width and height in pixels, and its alt text. A Signature cocktail always has one, which can be
 replaced but never taken away; a Classic cocktail has none. A Special night's Banner is one too.
 _Avoid_: image, picture, image path (the site's own images before #42)
 

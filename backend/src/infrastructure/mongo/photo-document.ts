@@ -3,7 +3,7 @@ import { Photo } from '../../domain/shared/photo.ts';
 
 /**
  * A Photo as it is kept, inside the document of what it belongs to (a Cocktail's, a Special night's). The file itself
- * is in the photos folder.
+ * is in the `photos` collection (photo-file-document.ts), under the name `file` gives.
  */
 export interface PhotoDocument {
   readonly file: string;

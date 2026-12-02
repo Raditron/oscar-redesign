@@ -282,7 +282,7 @@ test('no cocktail is left in the pages\' HTML, and the old cocktail images are g
 });
 
 test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
-  // Tarator's and Blue's'our's photos are gone from the backend's photos folder, so they don't load. (A cocktail with
+  // Tarator's and Blue's'our's photos are gone from the backend's database, so they don't load. (A cocktail with
   // no photo at all would be a classic one, a row with no picture: tests/45-classics.spec.js.)
   const withoutPhotos = all => all.map(c => (['tarator', 'blue'].includes(c.slug)
     ? { ...c, photo: { ...c.photo, path: `photos/no-such-${c.slug}.webp` } }

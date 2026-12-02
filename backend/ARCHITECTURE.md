@@ -26,12 +26,15 @@ npm run seed -- --backend http://localhost:3000
                        # asks for the admin password and fills the running backend's empty database
                        # with the site's current content (--force: into one that has some, adding
                        # only what is missing)
+npm run migrate-photos -- --from ./photos
+                       # once, after #51: copies the photos of the folder PHOTOS_DIR used to name into
+                       # the database (see "Photos" below)
 ```
 
 The backend's own configuration, the env config, comes from environment variables, described one by one in
 [.env.example](.env.example). For a local run, copy it to `.env` (git ignores it) and fill it in. The backend checks
-every variable at startup and refuses to start, naming each one that is missing or malformed, and refuses a
-`PHOTOS_DIR` folder it can't write to (make the folder first; see "Photos" below). ("Settings" on its own
+every variable at startup and refuses to start, naming each one that is missing or malformed. It needs no folder of
+its own: everything it keeps, the photos included, is in the database (see "Photos" below). ("Settings" on its own
 is never used for this: it would be mistaken for VenueSettings, the bar's details that the admin panel edits.)
 
 ## The layers
@@ -64,9 +67,9 @@ Event, Category, MenuItem, Cocktail, Special night or Own group its id.
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | **domain**         | Entities, value objects and aggregates; the rules they enforce; the errors they raise; the repository interfaces for each aggregate; facts about the bar that every rule shares, such as its time zone. | domain                                                                             |
 | **application**    | One service per aggregate, with a method per use case, and the errors it raises; the rules of admin access (`application/auth/`). The ports those services need from the outside world (the Clock, …).  | domain, application                                                                |
-| **infrastructure** | Adapters that implement those ports and repository interfaces: MongoDB repositories and their document mappers, the clocks, the password check (bcrypt), the session tokens (JWT) and the photo store (sharp, a folder on disk). | domain, application, the libraries it adapts (MongoDB, bcrypt, JWT, sharp, Node's crypto, fs and path) |
+| **infrastructure** | Adapters that implement those ports and repository interfaces: MongoDB repositories and their document mappers, the clocks, the password check (bcrypt), the session tokens (JWT) and the photo store (sharp, MongoDB's `photos` collection). | domain, application, the libraries it adapts (MongoDB, bcrypt, JWT, sharp, Node's crypto) |
 | **interface**      | HTTP: routers and their handlers (the controllers), zod schemas for request bodies, the photo upload (multer), serving the photos, CORS, the admin guard, turning errors into responses, and the Logger the error handler reports to. | domain, application, Express, zod, multer                                          |
-| **outer shell**    | `config.ts` (the env config), `composition-root.ts` (wiring), `main.ts` (the process), `scripts/` (tools run by hand), `seed/` (the seed, a client of the admin API).                                   | everything, except `seed/`, which imports only its own files (and `node:fs/promises`, to read the photos it uploads) |
+| **outer shell**    | `config.ts` (the env config), `composition-root.ts` (wiring), `main.ts` (the process), `scripts/` (tools run by hand), `migrations/` (one-off moves of data, run by a script), `seed/` (the seed, a client of the admin API). | everything, except `seed/`, which imports only its own files (and `node:fs/promises`, to read the photos it uploads) |
 
 Interface and infrastructure never import each other: they only meet in the composition root.
 
@@ -80,7 +83,7 @@ A few consequences, each a choice the code makes on purpose:
   port (the Clock, the ScheduleProvider, the DatabaseProbe, …) is something the domain has no word for, so it lives
   in `application/ports/`, one folder for all of them, and the domain stays free of it. Infrastructure implements
   both kinds. The `Logger` is not a port: no use case logs, so it is declared in `interface/http/`, beside the error
-  handler that uses it. (The one adapter that logs, `DiskPhotoStore`, for a photo file it couldn't remove, takes the
+  handler that uses it. (The one adapter that logs, `MongoPhotoStore`, for a photo file it couldn't remove, takes the
   same object under a shape it declares itself, since infrastructure never imports the interface layer.)
 - **The domain never asks for the time.** Application services read the Clock and pass the moment in, so a domain
   rule such as "is this Event upcoming?" is a plain function of its arguments.
@@ -136,8 +139,8 @@ src/
     shared/repeated-id-error.ts      RepeatedIdError, and the rule "each id once in its list" (refuseRepeatedIds), which a
                               Category's MenuItems, a Special night's Own groups and theirs are held to, each with an
                               error of its own (DuplicateMenuItemError, DuplicateOwnGroupError)
-    shared/photo.ts           Photo: a file in the photos folder, its size and its alt text (a Cocktail's photo, a
-                              Special night's Banner)
+    shared/photo.ts           Photo: a kept file's name, its size and its alt text (a Cocktail's photo, a Special
+                              night's Banner), and isPhotoFileName(), the rule for that name
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
                               (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
     categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
@@ -155,8 +158,8 @@ src/
     ports/database-probe.ts    DatabaseProbe: "can the database answer?"
     ports/admin-password.ts    AdminPassword: "is this the admin password?", and a fingerprint of it
     ports/session-tokens.ts    SessionTokens: a session's expiry and password fingerprint, into a signed token and back
-    ports/photo-store.ts       PhotoStore: an upload kept as a photo file, a kept file copied, and a file discarded; the
-                               UnsupportedPhotoError it refuses an upload with
+    ports/photo-store.ts       PhotoStore: an upload kept as a photo file, a kept file copied, a file discarded, and a
+                               file found to serve it; the UnsupportedPhotoError it refuses an upload with
     photos/photo-files.ts      PhotoUpload, and PhotoFiles: the order a photo's file and its document are saved in (keep
                                the file, save, discard the old one), which the Cocktails' and the Special nights'
                                services share, each with its own PhotoStore
@@ -184,6 +187,10 @@ src/
                                                 (#49) too, the one document of `specialNightOn`
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
                                                 Special night's)
+    mongo/mongo-photo-store.ts                  PhotoStore on MongoDB's `photos` collection, each store at most as wide
+                                                as it is made for
+    mongo/photo-file-document.ts                a photo's file as the `photos` collection keeps it: named by its file,
+                                                its bytes whole
     mongo/menu-item-document.ts                 a MenuItem inside a document, and the mapper both ways (a Category's, a
                                                 Special night's Own group's)
     mongo/restoring.ts                          the way back from a document: a broken rule is an unexpected error
@@ -192,8 +199,8 @@ src/
     mongo/mongo-database-probe.ts               DatabaseProbe, answered by MongoDB's ping
     auth/bcrypt-admin-password.ts               AdminPassword, checked against the bcrypt hash in the env config
     auth/jwt-session-tokens.ts                  SessionTokens as JSON Web Tokens signed with JWT_SECRET
-    photos/disk-photo-store.ts                  PhotoStore as WebP files made by sharp, in the PHOTOS_DIR folder, each
-                                                store at most as wide as it is made for
+    photos/ready-for-the-site.ts                sharp's part: an upload judged by its bytes and made a WebP file for the
+                                                site; contentTypeOf(), for the migration
   interface/http/
     http-app.ts                the Express app: the order every request passes through
     cors.ts                    CORS for the configured origins only
@@ -216,7 +223,7 @@ src/
                                readJsonOrUpload(): a body that comes as JSON or, with a photo, as a form upload
     photos/photo-body.ts       the photo's request bodies: the upload's fields, and new alt text
     photos/photo-json.ts       PhotoJson: a photo as the site and the admin panel put it in an <img>
-    photos/photos-router.ts    GET /photos/<file>: the photo files, for guests
+    photos/photos-router.ts    GET /photos/<file>: the photo files, read from the PhotoStore, for guests
     menu-items/menu-item-body.ts   menuItems: a list of MenuItems in a request body (a Category's, an Own group's)
     menu-items/menu-item-json.ts   a MenuItem as guests and as the admin panel get it (publicMenuItemJson,
                                adminMenuItemJson), a Category's and an Own group's alike
@@ -234,11 +241,16 @@ src/
     hash-password.ts           npm run hash-password: the admin password → its bcrypt hash
     seed.ts                    npm run seed: the seed, from the command line
     read-password.ts           how both take the password: from standard input, hidden at a terminal
+    migrate-photos.ts          npm run migrate-photos: the photo migration, from the command line
+  migrations/
+    photos-from-folder.ts      migratePhotos(): a photos folder (the old PHOTOS_DIR) into the `photos` collection, and
+                               a check of what the database points at (#51)
 tests/
   domain/                      the domain layer: value objects and aggregates, no HTTP, no database
   contract/                    the HTTP API of the composed app (Supertest)
   config/                      the environment, and starting the process
   scripts/                     the scripts, run as processes
+  migrations/                  the photo migration, on a composed backend's database
   seed/                        the seed, called as a program calls it
   architecture/                the imports between the layers
   support/                     the test harness
@@ -537,7 +549,7 @@ none as a missing key, null where there is no value.
 | #42   | `PUT /admin/cocktails/:id/photo` | form upload: `file`, `alt.bg`, `alt.en` | 200 the admin Cocktail with its new photo (the old one's file is gone); 400; 404 `COCKTAIL_NOT_FOUND`; 409 `CLASSIC_WITH_PHOTO`; 413 `PHOTO_TOO_LARGE`; 415 `UNSUPPORTED_PHOTO` |
 | #42   | `PUT /admin/cocktails/:id/photo/alt` | `{ bg, en }` | 200 the admin Cocktail, its photo described anew; 400; 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` |
 | #45   | `DELETE /admin/cocktails/:id/photo` | none          | always refused: 409 `SIGNATURE_WITHOUT_PHOTO` (a Signature cocktail keeps its photo); 404 `COCKTAIL_NOT_FOUND`, `PHOTO_NOT_FOUND` (a Classic has none) |
-| #42   | `GET /photos/<file>`           | none               | 200 the WebP file, kept a year (`immutable`), `nosniff`; 404 `ROUTE_NOT_FOUND`                 |
+| #42   | `GET /photos/<file>`           | none               | 200 the WebP file from the database, kept a year (`immutable`), with its ETag (304 to a matching `If-None-Match`), `nosniff`; 404 `ROUTE_NOT_FOUND` |
 
 **Two public menu reads, by the user's decision.** #29 planned one public "menu" read; the user replaced it with
 `GET /public/cocktails` and `GET /public/categories` (#33's decisions). Each slice then owns its own route, the menu
@@ -635,8 +647,8 @@ or what keeps the site working:
   before deploying #45 over a database an Admin has used.
 - **A photo's alt text comes with it**, required in both languages; with no photo there is no alt text. They are one
   value, `Photo`, so neither can be there without the other.
-- **A photo's file name is one plain name** (letters, digits, `-`, `_`, one extension): it ends up in a path on disk
-  and in the photo's address, so it can't name a folder or leave the photos folder.
+- **A photo's file name is one plain name** (letters, digits, `-`, `_`, one extension): it is the photo's key in the
+  database and ends up in its address, so it can't name a folder or reach past `/photos/`.
 
 What the tests leave open, and what was chosen: the wording of every message (the domain's own, for what a value
 object refuses); the order of `details` (the schema's field order); equal positions (ordered by id, as Events are);
@@ -837,11 +849,13 @@ guest Special night (#49)  { title, shortText, banner (as above),
   (401), finds no night (404) or fails, or when the night can't be drawn, the page ignores `preview` and shows what
   guests see, from the public read. The answer is `no-store`, as every answer under `/admin`.
 
-## Photos (#42, #47)
+## Photos (#42, #47, #51)
 
 An Admin uploads a Cocktail's photo, or a Special night's Banner, from the admin panel; the backend makes it ready for
-the site, keeps it as a file in one folder on its own disk, `PHOTOS_DIR`, and serves it from there at
-`/photos/<file>`. Since #45 a Signature cocktail always has its photo and a Classic never has one; a Special night
+the site, keeps it as a file in the database, one document per file in the `photos` collection, and serves it from
+there at `/photos/<file>`. (Until #51 the files were in a folder on the backend's own disk, `PHOTOS_DIR`. They moved
+so the backend can run on a host with no disk to keep: see "Moving the photos into the database" below.)
+Since #45 a Signature cocktail always has its photo and a Classic never has one; a Special night
 always has its Banner (#47). Each layer does its own part:
 
 - **domain.** `Photo` (`domain/shared/photo.ts`) is a value: its file's name, its width and height, and its alt
@@ -853,19 +867,25 @@ always has its Banner (#47). Each layer does its own part:
 - **application.** The `PhotoStore` port (`application/ports/photo-store.ts`): `keep(upload)` makes an upload into a
   photo and keeps it under a new name, refusing anything but a JPEG, PNG or WebP with `UnsupportedPhotoError`;
   `copy(file)` keeps a copy of a kept file under a new name (a duplicated night's Banner), and `discard(file)` removes
-  one as well as it can, and never fails. A service orders the two kinds of save, a file and a document, which no one
-  save covers: keep the new file, save the document, then discard the file it no longer uses. `PhotoFiles`
+  one as well as it can, and never fails; `find(file)` hands over a kept file to serve. A service orders the two kinds
+  of save, a file and a document, which no one save covers (they are in two collections, and a transaction across
+  them would need a replica set, which a plain MongoDB server isn't): keep the new file, save the document, then discard the file it no longer uses. `PhotoFiles`
   (`application/photos/photo-files.ts`) writes that order once (`withUploadKept`, `withCopyKept`, `discardFileOf`),
   for `CocktailService` and `SpecialNightService` alike, each making its own with its own store. A Cocktail or a night never points at a missing file; if it
   refuses the photo or its save fails, the new file is discarded again; deleting a Cocktail or a night, or making a
   Cocktail Classic, discards its photo. Since discarding never fails, a saved change is always answered as saved, and
   a failed save with its own error.
-- **infrastructure.** `DiskPhotoStore` (`infrastructure/photos/`) runs each upload through sharp: judged by its own
+- **infrastructure.** `MongoPhotoStore` (`infrastructure/mongo/mongo-photo-store.ts`) runs each upload through sharp
+  (`infrastructure/photos/ready-for-the-site.ts`): judged by its own
   bytes, never its name; refused past 100 million pixels before it is decoded; turned upright as the camera was held;
   shrunk to at most the width the store is made for, never enlarged; sRGB; WebP at quality 80; and every bit of
   metadata, a phone's EXIF and GPS position included, left behind. Each file gets a random name (`<uuid>.webp`) that
-  is never reused. A file it can't remove (the disk refuses) is logged and left. The width depends on where the site
-  shows the photo, so the composition root makes two stores in the one folder, and the port knows nothing of widths:
+  is never reused. It keeps the file as one document of the `photos` collection (`photo-file-document.ts`):
+  `{ _id: "<uuid>.webp", contentType, bytes, size, createdAt }`, named by the file, so the `_id`'s own index makes
+  the name unique. A file is tens of kB, far below a document's 16 MB, so it is kept whole, not in GridFS. A copy is
+  a new document with the same bytes. A file it can't remove (the database refuses, or can't be reached) is logged
+  and left. The width depends on where the site shows the photo, so the composition root makes two stores on the one
+  collection, and the port knows nothing of widths:
   the Cocktails' at 1120 px (twice the 560 CSS pixels the site shows one at) and the Banners' at 1920 px (#46: a
   Banner spans the menu page, shown whole).
 - **interface.** `readPhotoUpload` and `readDetailsUpload` (`interface/http/photos/photo-upload.ts`) read a form
@@ -875,36 +895,47 @@ always has its Banner (#47). Each layer does its own part:
   texts, and `CocktailUploadBody` and `SpecialNightUploadBody` those and the details (JSON text in `details`), by the
   same field names as a JSON body, so one 400 names every field that is missing. A route whose body comes either way
   (a Cocktail's, a night's change) reads it with `readJsonOrUpload`, by the schema for the way it came. `photoJson`
-  (`photos/photo-json.ts`) writes a photo as both answer with it. `photosRouter` (`interface/http/photos/`) serves the folder, Banners and
-  Cocktails' photos alike: since a name never changes content, with `Cache-Control: public, max-age=31536000,
-  immutable` (a return visit loads every photo from the browser's own cache) and `X-Content-Type-Options: nosniff`.
-- **outer shell.** `config.ts` reads `PHOTOS_DIR` (required, made absolute), and `checkPhotosDir`, run by `main.ts`
-  at startup, refuses a folder that isn't there or can't be written to. It never makes the folder: on a host, a
-  missing one usually means the persistent disk isn't mounted there. The seed uploads the site's 13 photos
+  (`photos/photo-json.ts`) writes a photo as both answer with it. `photosRouter` (`interface/http/photos/`) serves
+  the files, Banners and Cocktails' photos alike, straight from the PhotoStore's `find` (handing over a file is no
+  use case): its own Content-Type and Content-Length, and, since a name never changes content, the name as its ETag
+  (a matching `If-None-Match` gets a 304), `Cache-Control: public, max-age=31536000, immutable` (a return visit
+  loads every photo from the browser's own cache) and `X-Content-Type-Options: nosniff`. A name that can't be a
+  photo's (`isPhotoFileName`) isn't looked for. It, a name that isn't there, and any method but GET and HEAD get the
+  API's own 404.
+- **outer shell.** No folder to name or check. The seed uploads the site's 13 photos
   (`src/seed/photos/`, copied from the site's `assets/img/cocktails/`), each with its Cocktail in one form upload, as
   an Admin would.
 
-**Running it on a host.** The photos are data, like the database, and live outside it:
+**Running it on a host.** The photos are data, and live in the database with the rest:
 
-- `PHOTOS_DIR` must be on a disk the host keeps across deploys and restarts, a persistent disk or volume. Many hosts
-  wipe an app's own disk on every deploy, and every photo would go with it, silently.
-- Back the folder up along with the database. A database backup doesn't hold the photos, and a restored database
-  without its photos points at files that aren't there.
-- Run one copy of the backend. A second one would have its own, empty folder (as it would have its own failed-login
-  counts).
-- Nothing was deployed before photos, so there is no migration: a database seeded before this change (with
+- The backend writes nothing to its own disk, so a host that wipes it on every deploy (or has none, as a serverless
+  one) loses nothing.
+- A database backup holds the photos too, and a restored database has every photo it points at.
+- The photos make the database bigger, by tens of kB a photo: a few MB for the whole menu.
+- Nothing was deployed before photos, so there is no migration for the documents: a database seeded before this change (with
   `imagePath` and `imageAlt`) is dropped and seeded again. Read back, such a document has no `signature`, so it is a
   Signature cocktail, and no photo, which a Signature cocktail always has: it is refused, like any document that
   breaks a rule.
 
+**Moving the photos into the database (#51).** A backend that kept its photos in `PHOTOS_DIR` has Cocktails and
+Special nights that point at files in that folder. `npm run migrate-photos -- --from <folder>` (`src/scripts/`, its
+work in `src/migrations/photos-from-folder.ts`) copies each file into the `photos` collection under the same name,
+so every document finds its photo at the same address. It reads `MONGODB_URI` alone (`loadMongoUri`), from the
+environment or `.env`, and needs no running backend. It imports a file whose name a photo can have and whose bytes
+are a JPEG, PNG or WebP, byte for byte, and skips the rest (a hidden file, a folder), saying why. A name already in the
+collection is skipped, never written over, so it can be run again and a second run changes nothing. Then it checks
+the database: each photo a Cocktail or a night points at that isn't there (listed with what points at it, exit code
+1), and each one nothing points at (listed, left for the operator to remove).
+
 Known limits, accepted for now:
 
 - **Two uploads for one Cocktail (or one night) at the same instant:** the last save wins, and the other upload's file
-  stays in the folder, used by nothing. The same one-Admin assumption as slug uniqueness.
-- **A night whose Banner's file is gone from the folder** (removed by hand, or a backup restored without its photos)
-  can't be duplicated: there is no file to copy, and the duplicate is answered 500, unexpected, and logged.
-- **A file that can't be removed** (the disk refuses): the change is saved and answered as usual, and the file stays
-  in the folder, used by nothing. The backend logs its name, so it can be removed by hand.
+  stays kept, used by nothing. The same one-Admin assumption as slug uniqueness.
+- **A night whose Banner's file is gone** (removed by hand, or a migration that missed it) can't be duplicated: there
+  is no file to copy, and the duplicate is answered 500, unexpected, and logged.
+- **A file that can't be removed** (the database refuses, or can't be reached): the change is saved and answered as
+  usual, and the file stays in the `photos` collection, used by nothing. The backend logs its name, so it can be
+  removed by hand; `npm run migrate-photos` lists every such file.
 
 ## Admin access: where auth sits in the layers
 
@@ -1155,10 +1186,10 @@ domain objects. One exception is named below: the stored-documents tests.
 - **`tests/contract/`: the HTTP API.** The fully composed app, on a fresh database on an in-memory MongoDB and a
   fixed clock, exercised over HTTP with Supertest. These are the contract tests: what a client sends and what it
   gets back. Content a test needs is added through the admin API, as an Admin would, never written to the database.
-  The photo tests also look into the photos folder (`PHOTOS_DIR`), a boundary of its own, since whoever runs the host
-  backs it up: which files are there, named as `GET /photos/<file>` serves them, and, to stand in for a disk that
-  refuses to remove one, a folder put in a file's place. They read what the backend logs through the logger handed
-  to `composeApp`.
+  The photo tests also look into the `photos` collection, where the files are kept: which files are there, named as
+  `GET /photos/<file>` serves them, and what one document holds. To stand in for a database that refuses to remove
+  one, the backend is handed its database with the `photos` collection's `deleteOne` failing for that file
+  (`withStoredPhotos().stuck`). They read what the backend logs through the logger handed to `composeApp`.
   **The one exception: `stored-cocktails.test.ts`** writes documents straight into the database (`insertMany`), then
   reads them back only over HTTP. It checks how documents an older backend stored are read (a Cocktail with no
   `signature`, from before #45) and that a document breaking a rule is refused, and no request can store either:
@@ -1167,15 +1198,18 @@ domain objects. One exception is named below: the stored-documents tests.
 - **`tests/config/`: starting up.** The environment goes in; either a refusal comes out, naming every variable to
   fix, or a backend that runs. `src/main.ts` is started as a real process (under Node's own type stripping, so no
   build is needed) to check both. Each malformed value is then checked through `loadConfig` alone, because its
-  `ConfigError` message is exactly what `main.ts` prints, and a process per case would be slow; so is each photos
-  folder `checkPhotosDir` refuses (a file, a folder it can't write to: on Windows made so with `icacls`, elsewhere
-  with `chmod`, which doesn't bind root, so under root that test is skipped). What an accepted value does is checked
+  `ConfigError` message is exactly what `main.ts` prints, and a process per case would be slow. What an accepted
+  value does is checked
   on the running backend (the CORS tests compose the app with other origins), never by reading the `Config` that
   `loadConfig` returns: that object is internal, free to change shape.
 - **`tests/scripts/`: the scripts.** Each runs as a process, the way `npm run` starts it: input goes in, and its
   output and exit code are checked (the hash `hash-password` prints is then tried on a backend). The `seed` script's
   tests check only what the command line adds (its options, its messages, its exit codes); what the seed loads,
-  skips and refuses is checked once, in `tests/seed/`, since each process takes a second or more to start.
+  skips and refuses is checked once, in `tests/seed/`, since each process takes a second or more to start. The same
+  goes for `migrate-photos`, whose migration is checked in `tests/migrations/`.
+- **`tests/migrations/`: the photo migration**, on a fully composed backend's database made to look as it did before
+  #51 (documents that point at photos whose files are in a folder): what it imports and skips, what it reports, and
+  that the backend then serves each photo at its old address, byte for byte.
 - **`tests/seed/`: the seed as a program calls it**, against a backend listening on a local port
   (`startTestBackend()`). `site-content.test.ts` hands each step an admin API that answers as an empty backend
   would, and checks what the step sends against the pages; `seed-*.test.ts` checks each step end to end.

@@ -1,8 +1,8 @@
 // Seam: the domain layer, without HTTP or a database. A Photo (a Cocktail's photo, a Special night's Banner) is one
-// file in the photos folder, its size in pixels, and what it shows in both languages. Its file name ends up in a path
-// on disk and in the photo's address, so it can only be one plain name.
+// file kept by the backend, its size in pixels, and what it shows in both languages. Its file name is the file's key
+// in the database and ends up in the photo's address, so it can only be one plain name.
 import { describe, expect, it } from 'vitest';
-import { InvalidPhotoFileError, InvalidPhotoSizeError, Photo, type PhotoDetails } from '../../src/domain/shared/photo.ts';
+import { InvalidPhotoFileError, InvalidPhotoSizeError, isPhotoFileName, Photo, type PhotoDetails } from '../../src/domain/shared/photo.ts';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
 
@@ -37,8 +37,13 @@ describe('Photo', () => {
     ['a space in it', 'tara tor.webp'],
     ['an address', 'https://example.com/tarator.webp'],
     ['nothing', ''],
-  ])('refuses a file name with %s', (_case, file) => {
+  ])('refuses a file name with %s, and isPhotoFileName says no to it', (_case, file) => {
     expectRefusal(() => Photo.of(photo({ file })), InvalidPhotoFileError);
+    expect(isPhotoFileName(file)).toBe(false);
+  });
+
+  it('says yes, with isPhotoFileName, to a name a Photo takes', () => {
+    expect(isPhotoFileName('3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f.webp')).toBe(true);
   });
 
   it.each([

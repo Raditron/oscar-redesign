@@ -1,9 +1,8 @@
 // Photos for the tests, a Cocktail's photo and a Special night's Banner alike: sent in a form upload as the admin panel
-// sends one, given back as the API gives one, and looked for in the photos folder a backend keeps them in.
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+// sends one, given back as the API gives one, and looked for in the `photos` collection a backend keeps them in.
+import type { Collection, Db, Filter } from 'mongodb';
 import type { Test } from 'supertest';
-import { asAdmin, freshPhotosFolder, type LocalizedTextJson, type TestApi } from './test-backend.ts';
+import { asAdmin, freshDatabase, type LocalizedTextJson, type TestApi } from './test-backend.ts';
 
 /** A photo as the API gives it: a Cocktail's photo, a Special night's Banner. */
 export interface PhotoJson {
@@ -46,24 +45,65 @@ export function withDetails(request: Test, details: object | string, photo: Phot
   return attachPhoto(request.field('details', typeof details === 'string' ? details : JSON.stringify(details)), photo);
 }
 
-/**
- * A backend whose photos folder the test can look into (its files by name, in order), an Admin's Authorization header
- * for it, and what the backend logs. `stuck(photo)` makes the photo's file one the disk won't remove: a folder in its
- * place, which removing a file refuses on every system, as a disk refusing (a file held open, no permission) would.
- */
-export async function withPhotosFolder() {
-  const folder = freshPhotosFolder();
-  const logged: string[] = [];
-  const logger = { error: (message: string) => void logged.push(message) };
-  const { api, authorization } = await asAdmin({ env: { PHOTOS_DIR: folder }, logger });
-  const stuck = (photo: { path: string }) => {
-    rmSync(join(folder, fileOf(photo)));
-    mkdirSync(join(folder, fileOf(photo)));
-  };
-  return { api, authorization, filesInFolder: () => readdirSync(folder).sort(), stuck, logged };
+/** A photo's file as the backend keeps it in the `photos` collection: named by its `_id`. */
+export interface StoredPhoto {
+  readonly _id: string;
+  readonly contentType: string;
+  readonly size: number;
+  readonly createdAt: Date;
 }
 
-/** The photo's file in the photos folder: GET /photos/<file> serves <file> from PHOTOS_DIR, under the same name. */
+/**
+ * A backend whose `photos` collection the test can look into (its files by name, in order, with `storedPhotos`), its
+ * database, an Admin's Authorization header for it, and what the backend logs. `stuck(photo)` makes the photo's file
+ * one the database won't remove: from then on, deleting it fails, as a database that can't be reached would.
+ */
+export async function withStoredPhotos() {
+  const db = await freshDatabase();
+  const refused = new Set<string>();
+  const logged: string[] = [];
+  const logger = { error: (message: string) => void logged.push(message) };
+  const { api, authorization } = await asAdmin({ db: refusingToRemove(db, refused), logger });
+  const photos = db.collection<StoredPhoto>('photos');
+  const storedPhotos = async () => (await photos.find({}, { projection: { _id: 1 } }).toArray()).map(({ _id }) => _id).sort();
+  const stuck = (photo: { path: string }) => void refused.add(fileOf(photo));
+  return { api, authorization, db, storedPhotos, stuck, logged };
+}
+
+/**
+ * `db` as the backend is given it, except that its `photos` collection refuses to delete a file named in `refused`,
+ * throwing as the driver does when a write fails. Everything else goes to `db` as it is.
+ */
+function refusingToRemove(db: Db, refused: ReadonlySet<string>): Db {
+  const photos = (collection: Collection<{ _id: string }>) =>
+    new Proxy(collection, {
+      get(target, key) {
+        if (key === 'deleteOne') {
+          return async (filter: Filter<{ _id: string }>) => {
+            const file = String(filter._id);
+            if (refused.has(file)) throw new Error(`The database refused to delete ${file}.`);
+            return target.deleteOne(filter);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === 'collection') {
+        return (name: string, ...rest: unknown[]) => {
+          const collection = (target.collection as (...args: unknown[]) => Collection<{ _id: string }>)(name, ...rest);
+          return name === 'photos' ? photos(collection) : collection;
+        };
+      }
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+/** The photo's file name: GET /photos/<file> serves the stored photo whose `_id` is <file>. */
 export const fileOf = (photo: { path: string }) => photo.path.replace(/^photos\//, '');
 
 /** GET the photo as a guest's browser does: from its path, with no token. */
