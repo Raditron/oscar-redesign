@@ -13,7 +13,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "hash-password": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/scripts/hash-password.ts",
-    "seed": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/scripts/seed.ts"
+    "seed": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/scripts/seed.ts",
+    "migrate-photos": "node --env-file-if-exists=.env --experimental-strip-types --disable-warning=ExperimentalWarning src/scripts/migrate-photos.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

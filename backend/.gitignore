@@ -4,6 +4,7 @@ dist/
 .env
 .env.*
 !.env.example
-# Photos an Admin uploads on a local run (PHOTOS_DIR=./photos in .env.example). Uploads are data, never committed.
-# Anchored, so the seed's own photos in src/seed/photos/ stay in git.
+# The folder photos were kept in on a local run before they moved into the database (PHOTOS_DIR=./photos, #51), left
+# for `npm run migrate-photos -- --from ./photos`. Uploads are data, never committed. Anchored, so the seed's own
+# photos in src/seed/photos/ stay in git.
 /photos/

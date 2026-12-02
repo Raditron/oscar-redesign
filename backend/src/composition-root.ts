@@ -19,9 +19,9 @@ import { MongoCategoryRepository } from './infrastructure/mongo/mongo-category-r
 import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-repository.ts';
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
 import { MongoEventRepository } from './infrastructure/mongo/mongo-event-repository.ts';
+import { MongoPhotoStore } from './infrastructure/mongo/mongo-photo-store.ts';
 import { MongoSpecialNightRepository } from './infrastructure/mongo/mongo-special-night-repository.ts';
 import { MongoVenueSettingsRepository } from './infrastructure/mongo/mongo-venue-settings-repository.ts';
-import { DiskPhotoStore } from './infrastructure/photos/disk-photo-store.ts';
 import { VenueSettingsScheduleProvider } from './infrastructure/schedule/venue-settings-schedule-provider.ts';
 import { loginRouter } from './interface/http/auth/login-router.ts';
 import { requireAdmin } from './interface/http/auth/require-admin.ts';
@@ -57,13 +57,13 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const venueSettingsRepository = new MongoVenueSettingsRepository(db);
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
-  // Cocktails' photos are files in one folder on this backend's disk, which the photos router below serves. A file it
+  // Cocktails' photos are files in the database's `photos` collection, which the photos router below serves. A file it
   // can't remove is logged, like an unexpected error. At most 1120 px wide: twice the 560 CSS pixels the site shows one
   // at, for sharp phone screens.
-  const cocktailPhotos = new DiskPhotoStore({ folder: config.photosDir, maxWidth: 1120, log: logger });
-  // Special nights' Banners, in the same folder, served the same way. At most 1920 px wide (#46): a Banner spans the
-  // menu page, shown whole, on a wide screen too.
-  const bannerPhotos = new DiskPhotoStore({ folder: config.photosDir, maxWidth: 1920, log: logger });
+  const cocktailPhotos = new MongoPhotoStore({ db, maxWidth: 1120, clock, log: logger });
+  // Special nights' Banners, in the same collection, served the same way. At most 1920 px wide (#46): a Banner spans
+  // the menu page, shown whole, on a wide screen too.
+  const bannerPhotos = new MongoPhotoStore({ db, maxWidth: 1920, clock, log: logger });
   const specialNightRepository = new MongoSpecialNightRepository(db);
   // The bar's hours are the ones an Admin keeps in the VenueSettings: the one line that tells Events where to look.
   const scheduleProvider = new VenueSettingsScheduleProvider(venueSettingsRepository);
@@ -94,7 +94,8 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
       specialNightsRouter(specialNights),
-      photosRouter(config.photosDir),
+      // Either store finds any photo, Banners too: both keep their files in the one collection.
+      photosRouter(cocktailPhotos),
     ],
     requireAdmin: requireAdmin(adminAuth),
     logger,

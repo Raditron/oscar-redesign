@@ -1,11 +1,7 @@
-// The backend under test: the real composition root, given a fresh database on the in-memory MongoDB, a fresh photos
-// folder in the system's temp folder, a fixed clock and the env config parsed from a valid environment. Tests talk to it only over HTTP (Supertest), the way
+// The backend under test: the real composition root, given a fresh database on the in-memory MongoDB (its photos
+// included), a fixed clock and the env config parsed from a valid environment. Tests talk to it only over HTTP (Supertest), the way
 // the site and the admin panel do.
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { MongoClient, type Db } from 'mongodb';
@@ -73,7 +69,7 @@ export async function startTestBackend(options: TestBackendOptions = {}): Promis
 
 async function composeTestApp(options: TestBackendOptions) {
   return composeApp({
-    config: loadConfig({ ...VALID_ENV, PHOTOS_DIR: freshPhotosFolder(), ...options.env }),
+    config: loadConfig({ ...VALID_ENV, ...options.env }),
     db: options.db ?? (await freshDatabase()),
     clock: options.clock ?? testClock(),
     logger: options.logger ?? { error: () => {} }, // unexpected errors are expected in some tests; keep the output clean
@@ -102,13 +98,6 @@ export async function freshDatabase(): Promise<Db> {
     await client.close();
   });
   return db;
-}
-
-/** An empty photos folder of the test's own, in the system's temp folder, removed with everything in it when the test ends. */
-export function freshPhotosFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'oscar-photos-'));
-  onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 10 }));
-  return folder;
 }
 
 /** A database whose server is not there: a port nothing listens on, given up on after a quarter of a second. */

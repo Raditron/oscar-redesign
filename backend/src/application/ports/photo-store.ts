@@ -5,6 +5,14 @@ export interface KeptPhoto {
   readonly height: number;
 }
 
+/** A kept photo's file as it is served: its name, what kind of image it is, and its bytes. */
+export interface PhotoFile {
+  readonly file: string;
+  /** The image's media type, as the Content-Type header names it: "image/webp". */
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+}
+
 /** An upload the PhotoStore can't make a photo of: not a JPEG, PNG or WebP image, or one that can't be read. */
 export class UnsupportedPhotoError extends Error {
   override readonly name = 'UnsupportedPhotoError';
@@ -15,9 +23,10 @@ export class UnsupportedPhotoError extends Error {
 }
 
 /**
- * Port: where photos (Cocktails' photos, Special nights' Banners) are kept as files, and how an uploaded image becomes
- * one. The adapter decides the file's name, its format and its size (a folder on the backend's disk, WebP, at most as
- * wide as the store was made for, today), so the application never touches a file system or an image library.
+ * Port: where photos (Cocktails' photos, Special nights' Banners) are kept, each as a file under a name of its own, and
+ * how an uploaded image becomes one. The adapter decides where they are kept, the file's name, its format and its size
+ * (in the database, WebP, at most as wide as the store was made for, today), so the application never touches a
+ * database's files or an image library.
  */
 export interface PhotoStore {
   /**
@@ -34,7 +43,9 @@ export interface PhotoStore {
   /**
    * Removes a kept photo's file as well as it can, and never fails: it is called once a change is saved, or to undo a
    * file nothing uses, and neither may fail on it. One that is already gone is gone either way; one that can't be
-   * removed stays in the folder, used by nothing, and the adapter reports it.
+   * removed stays, used by nothing, and the adapter reports it.
    */
   discard(file: string): Promise<void>;
+  /** The kept photo's file of that name, to serve it, or null when no photo has that name. */
+  find(file: string): Promise<PhotoFile | null>;
 }

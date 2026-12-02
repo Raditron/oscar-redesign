@@ -1,4 +1,4 @@
-// Seam: the HTTP API of the fully composed backend, the photos folder it keeps, and what it logs. An Admin makes
+// Seam: the HTTP API of the fully composed backend, the `photos` collection it keeps the files in, and what it logs. An Admin makes
 // Special nights in the admin panel: a title, an optional short text and a Banner, which comes with the night in one
 // form upload and is never taken away. A night can be changed (its Banner replaced, or described anew), duplicated
 // (with its own copy of the Banner's file) and deleted (its Banner's file with it). The Banner is made ready for the
@@ -8,7 +8,7 @@ import { addCocktail, TARATOR, uploadPhoto } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
 import { describeImage, testImage } from '../support/images.ts';
-import { fetchPhoto, fileOf, withPhotosFolder } from '../support/photos.ts';
+import { fetchPhoto, fileOf, withStoredPhotos } from '../support/photos.ts';
 import {
   addSpecialNight,
   adminSpecialNightList,
@@ -97,7 +97,7 @@ describe('POST /admin/special-nights', () => {
 
   describe('refuses a night it cannot keep with 400 VALIDATION_FAILED, naming each field, and keeps no file', () => {
     it('a night without a Banner', async () => {
-      const { api, authorization, filesInFolder } = await withPhotosFolder();
+      const { api, authorization, storedPhotos } = await withStoredPhotos();
 
       const response = await api
         .post('/admin/special-nights')
@@ -108,7 +108,7 @@ describe('POST /admin/special-nights', () => {
 
       expectValidationFailed(response, ['file']);
       expect(await adminSpecialNightList(api)).toEqual([]);
-      expect(filesInFolder()).toEqual([]);
+      expect(await storedPhotos()).toEqual([]);
     });
 
     it('a night sent as JSON, which has no Banner', async () => {
@@ -121,13 +121,13 @@ describe('POST /admin/special-nights', () => {
     });
 
     it('a blank title, and a short text in one language only', async () => {
-      const { api, filesInFolder } = await withPhotosFolder();
+      const { api, storedPhotos } = await withStoredPhotos();
 
       const response = await postSpecialNight(api, { title: { bg: '  ', en: 'Halloween' }, shortText: { bg: 'DJ от 22:00', en: '' } });
 
       expectValidationFailed(response, ['title.bg', 'shortText.en']);
       expect(await adminSpecialNightList(api)).toEqual([]);
-      expect(filesInFolder()).toEqual([]);
+      expect(await storedPhotos()).toEqual([]);
     });
 
     it('no title and no short text at all: a missing short text is not none, which is null', async () => {
@@ -139,24 +139,24 @@ describe('POST /admin/special-nights', () => {
     });
 
     it('a Banner with no English alt text', async () => {
-      const { api, filesInFolder } = await withPhotosFolder();
+      const { api, storedPhotos } = await withStoredPhotos();
 
       const response = await postSpecialNight(api, HALLOWEEN, { alt: { bg: HALLOWEEN_ALT.bg } });
 
       expectValidationFailed(response, ['alt.en']);
-      expect(filesInFolder()).toEqual([]);
+      expect(await storedPhotos()).toEqual([]);
     });
   });
 
   it('answers a Banner that is no photo with 415 UNSUPPORTED_PHOTO, adding nothing and keeping no file', async () => {
-    const { api, filesInFolder } = await withPhotosFolder();
+    const { api, storedPhotos } = await withStoredPhotos();
 
     const response = await postSpecialNight(api, HALLOWEEN, { image: Buffer.from('not a photo at all'), filename: 'banner.jpg' });
 
     expectStatus(response, 415);
     expect(response.body).toEqual({ code: 'UNSUPPORTED_PHOTO', message: expect.stringContaining('JPEG, PNG or WebP') });
     expect(await adminSpecialNightList(api)).toEqual([]);
-    expect(filesInFolder()).toEqual([]);
+    expect(await storedPhotos()).toEqual([]);
   });
 
   it('answers a Banner over 10 MB with 413 PHOTO_TOO_LARGE, adding nothing', async () => {
@@ -183,7 +183,7 @@ describe('GET /admin/special-nights', () => {
 
 describe('PUT /admin/special-nights/:id', () => {
   it('as JSON changes the title and the short text, and describes the Banner anew: the same file', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
     const alt = { bg: 'Тиква със свещ', en: 'A pumpkin with a candle' };
 
@@ -202,11 +202,11 @@ describe('PUT /admin/special-nights/:id', () => {
       on: false,
     });
     expect(await adminSpecialNightList(api)).toEqual([response.body]);
-    expect(filesInFolder()).toEqual([fileOf(night.banner)]);
+    expect(await storedPhotos()).toEqual([fileOf(night.banner)]);
   });
 
   it('as a form upload replaces the Banner with a new file at a new path, and the old file is gone once saved', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
 
     const response = await withBanner(api.put(`/admin/special-nights/${night.id}`).set('Authorization', authorization), HALLOWEEN, {
@@ -219,11 +219,11 @@ describe('PUT /admin/special-nights/:id', () => {
     expect(replaced.banner.path).not.toBe(night.banner.path);
     expectStatus(await fetchPhoto(api, replaced.banner), 200);
     expectStatus(await fetchPhoto(api, night.banner), 404);
-    expect(filesInFolder()).toEqual([fileOf(replaced.banner)]);
+    expect(await storedPhotos()).toEqual([fileOf(replaced.banner)]);
   });
 
   it('refuses what it cannot keep with 400 VALIDATION_FAILED, naming each field, and leaves the night and its files as they were', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
 
     const json = await api.put(`/admin/special-nights/${night.id}`).set('Authorization', authorization).send({ title: HALLOWEEN.title, shortText: null });
@@ -235,11 +235,11 @@ describe('PUT /admin/special-nights/:id', () => {
     expectValidationFailed(json, ['alt']);
     expectValidationFailed(form, ['title.bg']);
     expect(await adminSpecialNightList(api)).toEqual([night]);
-    expect(filesInFolder()).toEqual([fileOf(night.banner)]);
+    expect(await storedPhotos()).toEqual([fileOf(night.banner)]);
   });
 
   it('answers an id no night has with 404 SPECIAL_NIGHT_NOT_FOUND, keeping no file', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
 
     const json = await api.put('/admin/special-nights/no-such-night').set('Authorization', authorization).send({ ...HALLOWEEN, alt: HALLOWEEN_ALT });
     const form = await withBanner(api.put('/admin/special-nights/no-such-night').set('Authorization', authorization), HALLOWEEN);
@@ -248,13 +248,13 @@ describe('PUT /admin/special-nights/:id', () => {
       expectStatus(response, 404);
       expect(response.body).toEqual({ code: 'SPECIAL_NIGHT_NOT_FOUND', message: expect.any(String) });
     }
-    expect(filesInFolder()).toEqual([]);
+    expect(await storedPhotos()).toEqual([]);
   });
 });
 
 describe('DELETE /admin/special-nights/:id/banner', () => {
   it('is refused with 409 BANNER_REQUIRED: the night keeps its Banner, file and all', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
 
     const response = await api.delete(`/admin/special-nights/${night.id}/banner`).set('Authorization', authorization);
@@ -263,7 +263,7 @@ describe('DELETE /admin/special-nights/:id/banner', () => {
     expect(response.body).toEqual({ code: 'BANNER_REQUIRED', message: expect.stringContaining('banner') });
     expect(await adminSpecialNightList(api)).toEqual([night]);
     expectStatus(await fetchPhoto(api, night.banner), 200);
-    expect(filesInFolder()).toEqual([fileOf(night.banner)]);
+    expect(await storedPhotos()).toEqual([fileOf(night.banner)]);
   });
 
   it('answers an id no night has with 404 SPECIAL_NIGHT_NOT_FOUND', async () => {
@@ -278,7 +278,7 @@ describe('DELETE /admin/special-nights/:id/banner', () => {
 
 describe('POST /admin/special-nights/:id/duplicate', () => {
   it('makes a separate night, called "… (копие)" / "… (copy)", with the same text and its own copy of the Banner file', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
 
     const response = await api.post(`/admin/special-nights/${night.id}/duplicate`).set('Authorization', authorization);
@@ -295,14 +295,14 @@ describe('POST /admin/special-nights/:id/duplicate', () => {
     });
     expect(copy.id).not.toBe(night.id);
     expect(copy.banner.path).not.toBe(night.banner.path);
-    expect(filesInFolder()).toEqual([fileOf(night.banner), fileOf(copy.banner)].sort());
+    expect(await storedPhotos()).toEqual([fileOf(night.banner), fileOf(copy.banner)].sort());
     const [original, copied] = [await fetchPhoto(api, night.banner), await fetchPhoto(api, copy.banner)];
     expect(copied.body.equals(original.body), 'the same photo, byte for byte, in a file of its own').toBe(true);
     expect(await adminSpecialNightList(api)).toEqual([night, copy]);
   });
 
   it('leaves each night its Banner when the other is deleted', async () => {
-    const { api, authorization } = await withPhotosFolder();
+    const { api, authorization } = await withStoredPhotos();
     const night = await addSpecialNight(api);
     const copy: AdminSpecialNight = (await api.post(`/admin/special-nights/${night.id}/duplicate`).set('Authorization', authorization)).body;
 
@@ -313,19 +313,19 @@ describe('POST /admin/special-nights/:id/duplicate', () => {
   });
 
   it('answers an id no night has with 404 SPECIAL_NIGHT_NOT_FOUND, keeping no file', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
 
     const response = await api.post('/admin/special-nights/no-such-night/duplicate').set('Authorization', authorization);
 
     expectStatus(response, 404);
     expect(response.body.code).toBe('SPECIAL_NIGHT_NOT_FOUND');
-    expect(filesInFolder()).toEqual([]);
+    expect(await storedPhotos()).toEqual([]);
   });
 });
 
 describe('DELETE /admin/special-nights/:id', () => {
   it('removes the night and its Banner file', async () => {
-    const { api, authorization, filesInFolder } = await withPhotosFolder();
+    const { api, authorization, storedPhotos } = await withStoredPhotos();
     const night = await addSpecialNight(api);
     const party = await addSpecialNight(api, PARTY);
 
@@ -334,7 +334,7 @@ describe('DELETE /admin/special-nights/:id', () => {
     expectStatus(response, 204);
     expect(await adminSpecialNightList(api)).toEqual([party]);
     expectStatus(await fetchPhoto(api, night.banner), 404);
-    expect(filesInFolder()).toEqual([fileOf(party.banner)]);
+    expect(await storedPhotos()).toEqual([fileOf(party.banner)]);
   });
 
   it('answers an id no night has with 404 SPECIAL_NIGHT_NOT_FOUND', async () => {
@@ -347,11 +347,12 @@ describe('DELETE /admin/special-nights/:id', () => {
   });
 });
 
-// Removing a file no night uses any more is tidying up after a change that is already saved. When the disk refuses,
-// the change still stands and is answered as usual; the file stays in the folder, used by nothing, and is logged.
-describe('a Banner file the disk won’t remove', () => {
+// Removing a file no night uses any more is tidying up after a change that is already saved. When the database
+// refuses, the change still stands and is answered as usual; the file stays in the `photos` collection, used by
+// nothing, and is logged.
+describe('a Banner file the database won’t remove', () => {
   it('replacing the Banner still answers with the new one, and logs the old file left behind', async () => {
-    const { api, authorization, stuck, logged } = await withPhotosFolder();
+    const { api, authorization, stuck, logged } = await withStoredPhotos();
     const night = await addSpecialNight(api);
     stuck(night.banner);
 
@@ -363,7 +364,7 @@ describe('a Banner file the disk won’t remove', () => {
   });
 
   it('deleting the night still answers 204, and logs the file left behind', async () => {
-    const { api, authorization, stuck, logged } = await withPhotosFolder();
+    const { api, authorization, stuck, logged } = await withStoredPhotos();
     const night = await addSpecialNight(api);
     stuck(night.banner);
 

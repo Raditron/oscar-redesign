@@ -1,12 +1,9 @@
 // Seam: starting the backend as a process, the way `npm start` does, with nothing but environment variables.
 // The source runs under Node's own type stripping, so no build is needed first.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, inject, it, onTestFinished } from 'vitest';
 import { freePort } from '../support/free-port.ts';
 import { BACKEND_DIR, nodeArgs } from '../support/source-process.ts';
-import { freshPhotosFolder } from '../support/test-backend.ts';
 import { ADMIN_PASSWORD, VALID_ENV, envWithout } from '../support/valid-env.ts';
 
 const NODE_ARGS = nodeArgs('src/main.ts');
@@ -18,9 +15,12 @@ function processEnv(variables: Readonly<Record<string, string>>): NodeJS.Process
   return { ...Object.fromEntries(inherited), ...variables };
 }
 
-/** A complete environment a backend can really start in: on `port`, the test MongoDB, and a photos folder of its own. */
+/**
+ * A complete environment a backend can really start in: on `port`, and the test MongoDB. No folder: the backend keeps
+ * its photos in the database, and needs no disk of its own.
+ */
 function runnableEnv(port: number): Record<string, string> {
-  return { ...VALID_ENV, PORT: String(port), MONGODB_URI: `${inject('mongoUri')}oscar-startup-test`, PHOTOS_DIR: freshPhotosFolder() };
+  return { ...VALID_ENV, PORT: String(port), MONGODB_URI: `${inject('mongoUri')}oscar-startup-test` };
 }
 
 describe('starting the backend', () => {
@@ -35,22 +35,6 @@ describe('starting the backend', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('JWT_SECRET is required');
     expect(result.stderr, 'a configuration problem is reported without a stack trace').not.toMatch(/^\s+at /m);
-  }, 30_000);
-
-  it('stops with exit code 1 and a message naming PHOTOS_DIR when its folder is not there, and makes no folder', () => {
-    const missing = join(freshPhotosFolder(), 'not-mounted');
-
-    const result = spawnSync(process.execPath, NODE_ARGS, {
-      cwd: BACKEND_DIR,
-      env: processEnv({ ...VALID_ENV, PHOTOS_DIR: missing }),
-      encoding: 'utf8',
-      timeout: 20_000,
-    });
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`PHOTOS_DIR has "${missing}", which is not a folder the backend can write to`);
-    expect(result.stderr, 'a configuration problem is reported without a stack trace').not.toMatch(/^\s+at /m);
-    expect(existsSync(missing), 'a missing folder is reported, never made: it may be a disk that is not mounted').toBe(false);
   }, 30_000);
 
   it('serves the API on the configured port, in Sofia time, once its environment is complete', async () => {
