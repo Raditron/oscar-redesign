@@ -16,7 +16,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.gif': 'image/gif', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff',
-  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json'
+  '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json',
+  '.mp4': 'video/mp4'
 };
 
 /** The folder the CLI serves: $SITE_ROOT (relative to the repo root) or the repo root itself. */
@@ -41,7 +42,18 @@ function createServer(root) {
       if (err || inBackend(real)) { notFound(res); return; }
       fs.stat(real, (err, st) => {
         if (err || !st.isFile()) { notFound(res); return; }
-        res.writeHead(200, { 'Content-Type': TYPES[path.extname(real).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+        const head = { 'Content-Type': TYPES[path.extname(real).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes' };
+        // a byte range, like the host answers: browsers ask for one to seek in (and so loop) a video
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+        if (range && (range[1] || range[2])) {
+          const start = range[1] ? Number(range[1]) : Math.max(0, st.size - Number(range[2]));
+          const end = range[1] && range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
+          if (start > end || start >= st.size) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }).end(); return; }
+          res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+          fs.createReadStream(real, { start, end }).pipe(res);
+          return;
+        }
+        res.writeHead(200, { ...head, 'Content-Length': st.size });
         fs.createReadStream(real).pipe(res);
       });
     });

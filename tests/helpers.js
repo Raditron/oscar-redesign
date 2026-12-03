@@ -157,7 +157,13 @@ function watchNetwork(pw) {
     log.requests.push(req.url());
     if (/^https?:$/.test(u.protocol) && !['localhost', '127.0.0.1'].includes(u.hostname)) log.thirdParty.push(req.url());
   });
-  pw.on('requestfailed', req => log.failed.push(`${req.url()} (${req.failure() && req.failure().errorText})`));
+  pw.on('requestfailed', req => {
+    const why = req.failure() && req.failure().errorText;
+    // a video's download is cancelled by the browser itself (it goes on in byte ranges, or stops when the page is left);
+    // a missing video still shows as its 404 below
+    if (req.resourceType() === 'media' && why === 'net::ERR_ABORTED') return;
+    log.failed.push(`${req.url()} (${why})`);
+  });
   pw.on('response', res => { if (res.status() >= 400) log.failed.push(`${res.url()} (${res.status()})`); });
   return log;
 }

@@ -115,7 +115,19 @@ for (const lang of ['bg', 'en']) {
       await expect(slate(page).getByRole('listitem').first()).toHaveText(lang === 'bg' ? 'Затворено отваря днес в 18:00' : 'Closed opens today at 18:00');
     });
 
-    test('the hero glass loads eagerly with fixed dimensions and resolves', async ({ page }) => {
+    // #56: the turning glass plays in place of the still, without sound
+    test('the hero glass turns: a silent looping video in place of the still', async ({ page }) => {
+      await H.openPage(page, P.path);
+      const video = hero(page).locator('video:has(source[src$="assets/video/OscarVideo.mp4"])');
+      await expect(video).toBeVisible();
+      for (const a of ['autoplay', 'muted', 'loop', 'playsinline']) await expect(video, a).toHaveAttribute(a, '');
+      expect(await video.evaluate(v => v.muted), 'muted').toBe(true);
+      await expect(video).not.toHaveAttribute('controls');
+      await expect(hero(page).locator('img[src$="cocktails/blue.webp"]')).toBeHidden();
+    });
+
+    test('the hero glass loads eagerly with fixed dimensions and resolves (the still, for reduced motion)', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const log = H.watchNetwork(page);
       await H.openPage(page, P.path);
       const glass = hero(page).locator('img[src$="cocktails/blue.webp"]');
@@ -124,6 +136,7 @@ for (const lang of ['bg', 'en']) {
       expect(Number(await glass.getAttribute('width'))).toBeGreaterThan(0);
       expect(Number(await glass.getAttribute('height'))).toBeGreaterThan(0);
       await expect(glass).toBeVisible();
+      await expect(hero(page).locator('video')).toBeHidden();
       expect(await glass.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
       // decorative: the drink is shown, not described (the heading carries the meaning)
       await expect(glass).toHaveAttribute('alt', '');
@@ -133,6 +146,8 @@ for (const lang of ['bg', 'en']) {
       await expect(award).toHaveAttribute('height', '28');
       await page.waitForLoadState('networkidle');
       H.expectCleanNetwork(log);
+      // the video it does not show is not downloaded either
+      expect(log.requests.filter(u => u.endsWith('.mp4')), 'video requests').toEqual([]);
     });
 
     test('the gold label reads dark on gold (AA), and no UI element glows', async ({ page }) => {

@@ -315,7 +315,8 @@ test.describe('P16 / P17 hairlines', () => {
       const items = hero.getByRole('list').getByRole('listitem');
       const last = await items.last().boundingBox();
       const line = await items.first().locator('xpath=..').boundingBox();
-      const glass = await page.locator('main > section').first().locator('img').first().boundingBox();
+      // the glass on show: the video (#56), or the still where motion is reduced
+      const glass = await hero.locator('.v2-hero-glass > :is(img, video):visible').first().boundingBox();
       // the strip just under the hairline, right of the last item, where the glass stands
       const x = Math.max(last.x + last.width + 24, glass.x), y = line.y + 2;
       const png = await page.screenshot({ clip: { x, y, width: 1440 - x, height: 16 } });
