@@ -3,7 +3,8 @@ import { DomainError } from '../shared/domain-error.ts';
 /**
  * The design's drink colours, by the names of their tokens in css/styles.css (`--d-garden` … `--d-champagne`). The
  * design adds no colours for a new cocktail: it joins the family closest to its glass. So the list is closed, and a
- * colour the site has no token for can't be chosen.
+ * colour the site has no token for can't be chosen. A new one goes in by hand, in three places: this list,
+ * admin/admin.js's copy (ACCENT_COLOURS) with its Bulgarian name, and its colour token in css/styles.css (--d-<colour>).
  */
 export const ACCENT_COLOURS = ['garden', 'curacao', 'berry', 'hibiscus', 'amber', 'champagne'] as const;
 export type AccentColour = (typeof ACCENT_COLOURS)[number];

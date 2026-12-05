@@ -94,40 +94,28 @@ The buildpack installs the dependencies from `package-lock.json` (sharp's Linux 
 The admin password is the hash in the secret group. To change it, make a new hash (`npm run hash-password`), put it in
 the secret group, and restart the service: that also signs every admin out.
 
-### Deploying the regular menu on a Special night (#59): the backend first
+### Deploying #57 (base spirits, #58, and the regular menu on a Special night, #59): the backend first
 
-A night's switch «Покажи и редовното меню» (`showsRegularMenu`) and the regular menu under it (`menu.regular` in the
-guest JSON) come from the backend. #59 goes out as #58 did:
+The menu's chips come from `GET /public/base-spirits` (#58). A night's switch «Покажи и редовното меню»
+(`showsRegularMenu`) and the regular menu under it (`menu.regular` in the guest JSON, #59) come from the backend too.
+A backend from before #57 has none of them, so #57 goes out in this order:
 
-1. **Push `main`.** Northflank builds and starts the new backend. Nothing is migrated: a night kept from before has no
-   `showsRegularMenu` and reads as off ("Special nights: the API" below), so every night shows as it did.
-2. **Check it.** `GET <address>/public/special-night` answers as before, its `menu` now with `"regular": null` (or
-   `null` itself while no night is on).
+1. **Push `main`.** Northflank builds and starts the backend. As it starts, it adds the seven base spirits to the
+   database, which has none yet, under the ids its cocktails already name ("Base spirits: the API" below). Stored
+   nights have no `showsRegularMenu` and read as switch off ("Special nights: the API" below). Nothing else is
+   migrated.
+2. **Check it.** `GET <address>/public/base-spirits` answers the seven, Водка / Vodka … Соджу / Soju, in the menu's
+   order, and `GET <address>/public/special-night` still answers: `null` while no night is on, or the night with
+   `"regular": null` in its `menu`. If either fails, stop: don't upload the site.
 3. **Then package the site and upload it by FTP** (the repo's README, "Hand-off").
 
-Why in that order: the site as it was works against the new backend. Its menu page never reads `regular`, and its admin
-panel never sends `showsRegularMenu`, which a change (`PUT`) then keeps as it is, so an old panel left open in a tab
-can't untick the switch; it just can't tick it either. The new site against the old backend loses nothing either (the
-menu page takes a night without `regular` as one with the switch off, and the old backend drops the field it doesn't
-know), but there the box does nothing: ticked and saved, it is gone on the next load. Backend first, and it never
-shows.
-
-### Deploying the base spirits (#58): the backend first
-
-The menu's chips come from `GET /public/base-spirits`, which a backend from before #58 doesn't have. So #58 goes out
-in this order:
-
-1. **Push `main`.** Northflank builds and starts the new backend. As it starts, it adds the seven base spirits to the
-   database, which has none yet, under the ids its cocktails already name ("Base spirits: the API" below).
-2. **Check it.** `GET <address>/public/base-spirits` answers the seven, Водка / Vodka to Соджу / Soju, in the menu's
-   order.
-3. **Then package the site and upload it by FTP** (the repo's README, "Hand-off").
-
-Why in that order: the site as it was works against the new backend (it never asks for the base spirits, and every
-other read answers as before), but the new site against the old backend would find no base spirits. The menu would
-show no chips, and the admin panel couldn't add or save any cocktail: its «Основа» reads `GET /admin/base-spirits`,
-which the old backend answers 404, so it offers no base. Any later change that needs a new backend read goes out the
-same way.
+Why in that order: the site and admin panel as they were work on the new backend. The old menu page keeps its own
+chips and never reads `regular`; the old panel's base ids are the seven the backend adds; and the old panel never
+sends `showsRegularMenu`, which a save (`PUT`) without it keeps as it is, so a panel left open in a tab can't untick
+the switch. The other way round fails: the new site on the old backend would show the menu with no chips, its admin
+panel couldn't add or save any cocktail («Основа» reads `GET /admin/base-spirits`, which the old backend answers 404,
+so it offers no base), and the switch box would do nothing (ticked and saved, it is gone on the next load). Any later
+change that needs a new backend read goes out the same way.
 
 ## The layers
 

@@ -52,8 +52,8 @@
                               ?preview=<id>, with the admin panel's Session, the night previewed instead, and preview
                               true (#50; see "the Special night that's on" below); OC.specialNight({ preview: false })
                               is always the one guests see
-     OC.nightShown()          menu page (#49): a Promise, true once that night is drawn in place of the regular menu,
-                              false when none is on or it couldn't be drawn. Never rejects
+     OC.nightShown()          menu page (#49): a Promise, true once that night is drawn in place of the regular menu (or
+                              above it, #59), false when none is on or it couldn't be drawn. Never rejects
      OC.unlessNight(draw)     menu page (#49): draw() once that is known, only when no night is shown. Every part of the
                               regular menu draws through it (see "the Special night that's on" below)
      OC.showSpecialNight(night)  menu page (#49, [#49 special night]): draw `night`, as GET /public/special-night
@@ -68,7 +68,7 @@
                               `filter` false for a Special night's, which has no base-spirit filter, and for the
                               regular menu's when no base spirit has a chip to show (#58: the chips are made there
                               from GET /public/base-spirits)
-     OC.baseSpirits()         menu page ([#41 cocktails], #58): a Promise of the base spirits the Admin keeps, as
+     OC.baseSpirits()         menu page ([#41 cocktails], #59): a Promise of the base spirits the Admin keeps, as
                               GET /public/base-spirits answers them, or [] when they can't be had (then no filter).
                               Never rejects
      OC.menuCocktailsIn({ section, classicsSection, idFor })  menu page ([#41 cocktails], #59): the same drawing for a
@@ -326,8 +326,8 @@ const markPreview = () => {
   Object.assign(robots, { name: 'robots', content: 'noindex' });
   document.head.append(robots);
 };
-// draws the night, if one is on, in place of the regular menu: a promise, true once it is drawn. A drawing that fails
-// leaves the page as it was, for the regular menu
+// draws the night, if one is on, in place of the regular menu (or above it, #59): a promise, true once it is
+// drawn. A drawing that fails leaves the page as it was, for the regular menu
 const drawNight = night => {
   if (!night || typeof OC.showSpecialNight !== 'function') return Promise.resolve(false);
   return new Promise(drawn => drawn(OC.showSpecialNight(night))).then(() => true, () => false);
@@ -1203,6 +1203,7 @@ if (location.hash.length > 1) {
 // classic ones
 // (#49 added the Special night's gate: the menu's part draws through OC.unlessNight; and OC.showMenuCocktails, the
 // drawing of the menu's two sections, which a night's picked cocktails share, without the filter)
+// (#58 made the chips from the bases the Admin keeps)
 // (#59 made that drawing take its two sections, OC.menuCocktailsIn, for the regular menu's copy of them under a Special
 // night's own, with its filter; and OC.baseSpirits, so both filters read the bases one way)
 {
