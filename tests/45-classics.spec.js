@@ -19,13 +19,13 @@ const T = {
   bg: {
     sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', classics: '3 коктейла от 8 до 10 €.',
     kicker: 'Класически коктейли', chip: 'Класически коктейли', sigChip: 'Авторски коктейли', shotsChip: 'Шотове',
-    cats: 'Категории', filter: 'По основа', all: 'Всички', index: 'Всички 13 авторски', story: 'История', carousel: 'Авторски коктейли',
+    cats: 'Категории', all: 'Всички', index: 'Всички 13 авторски', story: 'История', carousel: 'Авторски коктейли',
     euros: cents => `${cents / 100} €`
   },
   en: {
     sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', classics: '3 cocktails, €8 to €10.',
     kicker: 'Classic cocktails', chip: 'Classic cocktails', sigChip: 'Signature cocktails', shotsChip: 'Shots',
-    cats: 'Categories', filter: 'By base spirit', all: 'All', index: 'All 13 of our own', story: 'Our story', carousel: 'Signature cocktails',
+    cats: 'Categories', all: 'All', index: 'All 13 of our own', story: 'Our story', carousel: 'Signature cocktails',
     euros: cents => `€${cents / 100}`
   }
 };
@@ -45,8 +45,7 @@ const CLASSICS = [
 /** The seed's thirteen and the three classics, after them, as the backend lists them. */
 const withClassics = all => [...all, ...CLASSICS];
 
-const catbar = ({ page, lang }) => page.getByRole('navigation', { name: T[lang].cats });
-const filter = ({ page, lang }) => page.getByRole('group', { name: T[lang].filter });
+const { spiritFilter: filter } = H;
 const chip = ({ page, lang, label }) => filter({ page, lang }).getByRole('button', { name: new RegExp(`^${label} \\d+$`) });
 /** The classics section, by its heading (its count and prices). */
 const classicsSection = ({ page, name }) => page.getByRole('region', { name });
@@ -117,7 +116,7 @@ test.describe('the menu with classic cocktails', () => {
       await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
-      const links = catbar({ page, lang }).getByRole('link');
+      const links = H.catbar({ page, lang }).getByRole('link');
       await expect(links.nth(0)).toHaveText(T[lang].sigChip);
       await expect(links.nth(1)).toHaveText(T[lang].chip);
       await expect(links.nth(2)).toHaveText(T[lang].shotsChip);
@@ -125,7 +124,7 @@ test.describe('the menu with classic cocktails', () => {
       await expect(page).toHaveURL(/#classics$/);
       const heading = classicsSection({ page, name: T[lang].classics }).getByRole('heading', { level: 2 });
       await expect(heading).toBeInViewport();
-      const bar = await catbar({ page, lang }).boundingBox();
+      const bar = await H.catbar({ page, lang }).boundingBox();
       await expect.poll(async () => (await heading.boundingBox()).y, 'the heading below both bars').toBeGreaterThanOrEqual(bar.y + bar.height - 0.5);
       await expect(links.nth(1)).toHaveAttribute('aria-current', 'true');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
@@ -150,13 +149,13 @@ test.describe('the menu with classic cocktails', () => {
       await chip({ page, lang, label: { bg: 'Водка', en: 'Vodka' }[lang] }).click();
       await expect(cardNames({ page, lang })).toHaveText(['Tarator', 'Mucho Bien', 'Cherry Lady']);
       await expect(page.locator('#classics')).toBeHidden();
-      await expect(catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toHaveCount(0);
+      await expect(H.catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toHaveCount(0);
 
       // all again: everything is back
       await chip({ page, lang, label: T[lang].all }).click();
       await expect(cardNames({ page, lang })).toHaveCount(13);
       await expect(rowNames(section)).toHaveCount(3);
-      await expect(catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toBeVisible();
+      await expect(H.catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toBeVisible();
     });
 
     test(`${menu.name}: a pick no signature cocktail is on hides their heading and cards; the chips stay, over the classics`, async ({ page }) => {
@@ -209,9 +208,9 @@ test.describe('the menu with no classic cocktails, as the seed leaves it', () =>
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       await expect(page.locator('#classics')).toBeHidden();
-      await expect(catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toHaveCount(0);
-      await expect(catbar({ page, lang }).getByRole('link').first()).toHaveText(T[lang].sigChip);
-      await expect(catbar({ page, lang }).getByRole('link').nth(1)).toHaveText(T[lang].shotsChip);
+      await expect(H.catbar({ page, lang }).getByRole('link', { name: T[lang].chip })).toHaveCount(0);
+      await expect(H.catbar({ page, lang }).getByRole('link').first()).toHaveText(T[lang].sigChip);
+      await expect(H.catbar({ page, lang }).getByRole('link').nth(1)).toHaveText(T[lang].shotsChip);
       await expect(filter({ page, lang }).getByRole('button')).toHaveText({
         bg: ['Всички 13', 'Водка 3', 'Уиски 2', 'Ром 2', 'Текила 2', 'Джин 2', 'Коняк 1', 'Соджу 1'],
         en: ['All 13', 'Vodka 3', 'Whiskey 2', 'Rum 2', 'Tequila 2', 'Gin 2', 'Cognac 1', 'Soju 1']
@@ -256,11 +255,9 @@ const PHOTO = path.join(REPO, 'assets', 'img', 'cocktails', 'blue.webp');
 const SEED_ORDER = ['Tarator', 'Machree', 'Mucho Bien', 'Blue’s’our', 'Tropilita', 'Better Taste', 'Soju Spritz', 'Eden Garden', 'Spraoi',
   'French 69', 'Kiss Me', 'Cherry Lady', 'Fridge Cigarette'];
 
-const section = page => page.getByRole('region', { name: 'Коктейли' });
-const form = page => section(page).getByRole('form', { name: /коктейл/ });
-const signatureList = page => section(page).getByRole('list', { name: /^Авторски/ });
+const { cocktailsSection: section, cocktailForm: form, cocktailList: signatureList, cocktailsSaid: said } = H;
 const classicList = page => section(page).getByRole('list', { name: /^Класически/ });
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
+
 const kind = ({ page, name }) => form(page).getByRole('radio', { name, exact: true });
 
 /** Open the cocktail called `name` in the form, to change it. */

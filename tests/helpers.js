@@ -141,13 +141,24 @@ async function openNights({ page: pw, backend }) {
 }
 
 /**
- * The page gets the shared backend's answer at `path` ('/public/cocktails') changed by `change` (its JSON in, the JSON
- * the page gets out), as the backend would answer once the admin had changed it so.
+ * The page gets `backend`'s answer (the shared backend's, unless given) at `path` ('/public/cocktails') changed by
+ * `change` (its JSON in, the JSON the page gets out), as the backend would answer once the admin had changed it so.
  */
-const answerChangedTo = ({ page: pw, path, change }) => pw.route(`${sharedBackendUrl()}${path}`, async route => {
+const answerChangedTo = ({ page: pw, backend, path, change }) => pw.route(`${backend ? backend.url : sharedBackendUrl()}${path}`, async route => {
   const res = await route.fetch();
   await route.fulfill({ response: res, json: change(await res.json()) });
 });
+
+/** The admin panel's Cocktails section (#41), and in it the cocktail form and the signature cocktails' list. */
+const cocktailsSection = pw => pw.getByRole('region', { name: 'Коктейли' });
+const cocktailForm = pw => cocktailsSection(pw).getByRole('form', { name: /коктейл/ });
+const cocktailList = pw => cocktailsSection(pw).getByRole('list', { name: /^Авторски/ });
+/** The row of the signature cocktail called `name`, exactly, in that list. */
+const cocktailRow = ({ page: pw, name }) => cocktailList(pw).getByRole('listitem').filter({ has: pw.getByText(name, { exact: true }) });
+/** What the Cocktails section says came of a change: its status line that holds `text`. */
+const cocktailsSaid = ({ page: pw, text }) => cocktailsSection(pw).getByRole('status').filter({ hasText: text });
+/** The menu page's base-spirit filter, in `lang`. */
+const spiritFilter = ({ page: pw, lang }) => pw.getByRole('group', { name: lang === 'bg' ? 'По основа' : 'By base spirit' });
 
 /**
  * Sign in to the admin panel on `backend`'s data (tests/backend.js) and open its Cocktails section, its signature
@@ -157,9 +168,8 @@ async function openCocktails({ page: pw, backend, bases }) {
   await openPage(pw, '/admin/', { backend: backend.url });
   await signIn({ page: pw, password: backend.password });
   await pw.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Коктейли', exact: true }).click();
-  const section = pw.getByRole('region', { name: 'Коктейли' });
-  if (bases !== undefined) await expect(section.getByRole('list', { name: /^Основи/ }).getByRole('listitem')).toHaveCount(bases);
-  await expect(section.getByRole('list', { name: /^Авторски/ }).getByRole('listitem')).not.toHaveCount(0);
+  if (bases !== undefined) await expect(cocktailsSection(pw).getByRole('list', { name: /^Основи/ }).getByRole('listitem')).toHaveCount(bases);
+  await expect(cocktailList(pw).getByRole('listitem')).not.toHaveCount(0);
 }
 
 /** Give the tab a Session, `token`, where the admin panel keeps it, before any page of it loads (#50). */
@@ -311,6 +321,7 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
   openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, answerChangedTo, openCocktails,
+  cocktailsSection, cocktailForm, cocktailList, cocktailRow, cocktailsSaid, spiritFilter,
   giveSession, openMenu, catbar, readAloud, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

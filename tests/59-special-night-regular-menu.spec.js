@@ -180,11 +180,9 @@ test.describe('the menu page while a night that shows the regular menu is on', (
 
     // the answer as a backend from before #59 gives it: no `regular` at all
     const before59 = await page.context().newPage();
-    await before59.route(`${privateBackend.url}/public/special-night`, async route => {
-      const response = await route.fetch();
-      const json = await response.json();
-      delete json.menu.regular;
-      return route.fulfill({ response, json });
+    await H.answerChangedTo({
+      page: before59, backend: privateBackend, path: '/public/special-night',
+      change: answer => ({ ...answer, menu: { ...answer.menu, regular: undefined } })
     });
     await openMenu({ page: before59, backend: privateBackend, lang: 'bg' });
     await expect(before59.getByRole('heading', { level: 1 })).toHaveText('Хелоуин');
@@ -197,11 +195,12 @@ test.describe('the menu page while a night that shows the regular menu is on', (
     const before = await readAloud(page);
 
     await switchOn({ backend: privateBackend, night });
-    await page.route(`${privateBackend.url}/public/special-night`, async route => {
-      const response = await route.fetch();
-      const json = await response.json();
-      json.menu.regular.cocktails[3].photo = null;   // the night's own parts are made by then
-      return route.fulfill({ response, json });
+    await H.answerChangedTo({
+      page, backend: privateBackend, path: '/public/special-night',
+      change: answer => {
+        answer.menu.regular.cocktails[3].photo = null;   // the night's own parts are made by then
+        return answer;
+      }
     });
     await page.reload();
     await H.waitUntilFilled(page);

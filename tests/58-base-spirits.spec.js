@@ -13,8 +13,8 @@ const { test, expect, sharedBackendUrl } = require('./backend');
 const H = require('./helpers');
 
 const T = {
-  bg: { filter: 'По основа', all: 'Всички', sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', sigNoFilter: '13 коктейла от 6 до 12 €.' },
-  en: { filter: 'By base spirit', all: 'All', sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', sigNoFilter: '13 cocktails, €6 to €12.' }
+  bg: { all: 'Всички', sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', sigNoFilter: '13 коктейла от 6 до 12 €.' },
+  en: { all: 'All', sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', sigNoFilter: '13 cocktails, €6 to €12.' }
 };
 // the seven every backend starts with, in their order, as GET /public/base-spirits gives them
 const STARTING = [
@@ -28,7 +28,7 @@ const SEED_CHIPS = {
   en: ['All 13', 'Vodka 3', 'Whiskey 2', 'Rum 2', 'Tequila 2', 'Gin 2', 'Cognac 1', 'Soju 1']
 };
 
-const filter = ({ page, lang }) => page.getByRole('group', { name: T[lang].filter });
+const { spiritFilter: filter } = H;
 const chips = ({ page, lang }) => filter({ page, lang }).getByRole('button');
 const chip = ({ page, lang, label }) => filter({ page, lang }).getByRole('button', { name: new RegExp(`^${label} \\d+$`) });
 /** The signature cards' names, as shown (a card the filter hides is not). */
@@ -85,18 +85,14 @@ test.describe('the menu: the base spirits\' chips', () => {
 // The admin panel: the bases at the top of the Cocktails section. Every test changes content, so each runs against a
 // backend of its own.
 
-const section = page => page.getByRole('region', { name: 'Коктейли' });
+const { cocktailsSection: section, cocktailForm, cocktailRow, cocktailsSaid: said } = H;
 const baseList = page => section(page).getByRole('list', { name: /^Основи/ });
 const baseForm = page => section(page).getByRole('form', { name: /основа$/ });
-const cocktailForm = page => section(page).getByRole('form', { name: /коктейл/ });
-const cocktailList = page => section(page).getByRole('list', { name: /^Авторски/ });
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 /** The row of the base called `name` (its Bulgarian name), found by its «Промени», which names it. */
 const baseRow = ({ page, name }) => baseList(page).getByRole('listitem').filter({ has: page.getByRole('button', { name: `Промени „${name}“` }) });
 /** Each row of the list starts with the base's names, Bulgarian then English. */
 const rowsFor = names => names.map(([bg, en]) => new RegExp(`^${bg}\\s*${en}`));
 const STARTING_ROWS = STARTING.map(({ name }) => [name.bg, name.en]);
-const cocktailRow = ({ page, name }) => cocktailList(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 /** What the cocktail form's «Основа» offers, in its order. */
 const offered = page => cocktailForm(page).getByLabel('Основа').locator('option').allTextContents();
 

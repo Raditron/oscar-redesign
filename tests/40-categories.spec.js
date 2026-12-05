@@ -114,7 +114,6 @@ test.describe('the shots heading follows the data', () => {
 const newItem = ({ name, note = null, price }) => ({ id: null, name, note, price, hidden: false });
 const both = text => ({ bg: text, en: text });
 const addCategory = ({ backend, category }) => backend.callAsAdmin({ method: 'POST', path: '/admin/categories', body: category });
-const catbar = ({ page, lang }) => page.getByRole('navigation', { name: lang === 'bg' ? 'Категории' : 'Categories' });
 
 test.describe('the spirits heading and the sections\' groups follow the data', () => {
   test('the pour sentence gives the pour most spirits share and tequila\'s own', async ({ page, privateBackend }) => {
@@ -156,7 +155,7 @@ test.describe('the spirits heading and the sections\' groups follow the data', (
       await expect(rowOf({ section: shots, name: 'Inferno' })).toContainText(lang === 'bg' ? 'абсент, Tabasco' : 'absinthe, Tabasco');
       await expect(rowOf({ section: shots, name: lang === 'bg' ? 'Party Pack · 12 шота' : 'Party Pack · 12 shots' })).toContainText(lang === 'bg' ? '30 €' : '€30');
       // still the one chip for the whole section, and none for the sets
-      await expect(catbar({ page, lang }).getByRole('link')).toHaveCount(12);
+      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(12);
     }
   });
 
@@ -173,7 +172,7 @@ test.describe('the spirits heading and the sections\' groups follow the data', (
     await expect(page.locator('#spirits details').last().locator('summary')).toContainText('Ракия');
     await expect(page.locator('[id="nx0"]'), 'the NX0 strip keeps its id').toHaveCount(1);
     await expect(page.locator('[id="nx0"]')).toHaveAccessibleName('Касовата бележка тук струва нещо.');
-    await expect(catbar({ page, lang: 'bg' }).getByRole('link', { name: 'Ракия' })).toHaveCount(0);
+    await expect(H.catbar({ page, lang: 'bg' }).getByRole('link', { name: 'Ракия' })).toHaveCount(0);
   });
 });
 
@@ -205,7 +204,7 @@ async function publicMenu({ page, backend }) {
   const data = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(JSON.parse).find(b => b['@type'] === 'Menu');
   return {
     accordions: await page.locator('#spirits details').evaluateAll(ds => ds.map(d => d.id)),
-    chips: (await catbar({ page, lang: 'bg' }).getByRole('link').allTextContents()).slice(2),
+    chips: (await H.catbar({ page, lang: 'bg' }).getByRole('link').allTextContents()).slice(2),
     structured: data.hasMenuSection.find(s => s.url.endsWith('#spirits')).hasMenuSection.map(s => s.name),
     shots: page.locator('#shots')
   };
@@ -353,7 +352,7 @@ test.describe('adding, changing and deleting categories', () => {
 
     await H.openPage(page, MENU.en.path, { backend: privateBackend.url });
     await H.waitUntilFilled(page);
-    const chip = catbar({ page, lang: 'en' }).getByRole('link').last();
+    const chip = H.catbar({ page, lang: 'en' }).getByRole('link').last();
     await expect(chip).toHaveText('Dark rums');
     await chip.click();
     const rum = page.locator('#rum');
@@ -487,7 +486,7 @@ test.describe('when the categories can\'t be had', () => {
       }
       await expect(page.locator('#shots').getByRole('heading')).toHaveCount(0);
       await expect(page.locator('#spirits details')).toHaveCount(0);
-      await expect(catbar({ page, lang }).getByRole('link')).toHaveCount(2);
+      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(2);
       await H.expectNoSeriousA11yViolations(page);
     });
   }

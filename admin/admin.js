@@ -46,6 +46,8 @@
      focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
      savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
      orderSentence({ failed, saved, what })  what to say of that: `what` ('Подредбата') saved, partly saved or not
+     moveInOrder({ list, one, by, lock, save, said, what, reload, rowOf, elseFocus })  a row of a list in the bar's
+                                             order moved, saved, said, reloaded, the focus kept on its arrows
      moveInList({ list, one, by, show, rowAt })  a row of a list in a form moved up (-1) or down (1), drawn again,
                                              the focus kept on its arrows
      removeFromList({ list, one, show, focusAt, none })  a row of a list in a form taken out, drawn again, the focus
@@ -502,6 +504,26 @@
     return !failed ? `${what} е запазена.`
       : saved ? `${what} може да е запазена само отчасти: ${failureReason(failed.status)}`
         : `${what} не е запазена: ${failureReason(failed.status)}`;
+  }
+  /**
+   * Move `one` by -1 (up) or 1 (down) in `list` (one list in the bar's order, as last loaded; left as it is). Each one
+   * whose place changed is saved in turn, with save(item at its new position); as everywhere in the panel, the last
+   * save wins. `said` then says how it went (orderSentence, with `what`), reload() fetches the list again, and the focus
+   * goes to the same arrow in the row rowOf() finds, at its new place, or else to `elseFocus`, if given. At an end of the
+   * list, or while `lock.busy` (another save of the list), nothing: the arrows wait till the list is reloaded.
+   */
+  async function moveInOrder({ list, one, by, lock, save, said, what, reload, rowOf, elseFocus = null }) {
+    const order = [...list];
+    const from = order.indexOf(one), to = from + by;
+    if (lock.busy || from < 0 || to < 0 || to >= order.length) return;
+    [order[from], order[to]] = [order[to], order[from]];
+    lock.busy = true;
+    said.textContent = '';
+    const { failed, saved } = await savePositions({ order, save: ({ item, position }) => save({ ...item, position }) });
+    said.textContent = orderSentence({ failed, saved, what });
+    await reload();
+    lock.busy = false;
+    if (!focusArrow({ row: rowOf(), by }) && elseFocus) elseFocus.focus();
   }
 
   /* ---------- a list's rows in a form, moved and removed: MenuItems, a Special night's Own groups and picks ---------- */
@@ -1033,6 +1055,8 @@
   {
     // (#48 moved the items in the form to the shared menuItemsEditor, with bothOrNone and missingHalf, which a Special
     // night's own groups use too: what the admin sees and sends is as before)
+    // (#58 moved the order sentence to the shared orderSentence, and the move to the shared moveInOrder, which the base
+    // spirits use too)
     /* A category, as GET /admin/categories lists them (in the menu's order):
          { id, slug, section: 'shots' | 'sets' | 'spirits', name: { bg, en }, servingSize: { bg, en } | null, position,
            items: [{ id, name: { bg, en }, note: { bg, en } | null, price: cents | null, hidden }] }
@@ -1049,7 +1073,7 @@
     let categories = [];        // as last loaded
     let editingCategory = null; // the category the form changes, or null for a new one
     let slugTyped = false;      // once the admin types the slug, the English name stops filling it in
-    let listSaving = false;     // a move or a «Покажи» is being saved: the list's arrows and «Покажи» wait till it's reloaded
+    const listLock = { busy: false }; // a move or a «Покажи» is being saved: the list's arrows and «Покажи» wait till it's reloaded
 
     const rowsWord = n => `${n} ${n === 1 ? 'ред' : 'реда'}`;
     const hiddenWord = n => `${n} ${n === 1 ? 'скрит' : 'скрити'}`;
@@ -1242,25 +1266,19 @@
       return li;
     }
 
-    /**
-     * One place up (by -1) or down (by 1) within its section. Each category whose place changed is saved whole, in
-     * turn, at its new position counted from 1; as everywhere in the panel, the last save wins. Then the list is
-     * reloaded, and the keyboard goes on from the same arrow at the category's new place.
-     */
-    async function moveCategory({ category, by }) {
-      if (listSaving) return;
-      const inSection = categories.filter(c => c.section === category.section);
-      const from = inSection.indexOf(category), to = from + by;
-      if (from < 0 || to < 0 || to >= inSection.length) return;
-      [inSection[from], inSection[to]] = [inSection[to], inSection[from]];
-      listSaving = true;
-      catSaid.textContent = '';
-      const { failed, saved } = await savePositions({ order: inSection, save: ({ item, position }) => saveCategory({ ...item, position }) });
-      catSaid.textContent = orderSentence({ failed, saved, what: 'Подредбата' });
-      await loadCategories();
-      listSaving = false;
-      const row = [...LISTS[category.section].children].find(li => li.dataset.category === category.id);
-      focusArrow({ row, by });
+    /** One place up (by -1) or down (by 1) within its section, each category saved whole (moveInOrder). */
+    function moveCategory({ category, by }) {
+      return moveInOrder({
+        list: categories.filter(c => c.section === category.section),
+        one: category,
+        by,
+        lock: listLock,
+        save: saveCategory,
+        said: catSaid,
+        what: 'Подредбата',
+        reload: loadCategories,
+        rowOf: () => [...LISTS[category.section].children].find(li => li.dataset.category === category.id)
+      });
     }
 
     /** Say how it went, then rebuild the lists. The rebuild takes with it the button that had the focus, so the
@@ -1276,15 +1294,15 @@
      * a move is being saved: the category as last loaded still has its old place, and saving it would undo the move.
      */
     async function showOnSite({ category, item }) {
-      if (listSaving) return;
-      listSaving = true;
+      if (listLock.busy) return;
+      listLock.busy = true;
       const res = await saveCategory({ ...category, items: category.items.map(i => (i.id === item.id ? { ...i, hidden: false } : i)) });
       // the form, when it holds this category, follows: saving it later must not hide the item again
       if (res.status === 200 && editingCategory && editingCategory.id === category.id) {
         itemsInForm.showOnSite(item.id);
       }
       await answerThenReload(res.status === 200 ? `„${item.name.bg}“ отново се показва на сайта.` : `Не е запазено: ${failureReason(res.status)}`);
-      listSaving = false;
+      listLock.busy = false;
     }
 
     async function deleteCategory(category) {
@@ -1700,7 +1718,7 @@
     let baseSpirits = [];        // as last loaded
     let editingBase = null;      // the base the form renames, or null for a new one
     let basesLoaded = false;     // whether `baseSpirits` is the backend's yet: until then the list says nothing of none
-    let basesSaving = false;     // a move is being saved: the arrows wait till the list is reloaded
+    const basesLock = { busy: false }; // a move is being saved: the arrows wait till the list is reloaded
 
     // a cocktail's base by name ('Водка'); «—» for one not on the list (the bases didn't load, or it was deleted
     // meanwhile): the admin never sees an id
@@ -1822,25 +1840,21 @@
       }
     });
 
-    /**
-     * One place up (by -1) or down (by 1). Each base whose place changed is saved whole, in turn, at its new position
-     * counted from 1; as everywhere in the panel, the last save wins. Then the list is reloaded, and the keyboard goes
-     * on from the same arrow at the base's new place.
-     */
-    async function moveBase({ base, by }) {
-      if (basesSaving) return;
-      const order = [...baseSpirits];
-      const from = order.indexOf(base), to = from + by;
-      if (from < 0 || to < 0 || to >= order.length) return;
-      [order[from], order[to]] = [order[to], order[from]];
-      basesSaving = true;
-      baseSaid.textContent = '';
-      const { failed, saved } = await savePositions({ order, save: ({ item, position }) => saveBase({ ...item, position }) });
-      baseSaid.textContent = orderSentence({ failed, saved, what: 'Подредбата на основите' });
-      await loadBaseSpirits();
-      basesSaving = false;
-      const row = [...baseList.children].find(li => li.dataset.base === base.id);
-      if (!focusArrow({ row, by })) baseSaid.focus();
+    /** One place up (by -1) or down (by 1), each base saved whole (moveInOrder). */
+    function moveBase({ base, by }) {
+      return moveInOrder({
+        list: baseSpirits,
+        one: base,
+        by,
+        lock: basesLock,
+        save: saveBase,
+        said: baseSaid,
+        what: 'Подредбата на основите',
+        reload: loadBaseSpirits,
+        rowOf: () => [...baseList.children].find(li => li.dataset.base === base.id),
+        // no row with an arrow on (deleted meanwhile, or the only base left): the keyboard goes on from the answer
+        elseFocus: baseSaid
+      });
     }
 
     /** Why a base wasn't deleted: the cocktails on it, by name, as far as the panel knows them. */

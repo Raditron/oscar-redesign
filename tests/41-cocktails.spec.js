@@ -18,7 +18,7 @@ const REPO = path.resolve(__dirname, '..');
 
 const T = {
   bg: {
-    sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', filter: 'По основа',
+    sig: '13 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.',
     carousel: 'Авторски коктейли', of: 'от', index: 'Всички 13 авторски', story: 'История',
     storyNoCount: 'Днес сме коктейл бар с авторски коктейли и девиз, който пишем и до днес:',
     homeUnavailable: 'Коктейлите не са достъпни в момента. Маса запазваш на +359 899 666 633.',
@@ -26,7 +26,7 @@ const T = {
     euros: cents => `${cents / 100} €`
   },
   en: {
-    sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.', filter: 'By base spirit',
+    sig: '13 cocktails, €6 to €12. Pick by the spirit you drink.',
     carousel: 'Signature cocktails', of: 'of', index: 'All 13 of our own', story: 'Our story',
     storyNoCount: 'Today we’re a cocktail bar with cocktails of our own and a motto we still write on everything:',
     homeUnavailable: 'The cocktails aren’t available right now. Book a table on +359 899 666 633.',
@@ -40,7 +40,7 @@ const PHONE = '+359 899 666 633';
 const listed = async request => (await request.get(`${sharedBackendUrl()}/public/cocktails`)).json();
 
 const menuSection = page => page.locator('#cocktails');
-const filter = ({ page, lang }) => page.getByRole('group', { name: T[lang].filter });
+const { spiritFilter: filter } = H;
 const carousel = ({ page, lang }) => page.getByRole('region', { name: T[lang].carousel });
 const homeIndex = page => page.locator('#index');
 const photoOf = cocktail => `${sharedBackendUrl()}/${cocktail.photo.path}`;
@@ -137,10 +137,10 @@ test.describe('the menu', () => {
 
     test(`${menu.name}: every base spirit the backend keeps has its chip, in its order, and every accent colour its drink colour`, async ({ page, request }) => {
       // the seven every backend starts with (#58), in their order
-      const BASE_SPIRITS = (await (await request.get(`${sharedBackendUrl()}/public/base-spirits`)).json()).map(spirit => spirit.id);
+      const baseIds = (await (await request.get(`${sharedBackendUrl()}/public/base-spirits`)).json()).map(spirit => spirit.id);
       const { ACCENT_COLOURS } = require('../backend/src/domain/cocktails/accent-colour.ts');
       // the thirteen, each on a spirit and in a colour of the backend's lists in turn, so every one of both is used
-      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.map((c, i) => ({ ...c, baseSpirit: BASE_SPIRITS[i % BASE_SPIRITS.length], accentColour: ACCENT_COLOURS[i % ACCENT_COLOURS.length] })) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.map((c, i) => ({ ...c, baseSpirit: baseIds[i % baseIds.length], accentColour: ACCENT_COLOURS[i % ACCENT_COLOURS.length] })) });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const LABELS = {
@@ -149,7 +149,7 @@ test.describe('the menu', () => {
       }[lang];
       const chips = filter({ page, lang }).getByRole('button');
       // 13 over 7: the first six twice, soju once
-      await expect(chips).toHaveText([`${{ bg: 'Всички', en: 'All' }[lang]} 13`, ...BASE_SPIRITS.map((spirit, i) => `${LABELS[spirit]} ${i < 6 ? 2 : 1}`)]);
+      await expect(chips).toHaveText([`${{ bg: 'Всички', en: 'All' }[lang]} 13`, ...baseIds.map((spirit, i) => `${LABELS[spirit]} ${i < 6 ? 2 : 1}`)]);
       // each card is lit in a colour of the design's own: its drink colour token is there to read
       const drinks = await page.getByRole('region', { name: /^13/ }).getByRole('article')
         .evaluateAll(cards => cards.map(card => getComputedStyle(card).getPropertyValue('--drink').trim()));
@@ -401,12 +401,8 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
 /** A photo to upload: the site's own hero glass, a WebP of 560 × 566 on black. */
 const PHOTO = path.join(REPO, 'assets', 'img', 'cocktails', 'blue.webp');
 
-const section = page => page.getByRole('region', { name: 'Коктейли' });
-const form = page => section(page).getByRole('form', { name: /коктейл/ });
-// the signature cocktails' list (#45 added the classic ones' under it: tests/45-classics.spec.js)
-const list = page => section(page).getByRole('list', { name: /^Авторски/ });
-const row = ({ page, name }) => list(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
-const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
+// `list` is the signature cocktails' (#45 added the classic ones' under it: tests/45-classics.spec.js)
+const { cocktailsSection: section, cocktailForm: form, cocktailList: list, cocktailRow: row, cocktailsSaid: said } = H;
 
 /** Open the cocktail called `name` in the form, to change it. */
 async function edit({ page, name }) {
@@ -630,7 +626,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   test('every base spirit and every accent colour the panel offers saves, and they are the backend\'s', async ({ page, privateBackend }) => {
     // the base spirits the backend keeps (#58)
-    const BASE_SPIRITS = (await privateBackend.callAsAdmin({ path: '/admin/base-spirits' })).map(spirit => spirit.id);
+    const baseIds = (await privateBackend.callAsAdmin({ path: '/admin/base-spirits' })).map(spirit => spirit.id);
     const { ACCENT_COLOURS } = require('../backend/src/domain/cocktails/accent-colour.ts');
     await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Machree' });
@@ -647,9 +643,9 @@ test.describe('the admin panel: Cocktails', () => {
       saved.spirits.push(machree.baseSpirit);
       saved.colours.push(machree.accentColour);
     }
-    expect(new Set(saved.spirits)).toEqual(new Set(BASE_SPIRITS));
+    expect(new Set(saved.spirits)).toEqual(new Set(baseIds));
     expect(new Set(saved.colours)).toEqual(new Set(ACCENT_COLOURS));
-    expect(spirits).toHaveLength(BASE_SPIRITS.length);
+    expect(spirits).toHaveLength(baseIds.length);
     expect(colours).toHaveLength(ACCENT_COLOURS.length);
   });
 
