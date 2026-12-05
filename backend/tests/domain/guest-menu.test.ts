@@ -2,9 +2,10 @@
 // shows it from #49): in the fixed order of its four parts (the night's Own groups, then the picked Signature cocktails,
 // the picked Classic cocktails and the picked Categories), each part in the Admin's order. Picks show as they are on
 // the regular menu now, live, a picked Cocktail at its Night price when it has one; what is hidden there, or gone, is
-// left out.
+// left out. With its switch on (#59), the regular menu follows, as guests see it, but for what the night picks.
 import { describe, expect, it } from 'vitest';
 import { Category, type MenuItemDetails } from '../../src/domain/categories/category.ts';
+import type { Section } from '../../src/domain/categories/section.ts';
 import { Cocktail, type CocktailDetails } from '../../src/domain/cocktails/cocktail.ts';
 import { Volume } from '../../src/domain/cocktails/volume.ts';
 import { Money } from '../../src/domain/shared/money.ts';
@@ -57,9 +58,9 @@ const detailsOf = (c: Cocktail): CocktailDetails => ({
 /** A MenuItem to give, new, named `name`, shown unless hidden. */
 const item = (name: string, hidden = false): MenuItemDetails => ({ id: null, name: text(name), note: null, price: Money.ofCents(500), hidden });
 
-/** A Category of the spirits named `name`, with the items given. */
-const category = (name: string, items: readonly MenuItemDetails[]) =>
-  Category.create({ slug: Slug.parse(name.toLowerCase()), section: 'spirits', name: text(name), servingSize: null, position: Position.of(1), items });
+/** A Category named `name`, with the items given: of the spirits, first, unless said otherwise. */
+const category = (name: string, items: readonly MenuItemDetails[], { section = 'spirits', position = 1 }: { section?: Section; position?: number } = {}) =>
+  Category.create({ slug: Slug.parse(name.toLowerCase()), section, name: text(name), servingSize: null, position: Position.of(position), items });
 
 const pickOf = (picked: Cocktail | Category, nightPrice: number | null = null): Pick => ({
   kind: picked instanceof Cocktail ? 'cocktail' : 'category',
@@ -143,5 +144,68 @@ describe("a Special night's menu as guests see it", () => {
     const menu = guestMenuOf({ night, ...regular });
     expect(named(menu)).toMatchObject({ signatureCocktails: [], classicCocktails: ['Sour 1200'] });
     expect(menu.categories[0]?.itemsShownToGuests()[0]?.price?.cents).toBe(650);
+  });
+});
+
+describe('the regular menu under a Special night’s own (#59)', () => {
+  // the regular menu, each in an order of its own that isn't the order given
+  const tarator = cocktail('Tarator', { position: Position.of(2) });
+  const blue = cocktail('Blue', { position: Position.of(1) });
+  const mojito = cocktail('Mojito', { position: Position.of(3), hidden: true });
+  const negroni = cocktail('Negroni', { signature: false, price: 900, position: Position.of(2) });
+  const daiquiri = cocktail('Daiquiri', { signature: false, price: 900, position: Position.of(1) });
+  const shots = category('Shots', [item('Kamikaze')], { section: 'shots' });
+  const sets = category('Sets', [item('Six shots')], { section: 'sets' });
+  const gin = category('Gin', [item('Tanqueray', true), item('Hendrick’s')], { position: 2 });
+  const whisky = category('Whisky', [item('Jura 10')], { position: 1 });
+  const regularMenu = { cocktails: [negroni, mojito, tarator, daiquiri, blue], categories: [gin, sets, whisky, shots] };
+
+  /** The regular part by names: its Cocktails in their order, and each Section's Categories, with the items guests see. */
+  const regularNamed = (menu: GuestMenu) =>
+    menu.regular && {
+      cocktails: menu.regular.cocktails.map((c) => c.name),
+      categories: Object.fromEntries(
+        Object.entries(menu.regular.categories).map(([section, categories]) => [section, categories.map((c) => [c.name.en, ...c.itemsShownToGuests().map((i) => i.name.en)])]),
+      ),
+    };
+
+  it('isn’t there while the night shows only its own menu', () => {
+    const night = nightWith({ ownGroups: [], picks: [pickOf(tarator)] });
+
+    expect(guestMenuOf({ night, ...regularMenu }).regular).toBeNull();
+  });
+
+  it('is the regular menu as guests see it, in its order and by Section, its hidden things left out as there', () => {
+    const night = nightWith({ ownGroups: [group('Potions', [item('Witch’s brew')])], picks: [] }, { showsRegularMenu: true });
+
+    expect(regularNamed(guestMenuOf({ night, ...regularMenu }))).toEqual({
+      cocktails: ['Blue', 'Tarator', 'Daiquiri', 'Negroni'],
+      categories: { shots: [['Shots', 'Kamikaze']], sets: [['Sets', 'Six shots']], spirits: [['Whisky', 'Jura 10'], ['Gin', 'Hendrick’s']] },
+    });
+  });
+
+  it('leaves out every Cocktail and Category the night picks: each shows once, in the night’s own part, at its Night price', () => {
+    const night = nightWith({ ownGroups: [], picks: [pickOf(tarator, 800), pickOf(negroni), pickOf(whisky), pickOf(sets)] }, { showsRegularMenu: true });
+
+    const menu = guestMenuOf({ night, ...regularMenu });
+
+    expect(regularNamed(menu)).toEqual({
+      cocktails: ['Blue', 'Daiquiri'],
+      categories: { shots: [['Shots', 'Kamikaze']], sets: [], spirits: [['Gin', 'Hendrick’s']] },
+    });
+    expect(named(menu)).toMatchObject({ signatureCocktails: ['Tarator 800'], classicCocktails: ['Negroni 900'] });
+  });
+
+  it('shows the regular menu as it is now: a Cocktail added or hidden there, at once', () => {
+    const night = nightWith({ ownGroups: [], picks: [] }, { showsRegularMenu: true });
+    // its own Cocktails: the ones the other tests share stay as they are
+    const lime = cocktail('Lime', { position: Position.of(1) });
+    const sour = cocktail('Sour', { position: Position.of(9) });
+    const regular = { cocktails: [lime, sour], categories: [] };
+    expect(regularNamed(guestMenuOf({ night, ...regular }))?.cocktails).toEqual(['Lime', 'Sour']);
+
+    lime.edit({ details: { ...detailsOf(lime), hidden: true } });
+
+    expect(regularNamed(guestMenuOf({ night, ...regular }))?.cocktails).toEqual(['Sour']);
   });
 });

@@ -32,6 +32,11 @@ export interface SpecialNightDetails {
   readonly shortText: LocalizedText | null;
   /** Its menu (#48): its Own groups and its Picks, as the Admin gives them. Both may be empty: a draft. */
   readonly menu: SpecialNightMenuDetails;
+  /**
+   * Whether guests see the regular menu too, under the night's own (#59): its switch «Покажи и редовното меню». Off
+   * unless the Admin ticks it.
+   */
+  readonly showsRegularMenu: boolean;
 }
 
 /**
@@ -79,11 +84,13 @@ function refuseWithoutBanner(banner: Photo | null | undefined): void {
  *
  * Its menu is inside it (special-night-menu.ts): Own groups, whose MenuItems have identities of their own, as a
  * Category's do, reached only through the night and changed only by an edit of the whole night; and Picks, which name a
- * Cocktail or a Category of the regular menu by its id, never hold a copy of it.
+ * Cocktail or a Category of the regular menu by its id, never hold a copy of it. Its switch `showsRegularMenu` (#59)
+ * shows the regular menu too, under its own, live and never copied (guest-menu.ts).
  *
  * Whether a night is on (#49) is not kept here: one pointer, apart from every night, names the one that is, so that
- * switching from one night to another is a single write. What may be on, a night with a line on its menu, is
- * special-night-on.ts's rule, since a line picked from the regular menu counts only while the regular menu has it.
+ * switching from one night to another is a single write. What may be on, a night with a menu to show (a line on its
+ * own, or the regular menu under it), is special-night-on.ts's rule, since a line picked from the regular menu counts
+ * only while the regular menu has it.
  */
 export class SpecialNight {
   private readonly _id: string;
@@ -91,6 +98,7 @@ export class SpecialNight {
   private _shortText: LocalizedText | null;
   private _ownGroups: readonly OwnGroup[];
   private _picks: readonly Pick[];
+  private _showsRegularMenu: boolean;
   private _banner: Photo;
 
   private constructor({ id, details, menu, banner }: SpecialNightState) {
@@ -99,6 +107,7 @@ export class SpecialNight {
     this._shortText = details.shortText;
     this._ownGroups = menu.ownGroups;
     this._picks = menu.picks;
+    this._showsRegularMenu = details.showsRegularMenu;
     this._banner = banner;
   }
 
@@ -146,6 +155,11 @@ export class SpecialNight {
     return this._picks;
   }
 
+  /** Whether guests see the regular menu too, under its own (#59). */
+  get showsRegularMenu(): boolean {
+    return this._showsRegularMenu;
+  }
+
   get banner(): Photo {
     return this._banner;
   }
@@ -164,6 +178,7 @@ export class SpecialNight {
     this._shortText = details.shortText;
     this._ownGroups = menu.ownGroups;
     this._picks = menu.picks;
+    this._showsRegularMenu = details.showsRegularMenu;
     this._banner = banner;
   }
 
@@ -181,14 +196,16 @@ export class SpecialNight {
   /**
    * A new Special night made from this one, with an id of its own: its title marked as the copy ("Хелоуин (копие)" /
    * "Halloween (copy)"), the same short text, the same menu (its Own groups and their MenuItems, under the same ids, which
-   * name them within their night; its Picks, with their Night prices), and the `banner` given, which is meant to be a
-   * copy of this one's in a file of its own, so that deleting either night never takes the other's Banner with it.
+   * name them within their night; its Picks, with their Night prices), whether it shows the regular menu too (#59), and
+   * the `banner` given, which is meant to be a copy of this one's in a file of its own, so that deleting either night
+   * never takes the other's Banner with it.
    */
   duplicate({ banner }: { readonly banner: Photo }): SpecialNight {
     refuseWithoutBanner(banner);
     const title = LocalizedText.of({ bg: `${this._title.bg} (копие)`, en: `${this._title.en} (copy)` });
     const menu = { ownGroups: this._ownGroups, picks: this._picks };
-    return new SpecialNight({ id: crypto.randomUUID(), details: { title, shortText: this._shortText }, menu, banner });
+    const details = { title, shortText: this._shortText, showsRegularMenu: this._showsRegularMenu };
+    return new SpecialNight({ id: crypto.randomUUID(), details, menu, banner });
   }
 
   /** Would take its Banner away, and so is always refused with BannerRequiredError and never returns. */

@@ -29,7 +29,7 @@ const FIFTY_ML = LocalizedText.of({ bg: '50 ml', en: '50 ml' });
 
 /** Halloween, with the menu given. */
 const halloween = (menu: SpecialNightMenuDetails) => ({
-  details: { title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }), shortText: null, menu },
+  details: { title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }), shortText: null, menu, showsRegularMenu: false },
   banner: bannerIn(),
 });
 

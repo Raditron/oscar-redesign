@@ -932,3 +932,8 @@ body{margin:0;background:#000}
 .night-preview .inner{padding-block:var(--s-3);font:400 var(--fs-sm)/var(--lh-snug) var(--font-body);color:var(--ivory)}
 .night-preview b{font-weight:600}
 /* [/#50 special night preview] */
+
+/* [#59 regular menu] the regular menu's heading under a night's own: set as the menu's title, unlit as the night's */
+.night-regular-head{padding-bottom:var(--s-6)}
+.site[data-style="neon"] .night-regular-head .disp{text-shadow:none}
+/* [/#59 regular menu] */

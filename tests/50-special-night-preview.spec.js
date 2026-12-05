@@ -10,8 +10,8 @@
 const { test, expect, BANNER_ALT, plainNight, switchOn, titlesOn } = require('./backend');
 const H = require('./helpers');
 
-/* the admin panel's Special nights section, a night's row in its list, and the way there */
-const { nightsSection: section, nightRow: row, openNights } = H;
+/* the admin panel's Special nights section, a night's row in its list, and the way there; the menu page */
+const { nightsSection: section, nightRow: row, openNights, openMenu, giveSession } = H;
 
 const BAR = { bg: 'Преглед — гостите не виждат това', en: 'Preview — guests don’t see this' };
 const MENU = { bg: 'Меню', en: 'Menu' };
@@ -25,16 +25,6 @@ const NEW_YEAR = night({ bg: 'Нова година', en: 'New Year' });
 /** The preview bar, in the page's main part. */
 const bar = page => page.getByRole('main').getByRole('status');
 const robots = page => page.locator('meta[name="robots"]');
-
-/** Give the tab a Session, `token`, where the admin panel keeps it, before any page of it loads. */
-const giveSession = ({ page, token }) => page.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [H.ADMIN_TOKEN_KEY, token]);
-
-/** Open the menu page in `lang` at `query` on `backend`'s data, every part landed; `token` in the tab's sessionStorage. */
-async function openMenu({ page, backend, lang, query, token }) {
-  if (token !== undefined) await giveSession({ page, token });
-  await H.openPage(page, H.page(lang, 'menu').path, { backend: backend.url, query });
-  await H.waitUntilFilled(page);
-}
 
 /** What a guest sees, in a browser of their own (another context: no Session, nothing shared with the Admin's tabs). */
 async function guestMenu({ browser, backend, lang = 'bg' }) {

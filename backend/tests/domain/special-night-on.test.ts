@@ -1,12 +1,13 @@
 // Seam: the domain layer, without HTTP or a database. Which Special night is On is kept apart from the nights (one
-// pointer, see the repository), but what may be On is the bar's rule (#46, #49): a night is On only with a line on its
-// menu, a MenuItem of an Own group (hidden or not) or a Pick of something the regular menu still has (hidden or not);
-// and the night that is On can't be deleted until it is switched off.
+// pointer, see the repository), but what may be On is the bar's rule (#46, #49): a night is On only with a menu, a line
+// on its own (a MenuItem of an Own group, hidden or not, or a Pick of something the regular menu still has, hidden or
+// not) or the regular menu shown under it (#59); and the night that is On can't be deleted until it is switched off.
 import { describe, expect, it } from 'vitest';
 import type { MenuItemDetails } from '../../src/domain/categories/category.ts';
 import { Money } from '../../src/domain/shared/money.ts';
 import type { Pick } from '../../src/domain/special-nights/special-night-menu.ts';
 import {
+  hasAMenu,
   isOn,
   menuHasALine,
   refuseDeletingTheNightOn,
@@ -48,17 +49,44 @@ describe('a Special night has a line on its menu', () => {
   });
 });
 
+describe('a Special night has a menu to show', () => {
+  it('with a line on its own', () => {
+    expect(hasAMenu({ night: nightWith({ ownGroups: [], picks: [pickedCocktail('tarator')] }), ...REGULAR_MENU })).toBe(true);
+  });
+
+  it('with no line, when it shows the regular menu under its own (#59), whatever the regular menu holds', () => {
+    const night = nightWith({ ownGroups: [group('Potions', [])], picks: [] }, { showsRegularMenu: true });
+
+    expect(hasAMenu({ night, ...REGULAR_MENU })).toBe(true);
+    expect(hasAMenu({ night, cocktails: [], categories: [] }), 'an empty regular menu too').toBe(true);
+  });
+
+  it('not with no line, while it shows only its own', () => {
+    expect(hasAMenu({ night: nightWith({ ownGroups: [group('Potions', [])], picks: [pickedCocktail('gone')] }), ...REGULAR_MENU })).toBe(false);
+  });
+});
+
 describe('a night that would be On', () => {
-  it('is refused with SpecialNightMenuEmptyError when its menu has no line', () => {
+  it('is refused with SpecialNightMenuEmptyError when it has no menu to show', () => {
     const night = nightWith({ ownGroups: [group('Potions', [])], picks: [pickedCocktail('gone')] });
 
     expectRefusal(() => refuseEmptyMenu({ night, ...REGULAR_MENU }), SpecialNightMenuEmptyError);
   });
 
-  it('passes with one', () => {
+  it('passes with a line on its own', () => {
     const night = nightWith({ ownGroups: [], picks: [pickedCocktail('gone'), pickedCocktail('tarator')] });
 
     expect(() => refuseEmptyMenu({ night, ...REGULAR_MENU })).not.toThrow();
+  });
+
+  it('passes with no line when it shows the regular menu under its own (#59)', () => {
+    const night = nightWith({ ownGroups: [], picks: [] }, { showsRegularMenu: true });
+
+    expect(() => refuseEmptyMenu({ night, ...REGULAR_MENU })).not.toThrow();
+  });
+
+  it('is told, when refused, that the regular menu shown under it would do', () => {
+    expect(new SpecialNightMenuEmptyError().message).toMatch(/regular menu shown under it/);
   });
 });
 

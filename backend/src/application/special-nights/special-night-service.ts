@@ -12,9 +12,17 @@ import { PhotoFiles, type PhotoUpload } from '../photos/photo-files.ts';
 import type { PhotoStore } from '../ports/photo-store.ts';
 import { SpecialNightNotFoundError } from './special-night-errors.ts';
 
+/**
+ * A night's details as one Save of its form sends them. Whether it shows the regular menu too (#59) may be left out:
+ * the admin panel from before #59 doesn't know it, and the bar may still have that panel for a while once the backend
+ * is deployed (the site goes up apart from it, by FTP). Its Saves must never change the switch, so a new night sent
+ * without it is off, and a change sent without it keeps what the night has.
+ */
+export type SentDetails = Omit<SpecialNightDetails, 'showsRegularMenu'> & { readonly showsRegularMenu?: boolean };
+
 /** What the form sends for a new Special night: its details, and its Banner, uploaded with them. */
 export interface NewSpecialNightInput {
-  readonly details: SpecialNightDetails;
+  readonly details: SentDetails;
   readonly banner: PhotoUpload;
 }
 
@@ -27,7 +35,7 @@ export type BannerChange = PhotoUpload | { readonly alt: LocalizedText };
 /** What one Save of a Special night's form sends: which night, its details, and its Banner. */
 export interface SpecialNightChange {
   readonly id: string;
-  readonly details: SpecialNightDetails;
+  readonly details: SentDetails;
   readonly banner: BannerChange;
 }
 
@@ -60,8 +68,9 @@ export interface SpecialNightServiceParts {
  * SpecialNightRepository, keeps, copies and discards Banner files through the PhotoStore, and leaves every rule to the
  * domain: the night keeps its Banner and its menu and names its copy, special-night-lists.ts orders the nights,
  * refuseUnknownPicks refuses a Pick of something the regular menu doesn't have, and special-night-on.ts says what may be
- * On (#49): a night with a line on its menu, and not deleted while it is. The rules about the night and the regular menu
- * at once get what the Cocktails' and the Categories' repositories have, from the service.
+ * On (#49): a night with a menu to show (a line on its own, or the regular menu under it, #59), and not deleted while
+ * it is. The rules about the night and the regular menu at once get what the Cocktails' and the Categories'
+ * repositories have, from the service.
  *
  * Which night is On is the repository's one pointer, written in one call (switchOn, switchOff), so at most one night is
  * on and a swap is one change. A check and the write after it are two steps, as for a slug, with nothing to hold them
@@ -138,11 +147,12 @@ export class SpecialNightService {
 
   /**
    * Adds a Special night with its Banner. Throws what the night refuses, UnknownPickError for a Pick of something not on
-   * the regular menu, and UnsupportedPhotoError when the Banner isn't a JPEG, PNG or WebP image.
+   * the regular menu, and UnsupportedPhotoError when the Banner isn't a JPEG, PNG or WebP image. Sent without the
+   * switch for the regular menu (SentDetails), it is off.
    */
-  async add({ details, banner }: NewSpecialNightInput): Promise<NightForAdmin> {
+  async add({ details: { showsRegularMenu = false, ...details }, banner }: NewSpecialNightInput): Promise<NightForAdmin> {
     const create = async (kept: Photo) => {
-      const night = SpecialNight.create({ details, banner: kept });
+      const night = SpecialNight.create({ details: { ...details, showsRegularMenu }, banner: kept });
       refuseUnknownPicks({ picks: night.picks, ...(await this.regularMenu()) });
       await this.nights.save(night);
       return { night, on: false };
@@ -154,15 +164,16 @@ export class SpecialNightService {
    * Replaces the night's details, and its Banner with a new one uploaded, whose old file then goes; or, with alt text
    * alone, describes the Banner it has anew, the same file. Throws SpecialNightNotFoundError when there is no night with
    * that id (before an upload is looked at), what the night refuses, UnknownPickError, SpecialNightMenuEmptyError when
-   * it is On and would be left with no line (guests see a change to the night that is On at once), and
+   * it is On and would be left with no menu to show (guests see a change to the night that is On at once), and
    * UnsupportedPhotoError. Nothing is saved before these pass, so a refused change leaves the stored night as it was.
+   * Sent without the switch for the regular menu (SentDetails), it keeps the one the night has.
    */
-  async edit({ id, details, banner }: SpecialNightChange): Promise<NightForAdmin> {
+  async edit({ id, details: { showsRegularMenu, ...details }, banner }: SpecialNightChange): Promise<NightForAdmin> {
     const night = await this.found(id);
     const on = isOn({ night, idOn: await this.nights.idOfTheNightOn() });
     const before = night.banner;
     const change = async (kept: Photo) => {
-      night.edit({ details, banner: kept });
+      night.edit({ details: { ...details, showsRegularMenu: showsRegularMenu ?? night.showsRegularMenu }, banner: kept });
       const regular = await this.regularMenu();
       refuseUnknownPicks({ picks: night.picks, ...regular });
       if (on) refuseEmptyMenu({ night, ...regular });

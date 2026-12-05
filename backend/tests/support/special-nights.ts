@@ -29,6 +29,8 @@ export interface AdminSpecialNight {
   readonly title: LocalizedTextJson;
   readonly shortText: LocalizedTextJson | null;
   readonly menu: { readonly ownGroups: readonly AdminOwnGroup[]; readonly picks: readonly PickJson[] };
+  /** Whether guests see the regular menu too, under its own (#59). */
+  readonly showsRegularMenu: boolean;
   readonly banner: PhotoJson;
   /** Whether it is the night that is On (#49). */
   readonly on: boolean;
@@ -104,10 +106,19 @@ export async function adminSpecialNightList(api: TestApi): Promise<AdminSpecialN
 
 /**
  * A Special night as the admin panel sends it back as JSON, to change it and keep its Banner: its details, its menu
- * among them, every Own group and MenuItem with its id, and the alt text.
+ * among them, every Own group and MenuItem with its id, its switch for the regular menu (#59), and the alt text.
  */
-export function asSent({ title, shortText, menu, banner }: AdminSpecialNight) {
-  return { title, shortText, menu, alt: banner.alt };
+export function asSent({ title, shortText, menu, showsRegularMenu, banner }: AdminSpecialNight) {
+  return { title, shortText, menu, showsRegularMenu, alt: banner.alt };
+}
+
+/**
+ * A Special night as the admin panel from before #59 sends it back: as asSent, without the switch for the regular
+ * menu, which that panel doesn't know. The bar may still have it for a while once the backend is deployed.
+ */
+export function asSentBefore59(night: AdminSpecialNight) {
+  const { showsRegularMenu: _unknown, ...sent } = asSent(night);
+  return sent;
 }
 
 /** PUT /admin/special-nights/:id as JSON, as the admin panel sends a change that keeps the Banner; the raw answer. */

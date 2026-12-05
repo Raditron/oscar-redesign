@@ -11,7 +11,7 @@ import { bannerIn } from '../support/special-night-domain.ts';
 const night = (id: string, bg: string) =>
   SpecialNight.restore({
     id,
-    details: { title: LocalizedText.of({ bg, en: `${bg} (en)` }), shortText: null },
+    details: { title: LocalizedText.of({ bg, en: `${bg} (en)` }), shortText: null, showsRegularMenu: false },
     menu: { ownGroups: [], picks: [] },
     banner: bannerIn(),
   });

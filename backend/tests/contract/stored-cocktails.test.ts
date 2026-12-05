@@ -1,7 +1,8 @@
 // Seam: the HTTP API of the fully composed backend, over a database that already holds Cocktails stored by an older
 // backend. Before #45 every Cocktail was a Signature one, and its document has no `signature` field: it reads as a
 // Signature cocktail. A document that breaks a rule is never read as a Cocktail: the list answers 500 and logs which.
-// The only tests that write to the database directly, since no request can store what an older backend stored.
+// With stored-special-nights.test.ts, the only tests that write to the database directly, since no request can store
+// what an older backend stored.
 import { describe, expect, it } from 'vitest';
 import { expectStatus } from '../support/expect-status.ts';
 import { asAdmin, freshDatabase } from '../support/test-backend.ts';

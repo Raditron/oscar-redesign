@@ -1896,17 +1896,18 @@
          [{ id, title: { bg, en }, shortText: { bg, en } | null,
             menu: { ownGroups: [{ id, name: { bg, en }, servingSize: { bg, en } | null, items: [{ id, name, note, price, hidden }] }],
                     picks: [{ kind: 'cocktail' | 'category', id, nightPrice: cents | null }] },
-            banner: { path, width, height, alt: { bg, en } }, on: boolean }]
+            showsRegularMenu: boolean, banner: { path, width, height, alt: { bg, en } }, on: boolean }]
        A night always has its Banner. One form adds a night, or changes the one picked from the list, and every Save is
        one call: a new night comes with its Banner, in one form upload; a change sends a new Banner the same way, or keeps
-       the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, menu, alt }). «Дублирай»
-       adds a copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it.
+       the one it has and sends its words as the boxes hold them, as JSON ({ title, shortText, menu, showsRegularMenu,
+       alt }). «Дублирай» adds a copy of a night, its Banner a file of its own; «Изтрий» deletes one, its Banner with it.
        Switching (#49): «Включи» switches a night on (POST /admin/special-nights/:id/on), in place of the one that is on,
        if any, once the admin says yes to the swap; «Изключи» switches it off (…/off). One night is on at a time; one
-       with nothing on its menu can't be, and the one that is can't be deleted (its «Изтрий» is off, and says why) nor
-       saved with nothing on its menu. While one is on, the strip across the top of every section says so, with its own
-       «Изключи» ([#49 special night strip], below and in admin/index.html and admin.css): the list, loaded at sign-in
-       and after every change here, says which night is on.
+       with nothing on its menu (no line, no pick, and the regular menu not shown under it, #59) can't be, and the one
+       that is can't be deleted (its «Изтрий» is off, and says why) nor saved with nothing on its menu. While one is on,
+       the strip across the top of every section says so, with its own «Изключи» ([#49 special night strip], below and
+       in admin/index.html and admin.css): the list, loaded at sign-in and after every change here, says which night is
+       on.
        Previewing (#50): «Преглед» opens the menu page in a new tab, showing the night as guests would see it were it on,
        whether it is or not; the page reads it with the panel's Session (GET /admin/special-nights/:id/preview).
        The menu (#48) is saved with the rest of the night, whole, as the backend keeps it: its own groups, each with its
@@ -1914,7 +1915,11 @@
        with id null; and its picks from the bar's menu, by id, each part in its own order: the signature cocktails, the
        classic ones, the categories, the order guests see them in. A picked cocktail may have a price for the night. What
        the bar's menu holds comes from GET /admin/cocktails and GET /admin/categories, loaded with the list, and again
-       each time the admin comes back to this section from another. */
+       each time the admin comes back to this section from another.
+       The regular menu under the night's own (#59): «Покажи и редовното меню», a box ticked or not, saved with the rest
+       as showsRegularMenu (always sent: a backend from before #59 drops it unread, so there the box does nothing; the
+       backend goes out first, backend/ARCHITECTURE.md). Guests then see the bar's menu under the night's, less what
+       the night picks; a night with it ticked may be on with nothing else on its menu. «Дублирай» keeps it. */
     const form = $('#night-form');
     const field = form.elements;
     const said = $('#nights-said');
@@ -2247,6 +2252,7 @@
           field[`shortText.${lang}`].value = night.shortText ? night.shortText[lang] : '';
           field[`alt.${lang}`].value = night.banner.alt[lang];
         }
+        field.showsRegularMenu.checked = night.showsRegularMenu === true;
       }
       showMenu(night);
       showBanner();
@@ -2285,7 +2291,8 @@
         ...(hasBanner ? blank({ name: 'alt', value: alt }) : ['file']),
         ...menuToFix
       ];
-      return { details: { title, shortText: shortText.bg ? shortText : null, menu }, file, alt, toFix };
+      const showsRegularMenu = field.showsRegularMenu.checked;
+      return { details: { title, shortText: shortText.bg ? shortText : null, menu, showsRegularMenu }, file, alt, toFix };
     }
 
     /** One call: a new night with its Banner; a change with a new Banner (a form upload) or with its own (JSON). */
@@ -2352,7 +2359,7 @@
 
     /* ---- switching a night on and off (#49) ---- */
     // why a night with nothing on its menu is refused, when switched on or saved while it is on: the same words both ways
-    const EMPTY_ON = 'менюто на включена вечер не може да е празно. Добави ред или избери нещо от менюто на бара.';
+    const EMPTY_ON = 'менюто на включена вечер не може да е празно. Добави ред, избери нещо от менюто на бара или покажи и редовното меню.';
     // each way a night is switched: its button, and the word for what the night is then
     const SWITCH = { on: { label: 'Включи', done: 'включена' }, off: { label: 'Изключи', done: 'изключена' } };
     // the night that is on, as the list last said (null: none)

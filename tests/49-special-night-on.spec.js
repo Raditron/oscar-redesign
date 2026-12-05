@@ -13,19 +13,19 @@
 const { test, expect, BANNER_ALT, nightLine: line, plainNight, switchOn, titlesOn, NEGRONI, idsOf } = require('./backend');
 const H = require('./helpers');
 
-/* the admin panel's Special nights section, a night's row in its list, what it says, and the way there */
-const { nightsSection: section, nightRow: row, nightsSaid: said, openNights } = H;
+/* the admin panel's Special nights section, a night's row in its list, what it says, and the way there; the menu page */
+const { nightsSection: section, nightRow: row, nightsSaid: said, openNights, openMenu, catbar, readAloud } = H;
 
 const ADMIN = '/admin/';
 
 const WORDS = {
   bg: {
-    menu: 'Меню', cats: 'Категории', filter: 'По основа', sig: 'Авторски коктейли', classics: 'Класически коктейли',
+    menu: 'Меню', filter: 'По основа', sig: 'Авторски коктейли', classics: 'Класически коктейли',
     shots: 'Шотове', spirits: 'Уиски, джин, вино, бира.', other: 'EN', nx0: 'Касовата бележка тук струва нещо.',
     sigSum: '1 коктейл за 8 €.', classicsSum: '1 коктейл за 9 €.', pour: 'По 50 ml.'
   },
   en: {
-    menu: 'Menu', cats: 'Categories', filter: 'By base spirit', sig: 'Signature cocktails', classics: 'Classic cocktails',
+    menu: 'Menu', filter: 'By base spirit', sig: 'Signature cocktails', classics: 'Classic cocktails',
     shots: 'Shots', spirits: 'Whisky, gin, wine, beer.', other: 'BG', nx0: 'Your receipt here is worth something.',
     sigSum: '1 cocktail, €8.', classicsSum: '1 cocktail, €9.', pour: '50 ml each.'
   }
@@ -65,17 +65,8 @@ async function addHalloween(backend) {
 const strip = page => page.getByRole('banner').getByRole('region', { name: 'Включената вечер' });
 
 /* ---- the menu page ---- */
-const catbar = ({ page, lang }) => page.getByRole('navigation', { name: WORDS[lang].cats });
-/** Open the menu page in `lang` on `backend`'s data, every part landed. */
-async function openMenu({ page, backend, lang, hash = '' }) {
-  await H.openPage(page, H.page(lang, 'menu').path + hash, { backend: backend.url });
-  await H.waitUntilFilled(page);
-}
 /** Exactly these words, as the eye reads them: in capitals where the display face sets them so. */
 const exactly = words => new RegExp(`^${H.escapeRegExp(words)}$`, 'i');
-
-/** The main part of the page as assistive technology reads it, to compare the page with itself. */
-const readAloud = page => page.getByRole('main').ariaSnapshot();
 
 test.describe('the menu page while a night is on', () => {
   for (const lang of ['bg', 'en']) {
@@ -465,7 +456,7 @@ test.describe('switching nights on and off in the admin panel', () => {
     // a night with nothing on its menu: switching it on is refused, and the panel says why
     await row({ page, title: 'Чернова' }).getByRole('button', { name: 'Включи' }).click();
     await page.getByRole('dialog', { name: 'Смяна на вечерта' }).getByRole('button', { name: 'Смени' }).click();
-    await expect(said({ page, text: '„Чернова“ не е включена: менюто на включена вечер не може да е празно. Добави ред или избери нещо от менюто на бара.' })).toBeVisible();
+    await expect(said({ page, text: '„Чернова“ не е включена: менюто на включена вечер не може да е празно. Добави ред, избери нещо от менюто на бара или покажи и редовното меню.' })).toBeVisible();
     expect(await titlesOn(privateBackend)).toEqual(['Хелоуин']);
 
     // the strip, from another section: switched off there, it goes, and the list says so
@@ -529,7 +520,7 @@ test.describe('switching nights on and off in the admin panel', () => {
     await row({ page, title: 'Хелоуин 2026' }).getByRole('button', { name: 'Промени' }).click();
     await form.getByRole('button', { name: /^Премахни групата/ }).click();
     await form.getByRole('button', { name: 'Запази промените' }).click();
-    await expect(form.getByRole('alert')).toHaveText('Не е запазено: менюто на включена вечер не може да е празно. Добави ред или избери нещо от менюто на бара.');
+    await expect(form.getByRole('alert')).toHaveText('Не е запазено: менюто на включена вечер не може да е празно. Добави ред, избери нещо от менюто на бара или покажи и редовното меню.');
     expect((await privateBackend.callAsAdmin({ path: '/admin/special-nights' }))[0].menu.ownGroups, 'as it was').toHaveLength(1);
   });
 });

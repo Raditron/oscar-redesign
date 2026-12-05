@@ -126,20 +126,21 @@ _Avoid_: disabled, inactive, deleted, archived
 
 **Special night**:
 A themed night the bar runs, such as Halloween, New Year's Eve or a guest bartender: a title, an optional short
-text, a Banner and a menu of its own. An Admin makes as many as they like and keeps them until they delete them, to
-switch them On again another time. While one is On, its Banner and menu replace the regular menu on the menu page.
-Its menu may be empty while it is being prepared, but it can't be switched On until the menu has at least one line: a
-MenuItem of an Own group, Hidden or not, or a Pick of something the regular menu still has, Hidden there or not. It is
-not an Event.
+text, a Banner, a menu of its own, and whether it Shows the regular menu under that menu. An Admin makes as many as
+they like and keeps them until they delete them, to switch them On again another time. While one is On, its Banner and
+menu replace the regular menu on the menu page (which comes back under the night's own when the night Shows the
+regular menu). Its menu may be empty while it is being prepared, but it can't be switched On until it has something to
+show: a line (a MenuItem of an Own group, Hidden or not, or a Pick of something the regular menu still has, Hidden there
+or not), or the regular menu shown under it. It is not an Event.
 _Avoid_: event (that is the dated gig list), theme night, party, promotion
 
 **On**:
 Said of the one Special night guests see now: while it is On, the menu page shows its Banner, title, short text and
-Guest menu in place of the regular menu. Only an Admin switches a night on and off, by hand; nothing is scheduled. At
-most one is on at a time: switching on another switches the first off in the same one change, so guests never see
-both, or neither. A night is On only with a line on its menu (and stays on if the regular menu loses what it picked,
-its menu then empty); the one that is On can be changed, the change shown at once, but not deleted until it is
-switched off.
+Guest menu in place of the regular menu (or above it, when the night Shows the regular menu). Only an Admin switches
+a night on and off, by hand; nothing is scheduled. At most one is on at a time: switching on another switches the
+first off in the same one change, so guests never see both, or neither. A night is On only with a line on its menu or
+the regular menu shown under it (and stays on if the regular menu loses what it picked, its menu then empty); the one
+that is On can be changed, the change shown at once, but not saved with neither, nor deleted until it is switched off.
 _Avoid_: active, live, enabled, published, current
 
 **Banner**:
@@ -170,10 +171,19 @@ _Avoid_: special price, discount, override, event price
 
 **Guest menu**:
 A Special night's menu as Guests see it: its Own groups, then the picked Signature cocktails, the picked Classic
-cocktails and the picked Categories, always in that order, each part in the Admin's order. Picks show as the regular
-menu has them now, a Cocktail at its Night price when it has one. What Guests wouldn't see is left out: anything Hidden,
-and an Own group or picked Category with no MenuItem left to show.
+cocktails and the picked Categories, always in that order, each part in the Admin's order; then, when the night Shows
+the regular menu, the regular menu under it. Picks show as the regular menu has them now, a Cocktail at its Night price
+when it has one. What Guests wouldn't see is left out: anything Hidden, and an Own group or picked Category with no
+MenuItem left to show.
 _Avoid_: public menu, night menu (on its own), special menu
+
+**Shows the regular menu**:
+Said of a Special night whose Guest menu ends with the regular menu, as Guests see it now, less every Cocktail and
+Category the night picks, so a picked Cocktail shows once, in the night's part, at its Night price. A switch an Admin
+ticks on the night; it is off unless ticked, a copy of the night keeps it, and a night kept from before there was one
+reads as off. It is live, as a Pick is: a change to the regular menu shows under the night at once. A night that Shows
+the regular menu may be On with no line of its own.
+_Avoid_: full menu, fallback menu, include everything, regular mode
 
 **Preview**:
 A Special night, On or not, shown to an Admin on the menu page exactly as Guests would see it were it On, under a line

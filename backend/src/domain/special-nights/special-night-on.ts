@@ -6,15 +6,17 @@ import { onTheRegularMenu, type RegularMenuIds } from './special-night-menu.ts';
 import type { SpecialNight } from './special-night.ts';
 
 /**
- * A night with no line on its menu, switched on, or the night that is On saved with none. Guests would see a Banner and
- * a title over nothing, so a night is On only with something on its menu (#46). Whether by switching on or by saving,
- * it is told in the same words.
+ * A night with no menu to show (hasAMenu), switched on, or the night that is On saved with none. Guests would see a
+ * Banner and a title over nothing, so a night is On only with something on its menu (#46). Whether by switching on or
+ * by saving, it is told in the same words.
  */
 export class SpecialNightMenuEmptyError extends DomainError {
   override readonly name = 'SpecialNightMenuEmptyError';
 
   constructor() {
-    super('A special night that is on needs something on its menu: a line of its own, or a cocktail or a category picked from the regular menu.');
+    super(
+      'A special night that is on needs something on its menu: a line of its own, a cocktail or a category picked from the regular menu, or the regular menu shown under it.',
+    );
   }
 }
 
@@ -36,9 +38,18 @@ export function menuHasALine({ night, ...regular }: { readonly night: SpecialNig
   return night.ownGroups.some((group) => group.items.length > 0) || night.picks.some(onTheRegularMenu(regular));
 }
 
-/** Refuses, with SpecialNightMenuEmptyError, a night to be On whose menu has no line (menuHasALine). */
+/**
+ * Whether the night has a menu to show guests: a line on its own (menuHasALine), or the regular menu shown under it
+ * (#59). The switch counts by itself, whatever the regular menu holds: a guest DJ's night may be its Banner, its title
+ * and the bar's menu as it is.
+ */
+export function hasAMenu(given: { readonly night: SpecialNight } & RegularMenuIds): boolean {
+  return given.night.showsRegularMenu || menuHasALine(given);
+}
+
+/** Refuses, with SpecialNightMenuEmptyError, a night to be On that has no menu to show (hasAMenu). */
 export function refuseEmptyMenu(given: { readonly night: SpecialNight } & RegularMenuIds): void {
-  if (!menuHasALine(given)) throw new SpecialNightMenuEmptyError();
+  if (!hasAMenu(given)) throw new SpecialNightMenuEmptyError();
 }
 
 /** The night asked about, and the id the On pointer names: that of the night that is On, or null when none is. */

@@ -1,6 +1,9 @@
 // A Special night's menu as guests see it (#48): a rule about the night and the regular menu at once, which neither can
 // answer alone, so a plain function beside the aggregate, given the night and the regular menu as it is now.
+import { groupedBySection } from '../categories/category-lists.ts';
 import { itemsShownToGuests, type Category } from '../categories/category.ts';
+import type { Section } from '../categories/section.ts';
+import { shownToGuests } from '../cocktails/cocktail-lists.ts';
 import type { Cocktail } from '../cocktails/cocktail.ts';
 import type { Money } from '../shared/money.ts';
 import type { OwnGroup, Pick, PickKind } from './special-night-menu.ts';
@@ -14,8 +17,22 @@ export interface CocktailOnTheNight {
 }
 
 /**
+ * The regular menu under a Special night's own (#59): as guests see it with no night on, in its order, less every
+ * Cocktail and Category the night picks, which show once, in the night's own part.
+ */
+export interface RegularPart {
+  /** The Cocktails guests see on the regular menu (shownToGuests), the Signature ones first, each kind in its order. */
+  readonly cocktails: readonly Cocktail[];
+  /**
+   * Its Categories by Section, each Section's in its order (groupedBySection), every one as the regular menu has it:
+   * each shows only the MenuItems guests see, by its own rule (itemsShownToGuests), as it does there.
+   */
+  readonly categories: Readonly<Record<Section, readonly Category[]>>;
+}
+
+/**
  * A Special night's menu as guests see it, in the fixed order of its four parts (#46), each in the Admin's order. The
- * Admin orders things inside a part, never the parts.
+ * Admin orders things inside a part, never the parts. With its switch on, the regular menu follows them (#59).
  */
 export interface GuestMenu {
   /** The night's Own groups with a MenuItem guests see, each with only those MenuItems. */
@@ -29,6 +46,8 @@ export interface GuestMenu {
    * hidden MenuItems stay hidden by its own rule (itemsShownToGuests), and it always shows its own prices.
    */
   readonly categories: readonly Category[];
+  /** The regular menu, under the four parts, while the night shows it (#59); null while it shows only its own. */
+  readonly regular: RegularPart | null;
 }
 
 /**
@@ -37,7 +56,7 @@ export interface GuestMenu {
  * once, a Cocktail hidden there is left out, and a Pick of something no longer there is passed over (deleting it drops
  * it from every night, but a night saved at the same moment could still name it). A picked Cocktail shows at its Night
  * price when it has one. What guests wouldn't see is left out: a hidden MenuItem, and an Own group or picked Category
- * with no MenuItem to show.
+ * with no MenuItem to show. With the night's switch on (#59), the regular menu follows (regularPartOf).
  */
 export function guestMenuOf({ night, cocktails, categories }: {
   readonly night: SpecialNight;
@@ -63,5 +82,25 @@ export function guestMenuOf({ night, cocktails, categories }: {
     categories: picked('category', categories)
       .map(({ found }) => found)
       .filter((category) => category.itemsShownToGuests().length > 0),
+    regular: night.showsRegularMenu ? regularPartOf({ night, cocktails, categories }) : null,
+  };
+}
+
+/**
+ * The regular menu under the night's own (#59): what guests see of it with no night on, the same rules picking and
+ * ordering it (shownToGuests, groupedBySection), live, nothing copied, less what the night picks (by id: a picked
+ * Cocktail shows once, in the night's part, at its Night price if it has one). guestMenuOf asks for it only while the
+ * night shows it.
+ */
+function regularPartOf({ night, cocktails, categories }: {
+  readonly night: SpecialNight;
+  readonly cocktails: readonly Cocktail[];
+  readonly categories: readonly Category[];
+}): RegularPart {
+  const pickedIds = (kind: PickKind) => new Set(night.picks.filter((pick) => pick.kind === kind).map((pick) => pick.id));
+  const pickedCocktails = pickedIds('cocktail'), pickedCategories = pickedIds('category');
+  return {
+    cocktails: shownToGuests(cocktails).filter((cocktail) => !pickedCocktails.has(cocktail.id)),
+    categories: groupedBySection(categories.filter((category) => !pickedCategories.has(category.id))),
   };
 }

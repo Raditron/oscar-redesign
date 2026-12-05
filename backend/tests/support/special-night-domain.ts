@@ -21,6 +21,6 @@ export const group = (name: string, items: readonly MenuItemDetails[]): OwnGroup
   items,
 });
 
-/** A new Special night, Halloween, with no short text and the menu given. */
-export const nightWith = (menu: SpecialNightMenuDetails) =>
-  SpecialNight.create({ details: { title: text('Halloween'), shortText: null, menu }, banner: bannerIn() });
+/** A new Special night, Halloween, with no short text and the menu given, showing the regular menu too only if told (#59). */
+export const nightWith = (menu: SpecialNightMenuDetails, { showsRegularMenu = false } = {}) =>
+  SpecialNight.create({ details: { title: text('Halloween'), shortText: null, menu, showsRegularMenu }, banner: bannerIn() });

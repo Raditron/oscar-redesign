@@ -53,6 +53,7 @@ describe('POST /admin/special-nights', () => {
     expect(response.body).toEqual({
       id: expect.any(String),
       ...HALLOWEEN,
+      showsRegularMenu: false,
       banner: { path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/), width: 1200, height: 400, alt: HALLOWEEN_ALT },
       on: false,
     });
@@ -198,6 +199,7 @@ describe('PUT /admin/special-nights/:id', () => {
       title: { bg: 'Хелоуин 2026', en: 'Halloween 2026' },
       shortText: null,
       menu: EMPTY_MENU,
+      showsRegularMenu: false,
       banner: { ...night.banner, alt },
       on: false,
     });
@@ -290,6 +292,7 @@ describe('POST /admin/special-nights/:id/duplicate', () => {
       title: { bg: 'Хелоуин (копие)', en: 'Halloween (copy)' },
       shortText: HALLOWEEN.shortText,
       menu: EMPTY_MENU,
+      showsRegularMenu: false,
       banner: { ...night.banner, path: expect.stringMatching(/^photos\/[0-9a-f-]{36}\.webp$/) },
       on: false,
     });

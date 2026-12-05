@@ -2,8 +2,8 @@
    the backend is fetched by this script: the events (the Saturday gig list), the venue settings (hours, happy hour,
    contacts), the menu's categories (shots, sets, spirits), the cocktails (the menu's cards and classics, the home
    page's carousel and index) and the Special night that's on (#49: the menu page shows it in place of the regular
-   menu). Without it, none of that shows: those parts of the page say the content isn't available and give the
-   reservation phone. The rest, the fixed design copy, is complete without it.
+   menu, or, #59, above it). Without it, none of that shows: those parts of the page say the content isn't available
+   and give the reservation phone. The rest, the fixed design copy, is complete without it.
    Loaded with `defer` on all four pages, after js/config.js, so the DOM is ready when it runs. No framework, no
    third-party code.
 
@@ -45,6 +45,7 @@
      OC.euros(cents)          Money (whole cents, as the backend sends it) written for the current language:
                               1500 → '15 €' / '€15', 1250 → '12,50 €' / '€12.50'; null (unconfirmed) → '—'
      OC.node({ tag, className, text })  a new element, its class ('' for none) and its text (none unless given)
+     OC.freeId(wanted)        `wanted`, or '' (none) when an element on the page has that id already: no id twice
      OC.specialNight()        menu page (#49): a Promise of { night, preview }: the Special night that's on, as
                               GET /public/special-night answers it, or null (none on, no backend, the read failed or
                               timed out), and preview false. Never rejects. The one place the night comes from. At
@@ -56,7 +57,9 @@
      OC.unlessNight(draw)     menu page (#49): draw() once that is known, only when no night is shown. Every part of the
                               regular menu draws through it (see "the Special night that's on" below)
      OC.showSpecialNight(night)  menu page (#49, [#49 special night]): draw `night`, as GET /public/special-night
-                              answers one, in place of the regular menu; it throws, changing nothing, when it can't
+                              answers one, in place of the regular menu: a promise, done once it is drawn (with the
+                              regular menu under the night's own, #59, once that is ready too), which fails, changing
+                              nothing, when it can't
      OC.menuRows({ items, className }), OC.menuChip({ id, name })  menu page ([#40 categories]): a list of the menu's
                               rows ({ name, note, price } each), in a div of that class; a chip of the category bar,
                               `name` leading to #id
@@ -65,6 +68,23 @@
                               `filter` false for a Special night's, which has no base-spirit filter, and for the
                               regular menu's when no base spirit has a chip to show (#58: the chips are made there
                               from GET /public/base-spirits)
+     OC.baseSpirits()         menu page ([#41 cocktails], #58): a Promise of the base spirits the Admin keeps, as
+                              GET /public/base-spirits answers them, or [] when they can't be had (then no filter).
+                              Never rejects
+     OC.menuCocktailsIn({ section, classicsSection, idFor })  menu page ([#41 cocktails], #59): the same drawing for a
+                              copy of those two sections: { show, showWithFilter }, show() as OC.showMenuCocktails,
+                              showWithFilter({ cocktails, bases }) the regular menu's (every cocktail, the filter's
+                              chips for `bases`), true when it drew any; `idFor(slug)` gives each card its id, or ''
+                              for none
+     OC.showMenuCategories({ shotsBox, spiritsBox, menu, idFor })  menu page ([#40 categories], #59): the shots and the
+                              spirits drawn in a copy of their two sections, `menu` as GET /public/categories answers,
+                              no chip in the category bar. A copy with nothing to show is hidden; true when either has
+                              something
+     OC.cocktailFilter({ section, classicsSection })  menu page ([#12 cocktails], #59): the base-spirit filter working in
+                              those two sections alone (as OC.menuCocktailsIn takes them): its chips, cards and rows
+     OC.regularMenuPart(regular)  menu page ([#59 regular menu]): the regular menu under a Special night's own, given its
+                              menu's `regular`: a promise of its maker, ({ idFor }) => { section, chip } | null, which
+                              [#49 special night] calls as it draws the night
    Content that arrives after start-up needs nothing more: the language switch and the category bar look up the page's
    parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). The
    base-spirit filter, whose chips come from the backend (#58), looks them up afresh at each pick. A link straight to
@@ -250,9 +270,11 @@ OC.fill = (box, path, render) => {
    (anywhere else the night is null at once), and it asks here, as this script starts, beside the menu's own reads, not
    after them.
    Once the answer is in (always after this whole script has run: it is a promise), a night is drawn by
-   OC.showSpecialNight ([#49 special night]), which makes all of it before it puts any of it on the page. Then, and only
-   then, the menu gets its data-oc-menu: 'night', or 'regular' when none is on, or when it couldn't be drawn (the
-   drawing threw, or that block never ran): whatever goes wrong, the page shows the regular menu, as it would have.
+   OC.showSpecialNight ([#49 special night]), which makes all of it before it puts any of it on the page; a night that
+   shows the regular menu under its own (#59, [#59 regular menu]) is drawn once the base spirits are in too, for that
+   menu's filter. Then, and only then, the menu gets its data-oc-menu: 'night', or 'regular' when none is on, or when
+   it couldn't be drawn (the drawing failed, or that block never ran): whatever goes wrong, the page shows the
+   regular menu, as it would have.
    OC.nightShown() is that outcome, true while a night is shown; every part of the regular menu draws through
    OC.unlessNight(draw), so none of it is drawn while a night is shown, and all of it when none is.
    Until data-oc-menu is set, the regular menu's own words (its title, the chips, the headings) are on the page but
@@ -304,18 +326,18 @@ const markPreview = () => {
   Object.assign(robots, { name: 'robots', content: 'noindex' });
   document.head.append(robots);
 };
-// draws the night, if one is on, in place of the regular menu: true once it is drawn. A drawing that throws leaves the
-// page as it was, for the regular menu
+// draws the night, if one is on, in place of the regular menu: a promise, true once it is drawn. A drawing that fails
+// leaves the page as it was, for the regular menu
 const drawNight = night => {
-  if (!night || typeof OC.showSpecialNight !== 'function') return false;
-  try { OC.showSpecialNight(night); return true; } catch (_) { return false; }
+  if (!night || typeof OC.showSpecialNight !== 'function') return Promise.resolve(false);
+  return new Promise(drawn => drawn(OC.showSpecialNight(night))).then(() => true, () => false);
 };
 // draws the night OC.specialNight() gave, if it can: { shown, preview }. A night previewed that can't be drawn gives
 // way to the one guests see (#50)
-const showFirst = ({ night, preview }) => {
-  if (drawNight(night)) return { shown: true, preview };
+const showFirst = ({ night, preview }) => drawNight(night).then(shown => {
+  if (shown) return { shown, preview };
   return preview ? OC.specialNight({ preview: false }).then(showFirst) : { shown: false, preview: false };
-};
+});
 let nightShown = null;
 OC.nightShown = () => {
   if (!nightShown) {
@@ -345,6 +367,8 @@ OC.node = ({ tag, className = '', text }) => {
   if (text !== undefined) el.textContent = text;
   return el;
 };
+// for the parts drawn from the backend, whose ids are slugs: a slug may be an id the page has already
+OC.freeId = wanted => (document.getElementById(wanted) ? '' : wanted);
 
 /* ---------- a link to a part of a page lands on it, and stays there ----------
    The browser jumps to #part as soon as it can, which can be before the web fonts arrive, the open-now lines are
@@ -800,21 +824,24 @@ if (location.hash.length > 1) {
 
 // [#12 cocktails] base-spirit filter
 // (#41 rewrote it for the cards from the backend, and #45 for the classic cocktails' rows: one pick, both sections;
-// #58 made the chips from the base spirits the Admin keeps)
+// #58 made the chips from the base spirits the Admin keeps; #59 made it OC.cocktailFilter, for the regular menu under a
+// Special night's own too, which has a filter of its own)
 {
   // The filter is hidden in the HTML (it can't work without script), and holds only «Всички»; [#41 cocktails] makes a
   // chip for each base spirit (#58) and shows it, with each chip's count, once the cocktails and the bases are in from
   // the backend, so the chips are looked up afresh at each pick. Here it works, on both sections (#45): the signature
   // cards and the classic cocktails' rows. A section the pick leaves with nothing hides until the pick changes: the
   // classics whole, with their chip in the category bar; the signature cocktails' heading and cards, but not the chips,
-  // which stay to be picked again.
-  const box = document.querySelector('[data-oc-filter]');
-  const grid = document.querySelector('[data-oc-grid]');
-  const classicsList = document.querySelector('[data-oc-classics]');
-  if (box && grid) {
+  // which stay to be picked again. OC.cocktailFilter({ section, classicsSection }) makes one work in those two sections:
+  // the page's own, here, and the regular menu's under a Special night's own ([#59 regular menu], on its own copy of
+  // the two sections, whose ids are its own by then: a classics chip in the category bar is found by its section's id,
+  // and that copy has none)
+  const wireFilter = ({ section, classicsSection }) => {
+    const box = section.querySelector('[data-oc-filter]');
+    const grid = section.querySelector('[data-oc-grid]');
+    const classicsList = classicsSection && classicsSection.querySelector('[data-oc-classics]');
     const buttons = () => [...box.querySelectorAll('button[data-base]')];
-    const sigHead = grid.closest('section').querySelector('.sec-h');
-    const classicsSection = classicsList && classicsList.closest('section');
+    const sigHead = section.querySelector('.sec-h');
     const classicsChip = classicsSection && document.querySelector(`.catnav a[href="#${classicsSection.id}"]`);
     // a section's cocktails (cards or rows), each with its base spirit; whether one of them is showing
     const itemsIn = list => (list ? [...list.querySelectorAll('[data-base]')] : []);
@@ -837,6 +864,12 @@ if (location.hash.length > 1) {
       const card = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
       if (card && card.hidden && grid.contains(card)) { filter(buttons().find(x => x.dataset.base === 'all')); card.scrollIntoView(); }
     });
+  };
+  OC.cocktailFilter = wireFilter;
+  const grid = document.querySelector('[data-oc-grid]');
+  const classicsList = document.querySelector('[data-oc-classics]');
+  if (grid && document.querySelector('[data-oc-filter]')) {
+    wireFilter({ section: grid.closest('section'), classicsSection: classicsList && classicsList.closest('section') });
   }
 }
 // [/#12 cocktails]
@@ -993,6 +1026,8 @@ if (location.hash.length > 1) {
 // (#49 added the Special night's gate: each part draws through OC.unlessNight, and the structured data is listed apart
 // from them, the regular menu's whether or not a night is shown; and OC.menuRows and OC.menuChip, the rows and the chip
 // a night's own groups and picked categories share)
+// (#59 made the two parts' drawing take their box, and OC.showMenuCategories, which draws both in the regular menu's
+// copy under a Special night's own)
 {
   /* GET /public/categories answers { shots: [], sets: [], spirits: [] }, each section's categories in the bar's order:
        { slug, name: { bg, en }, servingSize: { bg, en } | null, items: [{ name: { bg, en }, note: { bg, en } | null, price }] }
@@ -1006,12 +1041,14 @@ if (location.hash.length > 1) {
                            after the two fixed ones) and links such as #whisky reach it; a slug that is an id the page
                            already has gets neither, so no id is ever there twice. The heading's pour sentence
      The menu's structured data (the JSON-LD in the head) lists each section's categories too: the regular menu's, also
-     while a Special night is shown in its place (#49). */
+     while a Special night is shown in its place (#49).
+     OC.showMenuCategories({ shotsBox, spiritsBox, menu, idFor }) draws both parts in a copy of their two sections
+     (#59: the regular menu under a Special night's own, [#59 regular menu]): `menu` as GET /public/categories answers,
+     each accordion's id given by `idFor` (its slug, or '' for none), and no chip in the category bar. A copy left with
+     nothing (the night picked it all) is hidden, as the cocktails' sections are; it answers whether either has some. */
   const shotsBox = document.getElementById('shots');
   const spiritsBox = document.getElementById('spirits');
-  const groups = shotsBox && shotsBox.querySelector('[data-oc-shots]');
-  const accordions = spiritsBox && spiritsBox.querySelector('[data-oc-spirits]');
-  if (groups && accordions) {
+  if (shotsBox && spiritsBox && shotsBox.querySelector('[data-oc-shots]') && spiritsBox.querySelector('[data-oc-spirits]')) {
     const { node } = OC;
     const withItems = categories => categories.filter(category => category.items.length > 0);
     // an element's text, and the element hidden while it has none
@@ -1072,17 +1109,19 @@ if (location.hash.length > 1) {
       return OC.t({ bg: `${count} от ${bgLow} до ${OC.euros(high)}.`, en: `${count}, ${OC.euros(low)} to ${OC.euros(high)}.` });
     };
 
-    OC.fill(shotsBox, '/public/categories', menu => OC.unlessNight(() => {
+    // the shots section `box` (the page's own, or a copy of it), given the categories: true when it has some to show
+    const showShots = ({ box, menu }) => {
+      const groups = box.querySelector('[data-oc-shots]');
       const shots = withItems(menu.shots), sets = withItems(menu.sets);
       // the heading, the kicker and the lede are the shots': with none to show they stay hidden, and the sets show alone
       if (shots.length) {
         const first = shots.find(category => category.servingSize);
         const pour = first ? OC.t(first.servingSize) : '';
-        shotsBox.querySelector('.sec-h').hidden = false;
-        showText({ el: shotsBox.querySelector('.kick'), text: pour });
-        showText({ el: shotsBox.querySelector('#shots-h'), text: shotsHeading(shots.flatMap(category => category.items)) });
+        box.querySelector('.sec-h').hidden = false;
+        showText({ el: box.querySelector('.kick'), text: pour });
+        showText({ el: box.querySelector('.sec-h h2'), text: shotsHeading(shots.flatMap(category => category.items)) });
         showText({
-          el: shotsBox.querySelector('.sec-h .lede'),
+          el: box.querySelector('.sec-h .lede'),
           text: [
             pour && OC.t({ bg: `По ${pour}.`, en: `${pour} each.` }),
             sets.length > 0 && OC.t({ bg: 'Сетовете са отделно, най-долу.', en: 'The sets are separate, at the bottom.' })
@@ -1095,7 +1134,9 @@ if (location.hash.length > 1) {
         groups.append(rowList({ items: category.items, className: 'mlist cols' }));
       });
       sets.forEach(category => groups.append(groupHeading(category), rowList({ items: category.items, className: 'mlist' })));
-    }));
+      return shots.length + sets.length > 0;
+    };
+    OC.fill(shotsBox, '/public/categories', menu => OC.unlessNight(() => showShots({ box: shotsBox, menu })));
 
     /* ---- the spirits ---- */
     const chips = document.querySelector('.catnav nav');
@@ -1134,15 +1175,26 @@ if (location.hash.length > 1) {
         : OC.t({ bg: ` Мерим по ${usual}.`, en: ` We pour ${usual}.` });
     };
 
-    OC.fill(spiritsBox, '/public/categories', menu => OC.unlessNight(() => {
+    // the spirits section `box` (the page's own, or a copy of it), given the categories: `chipsRow` gets a chip for each
+    // accordion with an id (none without), and `idFor` gives each its id. True when it has some to show
+    const showSpirits = ({ box, menu, chipsRow, idFor = OC.freeId }) => {
+      const accordions = box.querySelector('[data-oc-spirits]');
       const categories = withItems(menu.spirits);
       categories.forEach((category, i) => {
-        const id = document.getElementById(category.slug) ? '' : category.slug;
+        const id = idFor(category.slug);
         accordions.append(accordion({ category, id, open: i === 0 }));
-        if (id && chips) chips.append(chip({ id, name: OC.t(category.name) }));
+        if (id && chipsRow) chipsRow.append(chip({ id, name: OC.t(category.name) }));
       });
-      showText({ el: spiritsBox.querySelector('#sp-h span'), text: pourSentence(categories) });
-    }));
+      showText({ el: box.querySelector('.sec-h h2 span'), text: pourSentence(categories) });
+      return categories.length > 0;
+    };
+    OC.fill(spiritsBox, '/public/categories', menu => OC.unlessNight(() => showSpirits({ box: spiritsBox, menu, chipsRow: chips })));
+
+    OC.showMenuCategories = ({ shotsBox: shotsCopy, spiritsBox: spiritsCopy, menu, idFor }) => {
+      shotsCopy.hidden = !showShots({ box: shotsCopy, menu });
+      spiritsCopy.hidden = !showSpirits({ box: spiritsCopy, menu, chipsRow: null, idFor });
+      return !shotsCopy.hidden || !spiritsCopy.hidden;
+    };
   }
 }
 // [/#40 categories]
@@ -1151,6 +1203,8 @@ if (location.hash.length > 1) {
 // classic ones
 // (#49 added the Special night's gate: the menu's part draws through OC.unlessNight; and OC.showMenuCocktails, the
 // drawing of the menu's two sections, which a night's picked cocktails share, without the filter)
+// (#59 made that drawing take its two sections, OC.menuCocktailsIn, for the regular menu's copy of them under a Special
+// night's own, with its filter; and OC.baseSpirits, so both filters read the bases one way)
 {
   /* GET /public/cocktails answers the cocktails guests see, the signature ones first, each kind in the bar's order for
      it (each one's position, set in the admin):
@@ -1165,8 +1219,9 @@ if (location.hash.length > 1) {
                    the filter's chips, one for each base spirit the Admin keeps that a cocktail is on, each with its
                    count of both kinds (#58: GET /public/base-spirits, [{ id, name: { bg, en } }] in the Admin's order,
                    read beside the cocktails; the menu draws once both are in). The filter itself is [#12 cocktails].
-                   A Special night's picked cocktails are drawn in the same two sections, by the same showCocktails,
-                   without the filter (#49)
+                   A Special night's picked cocktails are drawn in the same two sections, by the same show(), without
+                   the filter (#49); the regular menu under a night's own in a copy of them (#59), by the same
+                   showWithFilter(), with its own filter
        home        the signature cocktails only: the story's count; the carousel, the featured ones (with none, the
                    section goes; its behaviour is [#10 carousel]); the index, every one, and its count (its behaviour
                    is [#10 index])
@@ -1214,11 +1269,6 @@ if (location.hash.length > 1) {
   /* ---- the menu ---- */
   const grid = document.querySelector('[data-oc-grid]');
   if (grid) {
-    const section = grid.closest('section');
-    const heading = section.querySelector('#sig-h2');
-    // the base spirits the Admin keeps (#58), for the filter's chips: asked for beside the cocktails, not after them.
-    // Without them (the read failed or took too long) there is no filter, and every cocktail shows
-    const basesRead = OC.load('/public/base-spirits').catch(() => []);
     const count = n => OC.t(n === 1 ? { bg: '1 коктейл', en: '1 cocktail' } : { bg: `${n} коктейла`, en: `${n} cocktails` });
     // "13 коктейла от 6 до 12 €." / "13 cocktails, €6 to €12."; one price for all: "6 коктейла по 8 €." / "6 cocktails,
     // €8 each."; one cocktail: "1 коктейл за 8 €." / "1 cocktail, €8."
@@ -1234,11 +1284,11 @@ if (location.hash.length > 1) {
       if (n === 1) return OC.t({ bg: `${count(n)} за ${OC.euros(low)}.`, en: `${count(n)}, ${OC.euros(low)}.` });
       return OC.t({ bg: `${count(n)} по ${OC.euros(low)}.`, en: `${count(n)}, ${OC.euros(low)} each.` });
     };
-    const card = cocktail => {
+    // its id (`id`, or none for '') is its slug, the address of its card (the home page's index links to it), unless
+    // the page already has an element by that id (a category of the same name): never the same id twice
+    const card = ({ cocktail, id }) => {
       const article = inDrinkColour({ el: node({ tag: 'article', className: 'cc' }), cocktail });
-      // its id is its slug, the address of its card (the home page's index links to it), unless the page already has
-      // an element by that id (a category of the same name): never the same id twice
-      if (!document.getElementById(cocktail.slug)) article.id = cocktail.slug;
+      if (id) article.id = id;
       article.dataset.base = cocktail.baseSpirit;
       const alt = OC.t(cocktail.photo.alt);
       const meta = node({ tag: 'p', className: 'cc-meta' });
@@ -1254,10 +1304,6 @@ if (location.hash.length > 1) {
     };
     /* ---- the classic cocktails (#45): a row each, as the menu's rows are ("Negroni · 120 ml", its price on the right,
        its ingredients under it), each with its base spirit for the filter ---- */
-    const classicsList = document.querySelector('[data-oc-classics]');
-    const classicsSection = classicsList && classicsList.closest('section');
-    const chipOf = part => part && document.querySelector(`.catnav a[href="#${part.id}"]`);
-    const signatureChip = chipOf(section), classicsChip = chipOf(classicsSection);
     const classicRow = cocktail => {
       const row = node({ tag: 'div', className: 'mrow' });
       row.dataset.base = cocktail.baseSpirit;
@@ -1266,38 +1312,11 @@ if (location.hash.length > 1) {
         node({ tag: 'span', className: 'sub', text: OC.t(cocktail.ingredients) }));
       return row;
     };
-    /* The two sections, given their cocktails: the signature ones' heading (their count and prices) and a card each,
-       the classic ones' heading and a row each (with none, their section and its chip stay hidden). `filter` says
-       whether the base-spirit filter goes with them, and the heading's words about it: the regular menu's does, a
-       Special night's doesn't (#49). With no signature cocktail, their heading and cards go; their section goes too,
-       its chip with it, unless the filter stays in it. Every card and row is made before any goes in, so one that can't
-       be made leaves the page as it was */
-    const showCocktails = ({ signatureCocktails, classicCocktails, filter }) => {
-      const cards = signatureCocktails.map(card), rows = classicsList ? classicCocktails.map(classicRow) : [];
-      // appended, never put in place of what is there: the grid holds nothing else of its own
-      grid.append(...cards);
-      if (cards.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(signatureCocktails);
-      heading.querySelector('[data-oc-filter-words]').hidden = !filter;
-      heading.hidden = !cards.length;
-      // with only classic ones, the signature cocktails' part is left with nothing, as a pick would leave it
-      section.querySelector('.sec-h').hidden = grid.hidden = !cards.length && classicCocktails.length > 0;
-      section.hidden = !cards.length && !filter;
-      if (signatureChip) signatureChip.hidden = section.hidden;
-      if (rows.length) {
-        classicsList.append(...rows);
-        classicsSection.querySelector('h2').textContent = summary(classicCocktails);
-        classicsSection.hidden = false;
-        if (classicsChip) classicsChip.hidden = false;
-      }
-    };
-    OC.showMenuCocktails = showCocktails;
-
     /* ---- the filter's chips (#58): «Всички», in the HTML, then one made here for each base spirit the Admin keeps that
        a cocktail is on, in the Admin's order, its name in the page's language. Each counts the cocktails of both kinds
        on it (a pick filters both sections); «Всички» counts them all. A base no cocktail is on gets no chip; a cocktail
        on a base that isn't on the list (deleted meanwhile) shows under «Всички» only. With no chip to make, the filter
        and the heading's words about it stay hidden. The filter itself is [#12 cocktails] ---- */
-    const chipBox = section.querySelector('[data-oc-filter]');
     // the bases that get a chip, each with how many cocktails are on it, in the Admin's order
     const chipsFor = ({ bases, cocktails }) => bases
       .map(base => ({ base, count: cocktails.filter(c => c.baseSpirit === base.id).length }))
@@ -1311,20 +1330,75 @@ if (location.hash.length > 1) {
       chip.append(node({ tag: 'small', text: String(count) }));
       return chip;
     };
-    const showFilter = ({ chips, total }) => {
-      if (!chips.length) return;
-      const allChip = chipBox.querySelector('[data-base="all"]');
-      allChip.querySelector('small').textContent = total;
-      allChip.hidden = false;
-      chipBox.append(...chips.map(baseChip));
-      section.querySelector('.sig-filter').hidden = false;
-    };
 
-    OC.fill(section, '/public/cocktails', all => OC.unlessNight(() => basesRead.then(bases => {
-      const chips = chipsFor({ bases, cocktails: all });
-      showCocktails({ signatureCocktails: signatureOnes(all), classicCocktails: all.filter(c => !c.signature), filter: chips.length > 0 });
-      showFilter({ chips, total: all.length });
-    })));
+    /* The menu's two cocktail sections, `section` (the signature ones', [data-oc-grid] in it) and `classicsSection`
+       ([data-oc-classics] in it): the page's own, or a copy of them (#59). `idFor` gives each card its id. The chips in
+       the category bar are the ones that lead to them by their ids (a copy has none). Returns their drawing:
+         show({ signatureCocktails, classicCocktails, filter })   OC.showMenuCocktails, below
+         showWithFilter({ cocktails, bases })   every cocktail of a menu, as GET /public/cocktails answers them, with the
+                                                filter's chips for the bases (none without), as the regular menu is;
+                                                true when there was a cocktail to draw */
+    const cocktailsIn = ({ section, classicsSection, idFor = OC.freeId }) => {
+      const cardsBox = section.querySelector('[data-oc-grid]');
+      const heading = section.querySelector('.sec-h h2');
+      const classicsList = classicsSection && classicsSection.querySelector('[data-oc-classics]');
+      const chipOf = part => part && document.querySelector(`.catnav a[href="#${part.id}"]`);
+      const signatureChip = chipOf(section), classicsChip = chipOf(classicsSection);
+      const chipBox = section.querySelector('[data-oc-filter]');
+
+      /* The two sections, given their cocktails: the signature ones' heading (their count and prices) and a card each,
+         the classic ones' heading and a row each (with none, their section and its chip stay hidden). `filter` says
+         whether the base-spirit filter goes with them, and the heading's words about it: the regular menu's does, a
+         Special night's doesn't (#49). With no signature cocktail, their heading and cards go; their section goes too,
+         its chip with it, unless the filter stays in it. Every card and row is made before any goes in, so one that can't
+         be made leaves the page as it was */
+      const show = ({ signatureCocktails, classicCocktails, filter }) => {
+        const cards = signatureCocktails.map(cocktail => card({ cocktail, id: idFor(cocktail.slug) }));
+        const rows = classicsList ? classicCocktails.map(classicRow) : [];
+        // appended, never put in place of what is there: the grid holds nothing else of its own
+        cardsBox.append(...cards);
+        if (cards.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(signatureCocktails);
+        heading.querySelector('[data-oc-filter-words]').hidden = !filter;
+        heading.hidden = !cards.length;
+        // with only classic ones, the signature cocktails' part is left with nothing, as a pick would leave it
+        section.querySelector('.sec-h').hidden = cardsBox.hidden = !cards.length && classicCocktails.length > 0;
+        section.hidden = !cards.length && !filter;
+        if (signatureChip) signatureChip.hidden = section.hidden;
+        if (rows.length) {
+          classicsList.append(...rows);
+          classicsSection.querySelector('h2').textContent = summary(classicCocktails);
+          classicsSection.hidden = false;
+          if (classicsChip) classicsChip.hidden = false;
+        }
+      };
+
+      const showFilter = ({ chips, total }) => {
+        if (!chips.length) return;
+        const allChip = chipBox.querySelector('[data-base="all"]');
+        allChip.querySelector('small').textContent = total;
+        allChip.hidden = false;
+        chipBox.append(...chips.map(baseChip));
+        section.querySelector('.sig-filter').hidden = false;
+      };
+      const showWithFilter = ({ cocktails, bases }) => {
+        const chips = chipsFor({ bases, cocktails });
+        show({ signatureCocktails: signatureOnes(cocktails), classicCocktails: cocktails.filter(c => !c.signature), filter: chips.length > 0 });
+        showFilter({ chips, total: cocktails.length });
+        return cocktails.length > 0;
+      };
+      return { show, showWithFilter };
+    };
+    OC.menuCocktailsIn = cocktailsIn;
+
+    const section = grid.closest('section');
+    const classicsList = document.querySelector('[data-oc-classics]');
+    const own = cocktailsIn({ section, classicsSection: classicsList && classicsList.closest('section') });
+    OC.showMenuCocktails = own.show;
+    // the base spirits the Admin keeps (#58), for the filter's chips: asked for beside the cocktails, not after them.
+    // Without them (the read failed or took too long) there is no filter, and every cocktail shows
+    const basesRead = OC.load('/public/base-spirits').catch(() => []);
+    OC.baseSpirits = () => basesRead;
+    OC.fill(section, '/public/cocktails', all => OC.unlessNight(() => basesRead.then(bases => own.showWithFilter({ cocktails: all, bases }))));
   }
 
   /* ---- home: the story's count ---- */
@@ -1411,6 +1485,8 @@ if (location.hash.length > 1) {
 // [/#41 cocktails]
 
 // [#49 special night] the Special night that's on, in place of the regular menu (the menu page only)
+// (#59 added the regular menu under the night's own, when the night shows it: made by [#59 regular menu]'s maker, with
+// the night's ids, before the page changes; put at the end of the menu, its chip last)
 {
   /* GET /public/special-night answers the night that's on, or null while none is (see "the Special night that's on"
      above: OC.specialNight, OC.nightShown):
@@ -1418,13 +1494,14 @@ if (location.hash.length > 1) {
          menu: { ownGroups: [{ id, name: { bg, en }, servingSize: { bg, en } | null, items: [{ name, note, price }] }],
                  signatureCocktails: [a cocktail as GET /public/cocktails writes one, its price the night's],
                  classicCocktails: [the same],
-                 categories: [a category as GET /public/categories writes one] } }
+                 categories: [a category as GET /public/categories writes one],
+                 regular: the regular menu under the night's own (#59, [#59 regular menu]), or null (none) } }
      The menu holds only what guests see (no hidden line, no part left empty), each part in the bar's order.
      OC.showSpecialNight(night) draws it in the page's place for it, with the regular menu's own drawing (OC.menuRows,
      OC.menuChip, OC.showMenuCocktails); the shared part above calls it once the answer is in, and only then sets the
      page's menu to 'night'. It makes all of the night's own first, apart from the page, and [#41 cocktails] makes every
-     card and row before it puts any in: a night it can't draw (it throws) leaves the page as it was, for the regular
-     menu.
+     card and row before it puts any in: a night it can't draw (its promise fails) leaves the page as it was, for the
+     regular menu.
        the head      the Banner, whole, right under the header (its width and height kept for it before it arrives), the
                      title as the page's one h1 and the short text ([data-oc-night]). The menu's title block, with its
                      happy hour line, goes
@@ -1432,14 +1509,17 @@ if (location.hash.length > 1) {
                      in the signature cocktails' section and the classic ones as rows in theirs (each section shown only
                      with some, its heading counting them, without the filter or the words about it), each picked
                      category ([data-oc-night-categories]). An own group or a category is a part of its own, a section:
-                     a heading, its pour ("По 50 ml."), and its rows, always open. The shots and the spirits go
+                     a heading, its pour ("По 50 ml."), and its rows, always open. The shots and the spirits go. Then,
+                     when the night shows it, the regular menu under it (#59, [#59 regular menu])
        the ids       each part's anchor: an own group's id, a category's slug. The regular menu's parts that go (its
                      title block, the shots, the spirits) give theirs up, so a picked Shots category is #shots; a picked
                      signature cocktail's card keeps its slug; an id the page has already, or another part of the night,
-                     is left to it: no id is ever there twice
+                     is left to it: no id is ever there twice. The regular menu under it (#59) takes the ids the night
+                     leaves free: a link to its shots or spirits (#shots, #spirits) lands there
        the chips     one for each part there is, in its order; the regular menu's go, but for the cocktails' sections
-                     the night has. With none, the category bar goes too
-     A link to a part of the page the night doesn't have (a cocktail it didn't pick) leaves the page at the top. */
+                     the night has; the regular menu under it has one, last (#59). With none, the category bar goes too
+     A link to a part of the page the night doesn't have (a cocktail it didn't pick) leaves the page at the top; with the
+     regular menu under the night's own (#59), it lands there when that has the part (#blue, #vodka, #shots). */
   const menu = menuBody;   // the shared part's: the menu page's menu, or null on any other page
   const head = menu && menu.querySelector('[data-oc-night]');
   if (head) {
@@ -1503,13 +1583,17 @@ if (location.hash.length > 1) {
     };
     const chipsOf = parts => parts.map(p => p.chip).filter(Boolean);
 
-    OC.showSpecialNight = night => {
+    /** The night drawn, given the maker of the regular menu under its own (#59), or null for none. */
+    const draw = ({ night, makeRegular }) => {
       const { ownGroups, signatureCocktails, classicCocktails, categories } = night.menu;
       // the night's own, made apart from the page: if any of it can't be made, nothing on the page has changed
       const idFor = idsOf({ cards: signatureCocktails.map(cocktail => cocktail.slug) });
       const top = headOf(night);
       const groups = ownGroups.map(group => part({ ...group, id: idFor(group.id) }));
       const picked = categories.map(category => part({ ...category, id: idFor(category.slug) }));
+      // the regular menu under it (#59), made apart from the page too, its ids after the night's own: { section, chip },
+      // or null (none, or nothing in it)
+      const regular = makeRegular ? makeRegular({ idFor }) : null;
       // the picked cocktails in the cocktails' sections, without the filter ([#41 cocktails], which makes every card and
       // row before it puts any in)
       OC.showMenuCocktails({ signatureCocktails, classicCocktails, filter: false });
@@ -1521,10 +1605,11 @@ if (location.hash.length > 1) {
       head.hidden = false;
       showParts({ box: groupsBox, parts: groups });
       showParts({ box: categoriesBox, parts: picked });
+      if (regular) menu.append(regular.section);   // under all of the night's own (#59)
       if (chipsRow) {
         if (shotsChip) shotsChip.hidden = true;
         chipsRow.prepend(...chipsOf(groups));   // before the cocktails' chips, as the groups are before their sections
-        chipsRow.append(...chipsOf(picked));
+        chipsRow.append(...chipsOf(picked), ...chipsOf(regular ? [regular] : []));
         chipsRow.closest('.catnav').hidden = !chipsRow.querySelector('a:not([hidden])');
       }
 
@@ -1533,8 +1618,92 @@ if (location.hash.length > 1) {
       try { target = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (_) { /* a malformed hash */ }
       if (location.hash.length > 1 && !(target && target.getClientRects().length)) scrollTo(0, 0);
     };
+    // the regular menu under it (#59) waits for what its maker needs; a backend from before #59 sends no `regular`: off
+    OC.showSpecialNight = night => Promise.resolve()
+      .then(() => (night.menu.regular ? OC.regularMenuPart(night.menu.regular) : null))
+      .then(makeRegular => draw({ night, makeRegular }));
   }
 }
 // [/#49 special night]
+
+// [#59 regular menu] the regular menu under a Special night's own, when the night shows it (the menu page only)
+{
+  /* A night with «Покажи и редовното меню» ticked (#59) comes with its menu's `regular`, from GET /public/special-night
+     and from the preview's read (#50): the regular menu as it is now, less every cocktail and category the night picks,
+     in the shapes of the regular menu's own reads:
+       regular: { cocktails: [as GET /public/cocktails writes them], categories: { shots, sets, spirits }, as
+                  GET /public/categories writes them }
+     It is null while the switch is off, and a backend from before #59 sends none: then the page is as #49 draws it.
+     OC.regularMenuPart(regular) answers a promise of its maker, once the base spirits are in (OC.baseSpirits, which
+     [#41 cocktails] asks for as the page starts; without them, no filter). [#49 special night] calls the maker as
+     it draws the night, once the night's own parts are made and before it changes the page, with the function that
+     gives out the night's ids. The maker makes the whole part, apart from the page, and answers { section, chip }, or
+     null when nothing would be in it:
+       the heading   «Редовно меню» / "Regular menu", an h2 set as the regular menu's title is (.disp.h1), but not lit,
+                     as the night's title isn't (css/styles.css); the part's name
+       the sections  a copy of each of the regular menu's own four (the signature cocktails with their filter, the
+                     classic ones, the shots, the spirits), taken as this script starts, before anything is drawn in
+                     them, and drawn by the regular menu's own drawing (OC.menuCocktailsIn, OC.showMenuCategories). A
+                     copy with nothing to show stays hidden. Its filter is its own (OC.cocktailFilter): it acts on this
+                     part alone, never on the night's picked cocktails above it
+       the ids       a copy's own is the regular menu's section's when the night leaves it free (#shots, #spirits: the
+                     menu's structured data links to them), else prefixed "regular-" (#regular-cocktails: the night's
+                     picked cocktails keep #cocktails and #classics); its heading's are always prefixed
+                     (#regular-sig-h2); a card's and an accordion's are its slug, as on a night-less day, unless the page
+                     or the night has it already: no id is ever there twice
+       its chip      one in the category bar, «Редовно меню», leading to it; none for its sections
+     A part that can't be made (a cocktail in it that can't be drawn) fails the whole night: guests get the regular
+     menu, as for any night that can't be drawn. */
+  const menu = menuBody;   // the shared part's: the menu page's menu, or null on any other page
+  const own = menu && ['cocktails', 'classics', 'shots', 'spirits'].map(id => document.getElementById(id));
+  if (own && own.every(Boolean)) {
+    const { node } = OC;
+    // the regular menu's own four sections, as the HTML has them: the page's are loading as this runs, a copy is not
+    // (it is drawn as it is made), and a copy's content is always in, so it has no note saying it can't be had
+    const shells = own.map(section => {
+      const shell = section.cloneNode(true);
+      shell.removeAttribute('aria-busy');
+      shell.removeAttribute('data-oc-state');
+      shell.querySelectorAll('.v2-unavail').forEach(note => note.remove());
+      return shell;
+    });
+    /** A new copy of `shell`, its ids from `idFor` (see "the ids" above). */
+    const copyOf = ({ shell, idFor }) => {
+      const copy = shell.cloneNode(true);
+      const named = [copy, ...copy.querySelectorAll('[id]')];
+      const idOf = el => (el === copy && idFor(el.id)) || idFor(`regular-${el.id}`);
+      const ids = new Map(named.map(el => [el.id, idOf(el)]));
+      named.forEach(el => { const id = ids.get(el.id); if (id) el.id = id; else el.removeAttribute('id'); });
+      [copy, ...copy.querySelectorAll('[aria-labelledby]')].forEach(el => {
+        const id = ids.get(el.getAttribute('aria-labelledby'));
+        if (id) el.setAttribute('aria-labelledby', id); else el.removeAttribute('aria-labelledby');
+      });
+      return copy;
+    };
+    const NAME = { bg: 'Редовно меню', en: 'Regular menu' };
+
+    OC.regularMenuPart = regular => OC.baseSpirits().then(bases => ({ idFor }) => {
+      const id = idFor('regular-menu'), headingId = idFor('regular-menu-h');
+      const [cocktails, classics, shots, spirits] = shells.map(shell => copyOf({ shell, idFor }));
+      const anyCocktail = OC.menuCocktailsIn({ section: cocktails, classicsSection: classics, idFor }).showWithFilter({ cocktails: regular.cocktails, bases });
+      const anyCategory = OC.showMenuCategories({ shotsBox: shots, spiritsBox: spirits, menu: regular.categories, idFor });
+      if (!anyCocktail && !anyCategory) return null;
+
+      const heading = node({ tag: 'h2', className: 'disp h1', text: OC.t(NAME) });
+      if (headingId) heading.id = headingId;
+      const inner = node({ tag: 'div', className: 'inner' });
+      inner.append(heading);
+      const head = node({ tag: 'div', className: 'sec night-regular-head' });
+      head.append(inner);
+      const part = node({ tag: 'section', className: 'night-regular' });
+      if (id) part.id = id;
+      if (headingId) part.setAttribute('aria-labelledby', headingId);
+      part.append(head, cocktails, classics, shots, spirits);
+      OC.cocktailFilter({ section: cocktails, classicsSection: classics });
+      return { section: part, chip: id ? OC.menuChip({ id, name: OC.t(NAME) }) : null };
+    });
+  }
+}
+// [/#59 regular menu]
 
 })();

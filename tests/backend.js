@@ -103,11 +103,13 @@ const STOP_LIMIT = 10_000;
  *                       `file` is the picture, in the form's `file` field: a path on disk. method is 'POST' unless
  *                       given. Resolves and throws as callAsAdmin does. E.g.
  *                         uploadAsAdmin({ method: 'PUT', path: `/admin/special-nights/${id}`, fields: { details, 'alt.bg': …, 'alt.en': … }, file })
- *   addSpecialNight({ title, shortText, menu, banner })
+ *   addSpecialNight({ title, shortText, menu, showsRegularMenu, banner })
  *                       adds a Special night through POST /admin/special-nights, as the admin panel does, and resolves
- *                       to it as the backend answered ({ id, title, shortText, menu, banner: { path, width, height, alt } }):
- *                       title { bg, en }; shortText { bg, en }, or null for none (the default); menu (#48) { ownGroups,
- *                       picks }, as the admin panel sends it (empty unless given); banner { file, alt }: a path on disk
+ *                       to it as the backend answered ({ id, title, shortText, menu, showsRegularMenu, banner: { path,
+ *                       width, height, alt } }): title { bg, en }; shortText { bg, en }, or null for none (the default);
+ *                       menu (#48) { ownGroups, picks }, as the admin panel sends it (empty unless given);
+ *                       showsRegularMenu (#59) true to show the regular menu under the night's own (not sent unless
+ *                       given, as the admin panel before #59 sent none: off); banner { file, alt }: a path on disk
  *                       (BANNER, the site's 1200 × 630 link-preview image, unless given) and its alt text { bg, en }
  *                       (words of its own unless given)
  *   addEvents(...e)     adds Events through POST /admin/events, as the admin panel does: { date, title: { bg, en }, entryFee }
@@ -164,8 +166,9 @@ async function startBackend({ startupLimit = STARTUP_LIMIT } = {}) {
     logIn,
     callAsAdmin,
     uploadAsAdmin,
-    addSpecialNight({ title, shortText = null, menu = { ownGroups: [], picks: [] }, banner: { file = BANNER, alt = BANNER_ALT } = {} }) {
-      return uploadAsAdmin({ path: '/admin/special-nights', fields: { details: { title, shortText, menu }, 'alt.bg': alt.bg, 'alt.en': alt.en }, file });
+    addSpecialNight({ title, shortText = null, menu = { ownGroups: [], picks: [] }, showsRegularMenu, banner: { file = BANNER, alt = BANNER_ALT } = {} }) {
+      const details = { title, shortText, menu, ...(showsRegularMenu === undefined ? {} : { showsRegularMenu }) };
+      return uploadAsAdmin({ path: '/admin/special-nights', fields: { details, 'alt.bg': alt.bg, 'alt.en': alt.en }, file });
     },
     async addEvents(...events) {
       for (const body of events) await callAsAdmin({ method: 'POST', path: '/admin/events', body });

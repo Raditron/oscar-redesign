@@ -25,13 +25,23 @@ shown on the menu as a list of their own once the bar adds any. And the special 
 ### The menu page during a special night
 
 While the bar has a special night switched on in the admin panel, the menu page (`/mainmenu/`, `/en/mainmenu/`)
-shows it in place of the regular menu: its banner right under the header, whole; its title (the page's one main
-heading, in the display face, not lit) and short text; then its menu, always in this order: its own groups of drinks,
-the signature cocktails it picked (as the menu's cards), the classic ones (as the menu's rows), the categories it
-picked (a heading and the rows, always open). The category bar offers a chip for each of those parts and no other.
-Gone for the night: the regular menu, the menu's title and happy hour line, and the base-spirit filter. The header
-(its open-now line too), the NX0 strip and the footer stay as they are, and so does the home page: a link from it to a
-cocktail the night didn't pick (`#tarator`) opens the menu page at the top.
+shows it in place of the regular menu (or above it: #59, below): its banner right under the header, whole; its title
+(the page's one main heading, in the display face, not lit) and short text; then its menu, always in this order: its
+own groups of drinks, the signature cocktails it picked (as the menu's cards), the classic ones (as the menu's rows),
+the categories it picked (a heading and the rows, always open). The category bar offers a chip for each of those parts
+and no other. Gone for the night: the regular menu, the menu's title and happy hour line, and the base-spirit filter.
+The header (its open-now line too), the NX0 strip and the footer stay as they are, and so does the home page: a link
+from it to a cocktail the night didn't pick (`#tarator`) opens the menu page at the top.
+
+**The regular menu under the night's (#59).** A night with «Покажи и редовното меню» ticked in the admin panel shows,
+under all of the above, a heading «Редовно меню» / "Regular menu" (set as the menu's title is, but not lit, as the
+night's title isn't) and then the regular menu as it is that day, drawn exactly as the menu page draws it on a
+night-less day: the signature cocktails with their base-spirit filter, the classic ones, the shots and sets, the
+spirits' accordions. It leaves out whatever the night picked, so a picked cocktail shows once, in the night's part, at
+the night's price. Its filter acts on it alone. The category bar gets one chip for it, last. A link to a cocktail the
+night didn't pick (`#blue`), or to the shots or the spirits (`#shots`, `#spirits`, as the menu's structured data names
+them) when the night has no part by that name, then lands there. The menu's title and happy hour line stay gone. With
+the switch off, the page is exactly as above.
 
 The page asks whether a night is on as it starts, beside its other reads, and draws nothing of the menu until it
 knows: the regular menu's own words (its title, the chips, the headings) wait in their places, unseen, so the regular
@@ -64,9 +74,11 @@ venue (opening hours, happy hour, contacts), the menu's categories (shots, sets,
 cocktails (the signature ones with their photos, and the classic ones; at the top, the base spirits the menu's filter
 offers, #58) and the special nights (the bar's themed
 nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole
-categories picked from the regular menu, a picked cocktail perhaps at a price for the night). The staff keep the
+categories picked from the regular menu, a picked cocktail perhaps at a price for the night; and, ticked or not,
+«Покажи и редовното меню», the regular menu under the night's own, #59). The staff keep the
 nights there and switch one on when it starts and off when it ends (#49): one at a time, switching on another asks
-first and swaps them; a night with nothing on its menu can't be switched on, and the one that is on can't be deleted.
+first and swaps them; a night with nothing on its menu (no line, nothing picked, the regular menu not shown under it)
+can't be switched on, and the one that is on can't be deleted.
 While one is on, a strip across the top of every section says so, with a button that switches it off.
 «Преглед» on any night shows it on the menu page, in a new tab, as guests would see it (#50, above). No page links
 to it, it carries `noindex`
@@ -249,6 +261,13 @@ and send it. The site as it was works against the new backend; the new site agai
 with no chips, and its admin panel couldn't add or save any cocktail: «Основа» reads `GET /admin/base-spirits`, which
 the old backend answers 404, so it offers no base. See "Deploying the base spirits (#58)" in
 [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
+The regular menu on a special night (#59) goes out the same way, backend first: push `main`, check that
+`<backend>/public/special-night` answers as before (a night's `menu` now has `"regular": null`), then package and
+send the site. Nothing is migrated: every night kept so far reads with the switch off. The old admin panel keeps
+working against the new backend (it can't tick «Покажи и редовното меню», and its saves leave the switch as it is);
+against the old backend, the new panel's box would do nothing. See "Deploying the regular menu on a Special night
+(#59)" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
 (the `photos` collection), so backing up the database backs them up too, and the backend needs no disk of its own.

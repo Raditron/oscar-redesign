@@ -14,6 +14,7 @@ const HALLOWEEN: SpecialNightDetails = {
   title: LocalizedText.of({ bg: 'Хелоуин', en: 'Halloween' }),
   shortText: LocalizedText.of({ bg: 'DJ от 22:00, дрескод черно', en: 'DJ from 22:00, dress code black' }),
   menu: { ownGroups: [], picks: [] },
+  showsRegularMenu: false,
 };
 
 /** A Banner in the file named `file`, in a file named as the backend names one unless given. */
@@ -37,6 +38,11 @@ describe('SpecialNight', () => {
 
       expect(night.shortText).toBeNull();
     });
+
+    it('shows the regular menu under its own only when the Admin says so (#59)', () => {
+      expect(SpecialNight.create({ details: HALLOWEEN, banner: banner() }).showsRegularMenu).toBe(false);
+      expect(SpecialNight.create({ details: { ...HALLOWEEN, showsRegularMenu: true }, banner: banner() }).showsRegularMenu).toBe(true);
+    });
   });
 
   describe('when edited', () => {
@@ -48,6 +54,16 @@ describe('SpecialNight', () => {
       night.edit({ details: { ...HALLOWEEN, title, shortText: null }, banner: banner('new-banner.webp') });
 
       expect([night.id, night.title.en, night.shortText, night.banner.file]).toEqual([id, 'Halloween 2026', null, 'new-banner.webp']);
+    });
+
+    it('switches the regular menu under its own on, and off again (#59)', () => {
+      const night = SpecialNight.create({ details: HALLOWEEN, banner: banner() });
+
+      night.edit({ details: { ...HALLOWEEN, showsRegularMenu: true }, banner: banner() });
+      expect(night.showsRegularMenu).toBe(true);
+
+      night.edit({ details: HALLOWEEN, banner: banner() });
+      expect(night.showsRegularMenu).toBe(false);
     });
   });
 
@@ -84,6 +100,12 @@ describe('SpecialNight', () => {
 
       expect([copy.ownGroups, copy.picks]).toEqual([night.ownGroups, night.picks]);
       expect(copy.ownGroups[0]?.items[0]).toMatchObject({ price: null, hidden: true });
+    });
+
+    it('copies whether it shows the regular menu under its own (#59)', () => {
+      const night = SpecialNight.create({ details: { ...HALLOWEEN, showsRegularMenu: true }, banner: banner() });
+
+      expect(night.duplicate({ banner: banner('copy.webp') }).showsRegularMenu).toBe(true);
     });
 
     it('with no short text, makes a copy with none', () => {

@@ -68,7 +68,7 @@ async function pointAtBackend(pw, url) {
  * Open a page. `now` sets the clock as Sofia local time ('2026-11-20T01:30'); `query` adds more parameters; `backend`
  * is the base URL the page loads its content from: the suite's shared backend unless given (a private backend's url,
  * closedBackendUrl(), or '' for none). null leaves it to js/config.js: only for a test that serves that file itself
- * (page.route), so the suite never calls the backend the file on disk may name.
+ * (page.route), so the suite never calls the backend the file on disk may name. `path` may end in a #part.
  */
 async function openPage(pw, path, { now, query, backend = sharedBackendUrl() } = {}) {
   patchFirefoxLocators(pw);
@@ -76,7 +76,8 @@ async function openPage(pw, path, { now, query, backend = sharedBackendUrl() } =
   const params = new URLSearchParams(query || {});
   if (now) params.set('now', now);
   const qs = params.toString();
-  const res = await pw.goto(path + (qs ? `?${qs}` : ''));
+  const [bare, part] = path.split('#');
+  const res = await pw.goto(bare + (qs ? `?${qs}` : '') + (part === undefined ? '' : `#${part}`));
   expect(res && res.status(), `${path} should load`).toBe(200);
   return res;
 }
@@ -160,6 +161,25 @@ async function openCocktails({ page: pw, backend, bases }) {
   if (bases !== undefined) await expect(section.getByRole('list', { name: /^Основи/ }).getByRole('listitem')).toHaveCount(bases);
   await expect(section.getByRole('list', { name: /^Авторски/ }).getByRole('listitem')).not.toHaveCount(0);
 }
+
+/** Give the tab a Session, `token`, where the admin panel keeps it, before any page of it loads (#50). */
+const giveSession = ({ page: pw, token }) => pw.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [ADMIN_TOKEN_KEY, token]);
+
+/**
+ * Open the menu page in `lang` on `backend`'s data (tests/backend.js), every part landed: with `query` and at `hash` if
+ * given, and with `token` as the admin panel's Session in the tab (giveSession) if given.
+ */
+async function openMenu({ page: pw, backend, lang, query, hash = '', token }) {
+  if (token !== undefined) await giveSession({ page: pw, token });
+  await openPage(pw, page(lang, 'menu').path + hash, { backend: backend.url, query });
+  await waitUntilFilled(pw);
+}
+
+/** The menu page's category bar. */
+const catbar = ({ page: pw, lang }) => pw.getByRole('navigation', { name: lang === 'bg' ? 'Категории' : 'Categories' });
+
+/** The main part of the page as assistive technology reads it, to compare the page with itself. */
+const readAloud = pw => pw.getByRole('main').ariaSnapshot();
 
 /** `text` with every character a RegExp reads as an operator escaped, so a RegExp built from it matches it as it is. */
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -290,6 +310,7 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
-  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, answerChangedTo, openCocktails, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, answerChangedTo, openCocktails,
+  giveSession, openMenu, catbar, readAloud, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

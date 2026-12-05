@@ -34,6 +34,11 @@ export interface SpecialNightDocument {
   /** null when it has none. */
   readonly shortText: PlainLocalizedText | null;
   readonly menu: { readonly ownGroups: readonly OwnGroupDocument[]; readonly picks: readonly PickDocument[] };
+  /**
+   * Whether it shows the regular menu too, under its own (#59). A night stored before #59 has no such field: it reads
+   * as false, showing only its own menu, as it did. No migration writes it in; the night's next save does.
+   */
+  readonly showsRegularMenu?: boolean;
   readonly banner: PhotoDocument;
 }
 
@@ -51,6 +56,7 @@ export function toSpecialNightDocument(night: SpecialNight): SpecialNightDocumen
       })),
       picks: night.picks.map((pick) => ({ kind: pick.kind, id: pick.id, nightPriceCents: pick.nightPrice?.cents ?? null })),
     },
+    showsRegularMenu: night.showsRegularMenu,
     banner: toPhotoDocument(night.banner),
   };
 }
@@ -63,6 +69,7 @@ export function toSpecialNight(document: SpecialNightDocument): SpecialNight {
       details: {
         title: LocalizedText.of(document.title),
         shortText: document.shortText === null ? null : LocalizedText.of(document.shortText),
+        showsRegularMenu: document.showsRegularMenu ?? false,
       },
       menu: { ownGroups: document.menu.ownGroups.map(toOwnGroup), picks: document.menu.picks.map(toPick) },
       banner: toPhoto(document.banner),

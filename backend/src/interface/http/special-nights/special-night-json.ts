@@ -1,9 +1,10 @@
 import type { NightForAdmin, NightForGuests } from '../../../application/special-nights/special-night-service.ts';
 import type { MenuItem } from '../../../domain/categories/category.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
-import type { CocktailOnTheNight } from '../../../domain/special-nights/guest-menu.ts';
+import type { Section } from '../../../domain/categories/section.ts';
+import type { CocktailOnTheNight, RegularPart } from '../../../domain/special-nights/guest-menu.ts';
 import type { OwnGroup, Pick, PickKind } from '../../../domain/special-nights/special-night-menu.ts';
-import { publicCategoryJson, type PublicCategoryJson } from '../categories/category-json.ts';
+import { publicCategoriesJson, publicCategoryJson, type PublicCategoryJson } from '../categories/category-json.ts';
 import { publicCocktailJson, type PublicCocktailJson } from '../cocktails/cocktail-json.ts';
 import { adminMenuItemJson, publicMenuItemJson, type AdminMenuItemJson, type PublicMenuItemJson } from '../menu-items/menu-item-json.ts';
 import { photoJson, type PhotoJson } from '../photos/photo-json.ts';
@@ -35,6 +36,8 @@ export interface AdminSpecialNightJson {
   readonly shortText: PlainLocalizedText | null;
   /** Its Own groups and its Picks, each in the Admin's order: as the admin panel sends them back, ids and all. */
   readonly menu: { readonly ownGroups: readonly AdminOwnGroupJson[]; readonly picks: readonly PickJson[] };
+  /** Whether guests see the regular menu too, under its own (#59). Always there; false for a night stored before #59. */
+  readonly showsRegularMenu: boolean;
   /** Always there: a Special night never is without its Banner. */
   readonly banner: PhotoJson;
   /** Whether it is the night that is On (#49): at most one is. */
@@ -59,6 +62,7 @@ export function adminSpecialNightJson({ night, on }: NightForAdmin): AdminSpecia
     title: night.title.toPlain(),
     shortText: night.shortText?.toPlain() ?? null,
     menu: { ownGroups: night.ownGroups.map(adminOwnGroupJson), picks: night.picks.map(pickJson) },
+    showsRegularMenu: night.showsRegularMenu,
     banner: photoJson(night.banner),
     on,
   };
@@ -73,10 +77,21 @@ export interface GuestOwnGroupJson {
 }
 
 /**
+ * The regular menu under a night's own, as guests get it (#59): exactly what GET /public/cocktails answers (the flat
+ * list) and what GET /public/categories answers (by Section), written by the same code, less what the night picks. So
+ * the site draws it with the regular menu's own code, as it draws the regular menu.
+ */
+export interface GuestRegularPartJson {
+  readonly cocktails: readonly PublicCocktailJson[];
+  readonly categories: Readonly<Record<Section, readonly PublicCategoryJson[]>>;
+}
+
+/**
  * A Special night as guests get it (#49): what the menu page shows in place of the regular menu. Its menu is the Guest
  * menu, each part in its fixed place, in the parts' own words: a picked Cocktail as GET /public/cocktails writes one
  * (its slug the anchor of its card), its `price` the one guests pay on the night; a picked Category as GET
- * /public/categories writes one. So the site draws them with the regular menu's own code.
+ * /public/categories writes one. So the site draws them with the regular menu's own code. Under them, while the night
+ * shows it, the regular menu (#59).
  */
 export interface GuestSpecialNightJson {
   readonly title: PlainLocalizedText;
@@ -88,6 +103,8 @@ export interface GuestSpecialNightJson {
     readonly signatureCocktails: readonly PublicCocktailJson[];
     readonly classicCocktails: readonly PublicCocktailJson[];
     readonly categories: readonly PublicCategoryJson[];
+    /** The regular menu under the night's own while the night shows it (#59); null while it shows only its own. */
+    readonly regular: GuestRegularPartJson | null;
   };
 }
 
@@ -95,6 +112,12 @@ export interface GuestSpecialNightJson {
 const cocktailOnTheNightJson = ({ cocktail, price }: CocktailOnTheNight): PublicCocktailJson => ({
   ...publicCocktailJson(cocktail),
   price: price.cents,
+});
+
+/** The regular menu under the night's own, in the regular menu's words (publicCocktailJson, publicCategoriesJson). */
+const regularPartJson = ({ cocktails, categories }: RegularPart): GuestRegularPartJson => ({
+  cocktails: cocktails.map(publicCocktailJson),
+  categories: publicCategoriesJson(categories),
 });
 
 /** A night as guests see it: the night that is On (GET /public/special-night), or (#50) any night, previewed. */
@@ -108,6 +131,7 @@ export function guestSpecialNightJson({ night, menu }: NightForGuests): GuestSpe
       signatureCocktails: menu.signatureCocktails.map(cocktailOnTheNightJson),
       classicCocktails: menu.classicCocktails.map(cocktailOnTheNightJson),
       categories: menu.categories.map(publicCategoryJson),
+      regular: menu.regular === null ? null : regularPartJson(menu.regular),
     },
   };
 }

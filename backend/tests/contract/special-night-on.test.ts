@@ -27,8 +27,8 @@ import {
 } from '../support/special-nights.ts';
 import { asAdmin, createTestBackend, freshDatabase } from '../support/test-backend.ts';
 
-/** A Guest menu with nothing in it. */
-const NOTHING_TO_SHOW = { ownGroups: [], signatureCocktails: [], classicCocktails: [], categories: [] };
+/** A Guest menu with nothing in it, the regular menu not shown under it (#59). */
+const NOTHING_TO_SHOW = { ownGroups: [], signatureCocktails: [], classicCocktails: [], categories: [], regular: null };
 
 describe('GET /public/special-night', () => {
   it('answers null, not an error, while no night is on, and only if checked back on every load', async () => {
@@ -70,6 +70,7 @@ describe('GET /public/special-night', () => {
         signatureCocktails: [{ ...publicCocktails.find((c: { slug: string }) => c.slug === 'tarator'), price: 800 }],
         classicCocktails: [publicCocktails.find((c: { slug: string }) => c.slug === 'negroni')],
         categories: [publicScotch],
+        regular: null,
       },
     });
     expect(await titlesOn(api)).toEqual(['Halloween']);

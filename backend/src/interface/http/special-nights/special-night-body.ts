@@ -25,6 +25,7 @@ const MESSAGES = {
   kind: `Enter what it picks: a ${PICK_KINDS.join(' or a ')}.`,
   pickId: 'Enter the id of the cocktail or category it picks.',
   nightPrice: "Enter the night price in whole euro cents (800 for 8 €), or null for the cocktail's own price.",
+  showsRegularMenu: 'Enter true or false: whether the regular menu shows too, under the night’s own.',
 } as const;
 
 const ownGroup = z
@@ -89,19 +90,23 @@ const specialNightMenu = z
   .transform((menu): SpecialNightMenuDetails => menu);
 
 /**
- * A Special night's details as the admin panel sends them: its title, its short text or null for none, and its menu.
- * The title and the short text are LocalizedTexts, so neither may be blank in either language.
+ * A Special night's details as the admin panel sends them: its title, its short text or null for none, its menu, and
+ * (#59) whether it shows the regular menu too. The title and the short text are LocalizedTexts, so neither may be blank
+ * in either language. The switch may be left out: the admin panel from before #59, which the bar may still have once
+ * the backend is deployed (the site goes up apart from it), doesn't send it. What a Save without it means is the use
+ * case's (SentDetails): a new night is off, a change keeps what the night has.
  */
 const DETAILS_FIELDS = {
   title: localizedText('title'),
   shortText: localizedText('short text').nullable(),
   menu: specialNightMenu,
+  showsRegularMenu: z.boolean({ error: MESSAGES.showsRegularMenu }).optional(),
 };
 
 /**
  * The body of PUT /admin/special-nights/:id sent as JSON: the details, and the alt text of the Banner the night keeps,
- * `{ title, shortText, menu, alt }`. The alt text is required, as it is with a new Banner: whatever the form shows in its
- * boxes is saved, the same file described anew or as it was.
+ * `{ title, shortText, menu, showsRegularMenu, alt }`. The alt text is required, as it is with a new Banner: whatever
+ * the form shows in its boxes is saved, the same file described anew or as it was.
  */
 export const SpecialNightBody = z.object({ ...DETAILS_FIELDS, alt: PHOTO_UPLOAD_FIELDS.alt }).transform(({ alt, ...details }) => ({
   details,
