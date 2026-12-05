@@ -3,6 +3,7 @@
 // the Cocktails whose slug isn't there yet.
 import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
+import { STARTING_BASE_SPIRITS } from '../support/base-spirits.ts';
 import { addCocktail, adminCocktailList, cocktailAt, TARATOR, TARATOR_ALT } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { startTestBackend } from '../support/test-backend.ts';
@@ -57,6 +58,17 @@ describe('seed: the Cocktails', () => {
     expect([Math.min(...prices), Math.max(...prices)]).toEqual([600, 1200]);
     const count = (spirit: string) => cocktails.filter((cocktail) => cocktail.baseSpirit === spirit).length;
     expect(['vodka', 'whiskey', 'rum', 'tequila', 'gin', 'cognac', 'soju'].map(count)).toEqual([3, 2, 2, 2, 2, 1, 1]);
+  });
+
+  it('puts every one on a base spirit the backend starts with (#58), so each has its chip on the menu', async () => {
+    const { url, api } = await startTestBackend();
+    await seed({ backendUrl: url, password: ADMIN_PASSWORD });
+
+    const bases = (await api.get('/public/base-spirits')).body.map((spirit: { id: string }) => spirit.id);
+    const cocktails: { slug: string; baseSpirit: string }[] = (await api.get('/public/cocktails')).body;
+
+    expect(bases).toEqual(STARTING_BASE_SPIRITS.map((spirit) => spirit.id));
+    expect(cocktails.filter((cocktail) => !bases.includes(cocktail.baseSpirit))).toEqual([]);
   });
 
   it('refuses a database that already has Cocktails, saying so, and changes nothing', async () => {

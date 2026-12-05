@@ -1,7 +1,7 @@
 // Seam: the HTTP API of the fully composed backend. Every error, from any route, has the same JSON body:
 // a machine-readable `code` and a human-readable `message` (validation errors add per-field `details`).
 import { describe, expect, it } from 'vitest';
-import { createTestBackend, unreachableDatabase } from '../support/test-backend.ts';
+import { createTestBackend } from '../support/test-backend.ts';
 
 describe('the shared error format', () => {
   it.each([
@@ -21,7 +21,7 @@ describe('the shared error format', () => {
   it('answers an unexpected failure with 500 INTERNAL_ERROR and nothing about its cause', async () => {
     // The database is down, so the health check fails. The driver's error names hosts, ports and its own
     // internals; all of that stays in the server's log.
-    const api = await createTestBackend({ db: await unreachableDatabase() });
+    const api = await createTestBackend({ databaseDown: true });
 
     const response = await api.get('/health');
 

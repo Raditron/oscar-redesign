@@ -62,10 +62,13 @@
                               `name` leading to #id
      OC.showMenuCocktails({ signatureCocktails, classicCocktails, filter })  menu page ([#41 cocktails]): the cocktails'
                               two sections drawn with these, the signature ones as cards, the classic ones as rows;
-                              `filter` false for a Special night's, which has no base-spirit filter
+                              `filter` false for a Special night's, which has no base-spirit filter, and for the
+                              regular menu's when no base spirit has a chip to show (#58: the chips are made there
+                              from GET /public/base-spirits)
    Content that arrives after start-up needs nothing more: the language switch and the category bar look up the page's
-   parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). A link
-   straight to a category (#whisky) opens its accordion once it has arrived.
+   parts afresh (accordions, cards, chips) whenever they use them, and redo their work on 'oc:filled' (below). The
+   base-spirit filter, whose chips come from the backend (#58), looks them up afresh at each pick. A link straight to
+   a category (#whisky) opens its accordion once it has arrived.
    Two events on window say what has arrived:
      'oc:filled'   a part of the page is filled from the backend, or marked unavailable (OC.fill, below)
      'oc:hours'    OC.hours and OC.happyHour are set from the venue settings ([#39 venue]); the week of hours
@@ -796,18 +799,20 @@ if (location.hash.length > 1) {
 // [/#12 catbar]
 
 // [#12 cocktails] base-spirit filter
-// (#41 rewrote it for the cards from the backend, and #45 for the classic cocktails' rows: one pick, both sections)
+// (#41 rewrote it for the cards from the backend, and #45 for the classic cocktails' rows: one pick, both sections;
+// #58 made the chips from the base spirits the Admin keeps)
 {
-  // The filter is hidden in the HTML (it can't work without script); [#41 cocktails] shows it, with each chip's count,
-  // once the cocktails are in from the backend. Here it works, on both sections (#45): the signature cards and the
-  // classic cocktails' rows. A section the pick leaves with nothing hides until the pick changes: the classics whole,
-  // with their chip in the category bar; the signature cocktails' heading and cards, but not the chips, which stay to
-  // be picked again.
+  // The filter is hidden in the HTML (it can't work without script), and holds only «Всички»; [#41 cocktails] makes a
+  // chip for each base spirit (#58) and shows it, with each chip's count, once the cocktails and the bases are in from
+  // the backend, so the chips are looked up afresh at each pick. Here it works, on both sections (#45): the signature
+  // cards and the classic cocktails' rows. A section the pick leaves with nothing hides until the pick changes: the
+  // classics whole, with their chip in the category bar; the signature cocktails' heading and cards, but not the chips,
+  // which stay to be picked again.
   const box = document.querySelector('[data-oc-filter]');
   const grid = document.querySelector('[data-oc-grid]');
   const classicsList = document.querySelector('[data-oc-classics]');
   if (box && grid) {
-    const buttons = [...box.querySelectorAll('button[data-base]')];
+    const buttons = () => [...box.querySelectorAll('button[data-base]')];
     const sigHead = grid.closest('section').querySelector('.sec-h');
     const classicsSection = classicsList && classicsList.closest('section');
     const classicsChip = classicsSection && document.querySelector(`.catnav a[href="#${classicsSection.id}"]`);
@@ -816,7 +821,7 @@ if (location.hash.length > 1) {
     const anyShown = list => itemsIn(list).some(item => !item.hidden);
     const filter = b => {
       const k = b.dataset.base;
-      buttons.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      buttons().forEach(x => x.setAttribute('aria-pressed', String(x === b)));
       [...itemsIn(grid), ...itemsIn(classicsList)].forEach(item => { item.hidden = !(k === 'all' || item.dataset.base === k); });
       sigHead.hidden = grid.hidden = !anyShown(grid);
       if (classicsSection) classicsSection.hidden = !anyShown(classicsList);
@@ -830,7 +835,7 @@ if (location.hash.length > 1) {
     // back to All, then to the card
     addEventListener('hashchange', () => {
       const card = location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (card && card.hidden && grid.contains(card)) { filter(buttons.find(x => x.dataset.base === 'all')); card.scrollIntoView(); }
+      if (card && card.hidden && grid.contains(card)) { filter(buttons().find(x => x.dataset.base === 'all')); card.scrollIntoView(); }
     });
   }
 }
@@ -1157,9 +1162,11 @@ if (location.hash.length > 1) {
      fills every part:
        the menu    the signature cocktails' heading (their count and prices) and a card each; the classic cocktails'
                    section (with none, it and its chip in the category bar stay hidden), its heading and a row each;
-                   each base-spirit chip's count, of both kinds (a chip with none stays hidden). The filter itself is
-                   [#12 cocktails]. A Special night's picked cocktails are drawn in the same two sections, by the same
-                   showCocktails, without the filter (#49)
+                   the filter's chips, one for each base spirit the Admin keeps that a cocktail is on, each with its
+                   count of both kinds (#58: GET /public/base-spirits, [{ id, name: { bg, en } }] in the Admin's order,
+                   read beside the cocktails; the menu draws once both are in). The filter itself is [#12 cocktails].
+                   A Special night's picked cocktails are drawn in the same two sections, by the same showCocktails,
+                   without the filter (#49)
        home        the signature cocktails only: the story's count; the carousel, the featured ones (with none, the
                    section goes; its behaviour is [#10 carousel]); the index, every one, and its count (its behaviour
                    is [#10 index])
@@ -1209,7 +1216,9 @@ if (location.hash.length > 1) {
   if (grid) {
     const section = grid.closest('section');
     const heading = section.querySelector('#sig-h2');
-    const chips = [...section.querySelectorAll('[data-oc-filter] button[data-base]')];
+    // the base spirits the Admin keeps (#58), for the filter's chips: asked for beside the cocktails, not after them.
+    // Without them (the read failed or took too long) there is no filter, and every cocktail shows
+    const basesRead = OC.load('/public/base-spirits').catch(() => []);
     const count = n => OC.t(n === 1 ? { bg: '1 коктейл', en: '1 cocktail' } : { bg: `${n} коктейла`, en: `${n} cocktails` });
     // "13 коктейла от 6 до 12 €." / "13 cocktails, €6 to €12."; one price for all: "6 коктейла по 8 €." / "6 cocktails,
     // €8 each."; one cocktail: "1 коктейл за 8 €." / "1 cocktail, €8."
@@ -1283,17 +1292,39 @@ if (location.hash.length > 1) {
     };
     OC.showMenuCocktails = showCocktails;
 
-    OC.fill(section, '/public/cocktails', all => OC.unlessNight(() => {
-      showCocktails({ signatureCocktails: signatureOnes(all), classicCocktails: all.filter(c => !c.signature), filter: true });
-      // the chips count the cocktails of both kinds: a pick filters both sections
-      const counts = { all: all.length };
-      all.forEach(c => { counts[c.baseSpirit] = (counts[c.baseSpirit] || 0) + 1; });
-      chips.forEach(chip => {
-        chip.querySelector('small').textContent = counts[chip.dataset.base] || 0;
-        chip.hidden = !counts[chip.dataset.base];
-      });
-      section.querySelector('.sig-filter').hidden = !all.length;
-    }));
+    /* ---- the filter's chips (#58): «Всички», in the HTML, then one made here for each base spirit the Admin keeps that
+       a cocktail is on, in the Admin's order, its name in the page's language. Each counts the cocktails of both kinds
+       on it (a pick filters both sections); «Всички» counts them all. A base no cocktail is on gets no chip; a cocktail
+       on a base that isn't on the list (deleted meanwhile) shows under «Всички» only. With no chip to make, the filter
+       and the heading's words about it stay hidden. The filter itself is [#12 cocktails] ---- */
+    const chipBox = section.querySelector('[data-oc-filter]');
+    // the bases that get a chip, each with how many cocktails are on it, in the Admin's order
+    const chipsFor = ({ bases, cocktails }) => bases
+      .map(base => ({ base, count: cocktails.filter(c => c.baseSpirit === base.id).length }))
+      .filter(({ count }) => count > 0);
+    // a chip as the HTML's «Всички» is: its name, then its count
+    const baseChip = ({ base, count }) => {
+      const chip = node({ tag: 'button', className: 'chip', text: `${OC.t(base.name)} ` });
+      chip.type = 'button';
+      chip.dataset.base = base.id;
+      chip.setAttribute('aria-pressed', 'false');
+      chip.append(node({ tag: 'small', text: String(count) }));
+      return chip;
+    };
+    const showFilter = ({ chips, total }) => {
+      if (!chips.length) return;
+      const allChip = chipBox.querySelector('[data-base="all"]');
+      allChip.querySelector('small').textContent = total;
+      allChip.hidden = false;
+      chipBox.append(...chips.map(baseChip));
+      section.querySelector('.sig-filter').hidden = false;
+    };
+
+    OC.fill(section, '/public/cocktails', all => OC.unlessNight(() => basesRead.then(bases => {
+      const chips = chipsFor({ bases, cocktails: all });
+      showCocktails({ signatureCocktails: signatureOnes(all), classicCocktails: all.filter(c => !c.signature), filter: chips.length > 0 });
+      showFilter({ chips, total: all.length });
+    })));
   }
 
   /* ---- home: the story's count ---- */

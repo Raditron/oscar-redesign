@@ -61,7 +61,8 @@ survive it (below); `npm run package` refuses to build the upload unless it is a
 
 `/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
 venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices), the
-cocktails (the signature ones with their photos, and the classic ones) and the special nights (the bar's themed
+cocktails (the signature ones with their photos, and the classic ones; at the top, the base spirits the menu's filter
+offers, #58) and the special nights (the bar's themed
 nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole
 categories picked from the regular menu, a picked cocktail perhaps at a price for the night). The staff keep the
 nights there and switch one on when it starts and off when it ends (#49): one at a time, switching on another asks
@@ -93,8 +94,10 @@ is on its way nothing stands in for it (no spinner, no placeholder); on the menu
 in their places, unseen, until the page knows whether a special night is on (above, up to 10 seconds). When the
 content lands, it pushes the page below it down: the gig list adds up to three rows. That is a known limit. Room kept for the rows would leave a gap, or close with the opposite jump, whenever nothing is
 upcoming. The venue settings' values (the open-now line, the phone, the address …) keep their place while they load,
-so nothing moves when they land, and stay empty when they can't be had. Chromium and Firefox keep what the guest is
-reading in place; Safari doesn't. A link to a part of the page (`/#visit`) holds its place in every browser.
+so nothing moves when they land, and stay empty when they can't be had. When the base spirits can't be had but the
+cocktails can, the menu has no base-spirit chips: the filter and the heading's words about it ("Pick by the spirit you
+drink") don't show, and every cocktail does. Chromium and Firefox keep what the guest is reading in place; Safari
+doesn't. A link to a part of the page (`/#visit`) holds its place in every browser.
 
 Nothing drawn from the backend's content works without JavaScript: the open-now line, the week of hours, the
 carousel, the cocktail index and its preview, the menu's cards, rows and filter, the contacts and their copy buttons.
@@ -237,6 +240,14 @@ URL answering with its original bytes while the four pages become the new ones.
 from a working copy that hasn't changed it: `npm run package` refuses an empty, `http://` or localhost address. The
 backend's `CORS_ORIGINS` must list the site's address (it lists `https://oscarclubsofia.com` and
 `https://www.oscarclubsofia.com`). The backend runs on Northflank: how it is set up is in "Deploying it" in
+[backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
+When a change needs both, the backend goes first. The menu's chips come from `GET /public/base-spirits` (#58), which
+an older backend doesn't have: so push `main` (Northflank builds and starts the new backend, which adds the seven base
+spirits as it starts), check that `<backend>/public/base-spirits` answers the seven, and only then package the site
+and send it. The site as it was works against the new backend; the new site against the old one would show the menu
+with no chips, and its admin panel couldn't add or save any cocktail: «Основа» reads `GET /admin/base-spirits`, which
+the old backend answers 404, so it offers no base. See "Deploying the base spirits (#58)" in
 [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database

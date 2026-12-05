@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { parseAccentColour, ACCENT_COLOURS } from '../../../domain/cocktails/accent-colour.ts';
-import { BASE_SPIRITS, parseBaseSpirit } from '../../../domain/cocktails/base-spirit.ts';
 import type { CocktailDetails } from '../../../domain/cocktails/cocktail.ts';
 import { Volume } from '../../../domain/cocktails/volume.ts';
 import { localizedText, money, nonBlank, parsedText, position, slug, viaDomain } from '../body-fields.ts';
@@ -12,7 +11,7 @@ const MESSAGES = {
   signature: 'Enter true or false: whether it is a signature cocktail (true) or a classic one (false).',
   slogan: 'Enter the slogan in Bulgarian and in English: a signature cocktail’s slide shows it.',
   description: 'Enter the description in Bulgarian and in English: a signature cocktail’s slide shows it.',
-  baseSpirit: `Enter the base spirit: ${BASE_SPIRITS.join(', ')}.`,
+  baseSpirit: 'Enter the base spirit: the id of one on the list (GET /admin/base-spirits).',
   volumeMl: 'Enter the volume in whole millilitres, e.g. 280.',
   price: 'Enter the price in whole euro cents (1000 for 10 €).',
   accentColour: `Enter the accent colour: ${ACCENT_COLOURS.join(', ')}.`,
@@ -34,7 +33,9 @@ const DETAILS_FIELDS = {
   slogan: localizedText('slogan').nullish(),
   description: localizedText('description').nullish(),
   ingredients: localizedText('ingredients'),
-  baseSpirit: parsedText(MESSAGES.baseSpirit, parseBaseSpirit),
+  // Whether the list has it depends on the list as kept, which no schema can see: the service asks
+  // (refuseUnknownBaseSpirit), and toHttpError puts its refusal on this field too.
+  baseSpirit: nonBlank(MESSAGES.baseSpirit),
   // Whole millilitres on the wire, a Volume in the domain: the unit is in the name.
   volumeMl: z.number({ error: MESSAGES.volumeMl }).transform(viaDomain(Volume.ofMillilitres)),
   price: money(MESSAGES.price),
@@ -77,10 +78,11 @@ const toDetails = ({ volumeMl, slogan, description, accentColour, ...rest }: Det
  * handed over as the use case takes them (`{ details, photo: null }`).
  *
  * zod checks every field at once, so one 400 lists every problem, each with its field (`slogan.bg`), and a body that
- * passes is turned into domain values here, at the edge. The closed lists (base spirit, accent colour), the slug, the
- * volume, the price and the position are parsed by their own domain code, so the rule and its message are the
- * domain's. The name is a plain text, so only its blankness is written here, as the Cocktail checks it. Whether the
- * details go with a photo (a Signature cocktail's always do, a Classic's never) is the Cocktail's rule, not the body's.
+ * passes is turned into domain values here, at the edge. The closed list (accent colour), the slug, the volume, the
+ * price and the position are parsed by their own domain code, so the rule and its message are the domain's. The name
+ * and the base spirit (an id) are plain texts, so only their blankness is written here, as the Cocktail checks it;
+ * whether the list of base spirits has the one named is asked by the service (#58). Whether the details go with a
+ * photo (a Signature cocktail's always do, a Classic's never) is the Cocktail's rule, not the body's.
  */
 export const CocktailBody = checked(DETAILS_FIELDS).transform((details) => ({ details: toDetails(details), photo: null }));
 

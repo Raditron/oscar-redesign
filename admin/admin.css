@@ -244,6 +244,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ad-cocktails + .ad-h2{margin-top:24px}
 /* [/#41 cocktails] */
 
+/* [#58 base spirits] */
+/* the bases at the top of Cocktails: a heading, a small form, the list (Categories' rows), then a gap before the
+   cocktail form */
+.ad-bases{margin-top:32px;display:grid;gap:16px;max-width:720px}
+.ad-bases .ad-form{margin-top:4px}
+.ad-bases + .ad-form{margin-top:64px}
+#bases-said:focus{outline:0}
+/* [/#58 base spirits] */
+
 /* [#47 special nights] */
 /* the Banner as it will be seen: whole, as wide as the form, nothing cut off */
 .ad-banner{margin:0;width:100%}

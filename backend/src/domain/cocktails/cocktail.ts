@@ -1,3 +1,4 @@
+import type { BaseSpiritId } from '../base-spirits/base-spirit.ts';
 import { DomainError } from '../shared/domain-error.ts';
 import type { LocalizedText } from '../shared/localized-text.ts';
 import type { Money } from '../shared/money.ts';
@@ -5,7 +6,6 @@ import type { Photo } from '../shared/photo.ts';
 import type { Position } from '../shared/position.ts';
 import type { Slug } from '../shared/slug.ts';
 import type { AccentColour } from './accent-colour.ts';
-import type { BaseSpirit } from './base-spirit.ts';
 import type { Volume } from './volume.ts';
 
 /** A Cocktail's name with nothing in it. */
@@ -14,6 +14,18 @@ export class BlankCocktailNameError extends DomainError {
 
   constructor() {
     super('A cocktail needs a name.');
+  }
+}
+
+/**
+ * A Cocktail whose base spirit names none: blank. Which base spirits there are is the Admin's list (#58), another
+ * aggregate, so whether the one it names is on it is asked by the service (refuseUnknownBaseSpirit), not here.
+ */
+export class BlankBaseSpiritError extends DomainError {
+  override readonly name = 'BlankBaseSpiritError';
+
+  constructor() {
+    super('A cocktail is built on a base spirit: pick one on the list.');
   }
 }
 
@@ -80,7 +92,8 @@ export interface CocktailDetails {
   /** The slide's second line, under the slogan: what is in the glass, in the bar's words. A Classic needs none. */
   readonly description: LocalizedText | null;
   readonly ingredients: LocalizedText;
-  readonly baseSpirit: BaseSpirit;
+  /** The id of the Base spirit it is built on, one on the Admin's list (#58), by which guests filter the menu. */
+  readonly baseSpirit: BaseSpiritId;
   readonly volume: Volume;
   readonly price: Money;
   /** The drink colour its card and its slide are lit in. A Classic, shown as a row, needs none. */
@@ -118,11 +131,12 @@ export interface CocktailEdit {
 
 /**
  * Refuses a Cocktail that would break one of its rules, the same way for a new one, an edited one and one loaded back:
- * a blank name; a Signature cocktail without its slogan, description, accent colour or photo; a Classic with a photo,
- * or featured.
+ * a blank name or base spirit; a Signature cocktail without its slogan, description, accent colour or photo; a Classic
+ * with a photo, or featured.
  */
 function refuseBrokenRules({ details, photo }: NewCocktail): void {
   if (details.name.trim() === '') throw new BlankCocktailNameError();
+  if (details.baseSpirit.trim() === '') throw new BlankBaseSpiritError();
   if (details.signature) {
     if (details.slogan === null || details.description === null || details.accentColour === null) throw new IncompleteSignatureError();
     if (photo === null) throw new SignatureWithoutPhotoError();
@@ -140,10 +154,11 @@ function refuseBrokenRules({ details, photo }: NewCocktail): void {
  *
  * Its own aggregate, like an Event: nothing inside it has an identity of its own, and most of its rules live in its
  * parts (each a value object). Its own rules are about its kind (refuseBrokenRules): a Signature cocktail has its photo,
- * slogan, description and accent colour; a Classic has no photo and is never featured. Its base spirit and accent
- * colour come from closed lists (the menu's filter and the design's colours depend on them). No two Cocktails share a
- * Slug: a rule about many Cocktails at once, which no one Cocktail can answer, so it lives outside this class
- * (refuseSlugHeldByAnother, which the service asks).
+ * slogan, description and accent colour; a Classic has no photo and is never featured. Its accent colour comes from a
+ * closed list (the design's colours depend on it); its base spirit names one on the list the Admin keeps (#58). No two
+ * Cocktails share a Slug, and a Cocktail's base is on that list: rules about more than one aggregate, which no one
+ * Cocktail can answer, so they live outside this class (refuseSlugHeldByAnother, refuseUnknownBaseSpirit, which the
+ * service asks).
  *
  * Its photo is kept apart from the details, since it is a file, but a Signature cocktail is never without one: a new
  * one comes with it, an edit that makes a Classic Signature brings one, and it can be replaced, never taken away.
@@ -156,7 +171,7 @@ export class Cocktail {
   private _slogan: LocalizedText | null;
   private _description: LocalizedText | null;
   private _ingredients: LocalizedText;
-  private _baseSpirit: BaseSpirit;
+  private _baseSpirit: BaseSpiritId;
   private _volume: Volume;
   private _price: Money;
   private _accentColour: AccentColour | null;
@@ -235,7 +250,7 @@ export class Cocktail {
     return this._ingredients;
   }
 
-  get baseSpirit(): BaseSpirit {
+  get baseSpirit(): BaseSpiritId {
     return this._baseSpirit;
   }
 

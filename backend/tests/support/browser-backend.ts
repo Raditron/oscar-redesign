@@ -18,7 +18,7 @@ import type { AddressInfo } from 'node:net';
 import { parseArgs } from 'node:util';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { composeApp } from '../../src/composition-root.ts';
+import { composeApp, prepareDatabase } from '../../src/composition-root.ts';
 import { loadConfig } from '../../src/config.ts';
 import { FixedClock } from '../../src/infrastructure/clock/fixed-clock.ts';
 import { seed } from '../../src/seed/seed.ts';
@@ -40,6 +40,8 @@ const mongo = await MongoMemoryServer.create({ instance: { dbPath: values['db-pa
 running.push(() => mongo.stop({ doCleanup: true, force: true }));
 const client = await new MongoClient(mongo.getUri()).connect();
 running.push(() => client.close());
+// As main.ts starts: the database prepared first (the starting Base spirits, #58), then the backend composed on it.
+await prepareDatabase(client.db('oscar'));
 const app = composeApp({
   // The suite's pages come from its static server on localhost, another origin than this one: allowed, as in
   // development. (The env config's PORT goes unused: this process picks a free port itself.)

@@ -39,15 +39,6 @@ const PHONE = '+359 899 666 633';
 /** What the shared backend lists for guests: the seed's thirteen, in the bar's order. */
 const listed = async request => (await request.get(`${sharedBackendUrl()}/public/cocktails`)).json();
 
-/**
- * The page gets the shared backend's cocktails changed by `change` (the list in, the list the page gets out), as the
- * backend would answer once the admin had changed them so.
- */
-const cocktailsChangedTo = ({ page, change }) => page.route(`${sharedBackendUrl()}/public/cocktails`, async route => {
-  const res = await route.fetch();
-  await route.fulfill({ response: res, json: change(await res.json()) });
-});
-
 const menuSection = page => page.locator('#cocktails');
 const filter = ({ page, lang }) => page.getByRole('group', { name: T[lang].filter });
 const carousel = ({ page, lang }) => page.getByRole('region', { name: T[lang].carousel });
@@ -117,7 +108,7 @@ test.describe('the menu', () => {
 
     test(`${menu.name}: the heading's count and prices, and the chips and their counts, follow the cocktails listed; a chip with none is gone`, async ({ page }) => {
       // the vodka cocktails and Better Taste (the one at 12 €, the one on cognac) are no longer listed
-      await cocktailsChangedTo({ page, change: all => all.filter(c => c.baseSpirit !== 'vodka' && c.slug !== 'better') });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.filter(c => c.baseSpirit !== 'vodka' && c.slug !== 'better') });
       await H.openPage(page, menu.path);
       const heading = { bg: '9 коктейла от 6 до 8 €. Избери по алкохола, който пиеш.', en: '9 cocktails, €6 to €8. Pick by the spirit you drink.' }[lang];
       const section = page.getByRole('region', { name: heading });
@@ -131,24 +122,25 @@ test.describe('the menu', () => {
     });
 
     test(`${menu.name}: with one price for all, the heading gives that one price`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: all => all.filter(c => c.price === 800) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.filter(c => c.price === 800) });
       await H.openPage(page, menu.path);
       const heading = { bg: '6 коктейла по 8 €. Избери по алкохола, който пиеш.', en: '6 cocktails, €8 each. Pick by the spirit you drink.' }[lang];
       await expect(page.getByRole('region', { name: heading }).getByRole('article')).toHaveCount(6);
     });
 
     test(`${menu.name}: with one cocktail, the heading says one and its price`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: all => all.filter(c => c.slug === 'tarator') });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.filter(c => c.slug === 'tarator') });
       await H.openPage(page, menu.path);
       const heading = { bg: '1 коктейл за 10 €. Избери по алкохола, който пиеш.', en: '1 cocktail, €10. Pick by the spirit you drink.' }[lang];
       await expect(page.getByRole('region', { name: heading }).getByRole('article')).toHaveCount(1);
     });
 
-    test(`${menu.name}: every base spirit the backend allows has its chip, and every accent colour its drink colour`, async ({ page }) => {
-      const { BASE_SPIRITS } = require('../backend/src/domain/cocktails/base-spirit.ts');
+    test(`${menu.name}: every base spirit the backend keeps has its chip, in its order, and every accent colour its drink colour`, async ({ page, request }) => {
+      // the seven every backend starts with (#58), in their order
+      const BASE_SPIRITS = (await (await request.get(`${sharedBackendUrl()}/public/base-spirits`)).json()).map(spirit => spirit.id);
       const { ACCENT_COLOURS } = require('../backend/src/domain/cocktails/accent-colour.ts');
       // the thirteen, each on a spirit and in a colour of the backend's lists in turn, so every one of both is used
-      await cocktailsChangedTo({ page, change: all => all.map((c, i) => ({ ...c, baseSpirit: BASE_SPIRITS[i % BASE_SPIRITS.length], accentColour: ACCENT_COLOURS[i % ACCENT_COLOURS.length] })) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.map((c, i) => ({ ...c, baseSpirit: BASE_SPIRITS[i % BASE_SPIRITS.length], accentColour: ACCENT_COLOURS[i % ACCENT_COLOURS.length] })) });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const LABELS = {
@@ -178,7 +170,7 @@ test.describe('the menu', () => {
   }
 
   test('a cocktail whose slug is an id the page already has gets a card all the same, and no id is there twice', async ({ page }) => {
-    await cocktailsChangedTo({ page, change: all => all.map(c => (c.slug === 'tarator' ? { ...c, slug: 'shots' } : c)) });
+    await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.map(c => (c.slug === 'tarator' ? { ...c, slug: 'shots' } : c)) });
     await H.openPage(page, '/mainmenu/index.html');
     await H.waitUntilFilled(page);
     await expect(page.getByRole('region', { name: T.bg.sig }).getByRole('heading', { name: 'Tarator' })).toBeVisible();
@@ -197,7 +189,7 @@ test.describe('the home page', () => {
     test(`${home.name}: the carousel holds the featured cocktails, in the backend's order, each with its photo; the index lists every one; the story and the index count them`, async ({ page, request }) => {
       // Tarator is no longer listed; three of the others are featured
       const featured = ['machree', 'blue', 'fridge'];
-      await cocktailsChangedTo({ page, change: all => all.filter(c => c.slug !== 'tarator').map(c => ({ ...c, featured: featured.includes(c.slug) })) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.filter(c => c.slug !== 'tarator').map(c => ({ ...c, featured: featured.includes(c.slug) })) });
       const cocktails = (await listed(request)).filter(c => c.slug !== 'tarator');
       await H.openPage(page, home.path);
       await H.waitUntilFilled(page);
@@ -221,7 +213,7 @@ test.describe('the home page', () => {
     });
 
     test(`${home.name}: with no featured cocktail the carousel is gone; the index still lists them`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: all => all.map(c => ({ ...c, featured: false })) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => all.map(c => ({ ...c, featured: false })) });
       await H.openPage(page, home.path);
       await H.waitUntilFilled(page);
       await expect(carousel({ page, lang })).toBeHidden();
@@ -297,7 +289,7 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
 
   for (const lang of ['bg', 'en']) {
     test(`${H.page(lang, 'menu').name}: the card shows its drink's colour where the glass would stand, named for the drink; the arch stays`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withoutPhotos });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withoutPhotos });
       await H.openPage(page, H.page(lang, 'menu').path);
       await H.waitUntilFilled(page);
       const cards = page.getByRole('region', { name: T[lang].sig }).getByRole('article');
@@ -327,7 +319,7 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
     });
 
     test(`${H.page(lang, 'home').name} · desktop: pointing at the row, the preview shows the drink's colour, with no backlight behind it`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withoutPhotos });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withoutPhotos });
       await H.openPage(page, H.page(lang, 'home').path);
       await H.waitUntilFilled(page);
       const index = page.getByRole('region', { name: T[lang].index });
@@ -355,7 +347,7 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
 
     test(`${H.page(lang, 'home').name}: a featured cocktail whose photo doesn't load shows the drink's colour in the carousel, in the glass's place, with no backlight behind it`, async ({ page }) => {
       // Blue's'our, whose photo doesn't load, is the one featured
-      await cocktailsChangedTo({ page, change: all => withoutPhotos(all).map(c => ({ ...c, featured: c.slug === 'blue' })) });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => withoutPhotos(all).map(c => ({ ...c, featured: c.slug === 'blue' })) });
       await H.openPage(page, H.page(lang, 'home').path);
       await H.waitUntilFilled(page);
       // the glasses are decoration, hidden from assistive tech: the one captioned with its name
@@ -375,7 +367,7 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
 
     test(`${H.page(lang, 'home').name} · phone: the row's thumbnail shows the drink's colour, without the photo's halo`, async ({ page }) => {
       await page.setViewportSize(H.VIEWPORTS.phone);
-      await cocktailsChangedTo({ page, change: withoutPhotos });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withoutPhotos });
       await H.openPage(page, H.page(lang, 'home').path);
       await H.waitUntilFilled(page);
       const rows = page.getByRole('region', { name: T[lang].index }).getByRole('listitem');
@@ -406,7 +398,6 @@ test.describe('the stand-in, where a cocktail\'s photo doesn\'t load', () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The admin panel's Cocktails section. Every test changes content, so each runs against a backend of its own.
 
-const ADMIN = '/admin/';
 /** A photo to upload: the site's own hero glass, a WebP of 560 × 566 on black. */
 const PHOTO = path.join(REPO, 'assets', 'img', 'cocktails', 'blue.webp');
 
@@ -416,14 +407,6 @@ const form = page => section(page).getByRole('form', { name: /коктейл/ })
 const list = page => section(page).getByRole('list', { name: /^Авторски/ });
 const row = ({ page, name }) => list(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
-
-/** Sign in to the panel on `backend`'s data and open its Cocktails section. */
-async function openCocktails({ page, backend }) {
-  await H.openPage(page, ADMIN, { backend: backend.url });
-  await H.signIn({ page, password: backend.password });
-  await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Коктейли', exact: true }).click();
-  await expect(list(page).getByRole('listitem')).not.toHaveCount(0);
-}
 
 /** Open the cocktail called `name` in the form, to change it. */
 async function edit({ page, name }) {
@@ -470,7 +453,7 @@ test.describe('the admin panel: Cocktails', () => {
     const spraoi = await storedOne({ backend: privateBackend, slug: 'spraoi' });
     await privateBackend.callAsAdmin({ method: 'PUT', path: `/admin/cocktails/${spraoi.id}`, body: bodyOf({ cocktail: spraoi, changes: { featured: false } }) });
 
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     // the list: every one, in the bar's order
     await expect(list(page).getByRole('listitem')).toHaveCount(13);
     await edit({ page, name: 'Better Taste' });
@@ -501,7 +484,7 @@ test.describe('the admin panel: Cocktails', () => {
   });
 
   test('an admin adds a cocktail with its photo, and on the home page, in one Save; it is in the carousel with that photo', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     const f = form(page);
     await expect(f).toHaveAccessibleName('Нов коктейл');
     await f.getByLabel('Име').fill('Negroni Bianco');
@@ -546,7 +529,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   test('changing only the photo\'s description keeps the photo, and the menu names it so', async ({ page, privateBackend }) => {
     const before = (await storedOne({ backend: privateBackend, slug: 'tarator' })).photo;
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Tarator' });
     await expect(form(page).getByLabel('Описание на снимката на български')).toHaveValue(before.alt.bg);
     await form(page).getByLabel('Описание на снимката на български').fill('Tarator: зелена чаша с краставица и копър');
@@ -561,7 +544,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   // (#45) A signature cocktail comes with its photo, in one call: a photo the backend refuses adds nothing
   test('a new cocktail whose photo the backend refuses is not added: the panel says why under the photo; with a photo it takes, one Save adds it, once', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await fillNewCocktail({ page, name: 'Negroni Bianco' });
     const f = form(page);
     // a file named as a photo, which is no photo
@@ -586,7 +569,7 @@ test.describe('the admin panel: Cocktails', () => {
     const before = await storedOne({ backend: privateBackend, slug: 'machree' });
     const sent = [];
     page.on('request', r => { if (r.method() === 'PUT') sent.push(new URL(r.url()).pathname); });
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Machree' });
     // the cocktail's address finds no backend
     const details = `${privateBackend.url}/admin/cocktails/${before.id}`;
@@ -608,7 +591,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   test('when the others can\'t make room for a place typed, the panel says the cocktail is saved but the order isn\'t; a second Save finishes it', async ({ page, privateBackend }) => {
     const machree = await storedOne({ backend: privateBackend, slug: 'machree' });
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Fridge Cigarette' });
     await form(page).getByLabel('Място в реда').fill('2');
     // Machree, in the place typed, can't be moved on
@@ -627,7 +610,7 @@ test.describe('the admin panel: Cocktails', () => {
     // the page's clock, stopped, so the test moves it on itself instead of waiting
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Tarator' });
     // the photo is on its way, with the details (#45), and no answer comes
     const tarator = `${privateBackend.url}/admin/cocktails/${(await storedOne({ backend: privateBackend, slug: 'tarator' })).id}`;
@@ -646,9 +629,10 @@ test.describe('the admin panel: Cocktails', () => {
   });
 
   test('every base spirit and every accent colour the panel offers saves, and they are the backend\'s', async ({ page, privateBackend }) => {
-    const { BASE_SPIRITS } = require('../backend/src/domain/cocktails/base-spirit.ts');
+    // the base spirits the backend keeps (#58)
+    const BASE_SPIRITS = (await privateBackend.callAsAdmin({ path: '/admin/base-spirits' })).map(spirit => spirit.id);
     const { ACCENT_COLOURS } = require('../backend/src/domain/cocktails/accent-colour.ts');
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Machree' });
     const spirits = await form(page).getByLabel('Основа').locator('option').allTextContents();
     const colours = await form(page).getByLabel('Цвят').locator('option').allTextContents();
@@ -670,7 +654,7 @@ test.describe('the admin panel: Cocktails', () => {
   });
 
   test('the arrows move a cocktail in the bar\'s order, which the menu follows; a deleted one is gone; one with no place given goes last', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await row({ page, name: 'Mucho Bien' }).getByRole('button', { name: 'По-нагоре: „Mucho Bien“' }).click();
     await expect(said({ page, text: 'Редът е запазен.' })).toBeVisible();
     await expect(list(page).getByRole('listitem').nth(1)).toContainText('Mucho Bien');
@@ -700,7 +684,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   test('a place typed in the form puts the cocktail there, a changed one or a new one, and the others make room: no two share a place', async ({ page, privateBackend }) => {
     expect(await storedOrder(privateBackend), 'the seed').toEqual(placed(SEED_ORDER));
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Fridge Cigarette' });
     await expect(form(page).getByLabel('Място в реда')).toHaveValue('13');
     await form(page).getByLabel('Място в реда').fill('2');
@@ -723,7 +707,7 @@ test.describe('the admin panel: Cocktails', () => {
   });
 
   test('after a delete, the form gives a cocktail its place in the list as shown, and a Save keeps it there', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await row({ page, name: 'Tarator' }).getByRole('button', { name: 'Изтрий' }).click();
     await page.getByRole('dialog', { name: 'Изтриване' }).getByRole('button', { name: 'Изтрий' }).click();
     await expect(said({ page, text: 'Коктейлът е изтрит.' })).toBeVisible();
@@ -740,7 +724,7 @@ test.describe('the admin panel: Cocktails', () => {
 
   test('at 375 px: what is missing or wrong is named under its field before anything is sent, nothing runs off the side, and the axe scan passes', async ({ page, privateBackend }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     expect(await fits(), 'no sideways scroll').toBe(true);
     await H.expectNoSeriousA11yViolations(page);

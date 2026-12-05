@@ -2,9 +2,10 @@
 // /admin/cocktails, with the token from a login. A Cocktail is a Signature cocktail (a photo card, with a slogan, a
 // description and an accent colour, and the one kind that can be featured) or a Classic (one row of the menu's
 // classics list, with no photo). A Signature cocktail always has a photo, so a new one comes with it: its details and
-// its photo in one form upload. A Classic is sent as JSON. The base spirit and the accent colour come from closed
-// lists, the slug is unique among the Cocktails, the price crosses the API as whole euro cents and the volume as whole
-// millilitres. Each kind has its own order. The photo's own routes are in admin-cocktail-photos.test.ts.
+// its photo in one form upload. A Classic is sent as JSON. The base spirit is one on the list the Admin keeps (#58;
+// base-spirits.test.ts has the rest of it), the accent colour comes from a closed list, the slug is unique among the
+// Cocktails, the price crosses the API as whole euro cents and the volume as whole millilitres. Each kind has its own
+// order. The photo's own routes are in admin-cocktail-photos.test.ts.
 import { describe, expect, it } from 'vitest';
 import {
   addCocktail,
@@ -19,12 +20,12 @@ import {
   TARATOR_ALT,
   withPhoto,
 } from '../support/cocktails.ts';
+import { STARTING_BASE_SPIRITS } from '../support/base-spirits.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
 import { asAdmin } from '../support/test-backend.ts';
 
-// Written out here, from the menu's filter chips and the design's drink colours, rather than taken from the domain.
-const BASE_SPIRITS = ['vodka', 'whiskey', 'rum', 'tequila', 'gin', 'cognac', 'soju'];
+// Written out here, from the design's drink colours, rather than taken from the domain.
 const ACCENT_COLOURS = ['garden', 'curacao', 'berry', 'hibiscus', 'amber', 'champagne'];
 
 /** The photo the tests send with a Signature cocktail, as the backend gives it back: a small JPEG, kept as WebP. */
@@ -98,7 +99,7 @@ describe('POST /admin/cocktails', () => {
     expect(await adminCocktailList(api)).toEqual([]);
   });
 
-  it.each(BASE_SPIRITS)('allows %s as a base spirit', async (baseSpirit) => {
+  it.each(STARTING_BASE_SPIRITS.map((spirit) => spirit.id))('allows %s, one of the base spirits every backend starts with', async (baseSpirit) => {
     const { api } = await asAdmin();
 
     const added = await addCocktail(api, { ...NEGRONI, baseSpirit });
@@ -151,6 +152,7 @@ describe('POST /admin/cocktails', () => {
       ['ingredients with no English', { ...NEGRONI, ingredients: { bg: NEGRONI.ingredients.bg } }, ['ingredients.en']],
       ['a base spirit that is not on the list', { ...NEGRONI, baseSpirit: 'beer' }, ['baseSpirit']],
       ['a base spirit in capitals', { ...NEGRONI, baseSpirit: 'Gin' }, ['baseSpirit']],
+      ['a blank base spirit', { ...NEGRONI, baseSpirit: ' ' }, ['baseSpirit']],
       ['a volume of 0', { ...NEGRONI, volumeMl: 0 }, ['volumeMl']],
       ['a volume that is not a whole number of millilitres', { ...NEGRONI, volumeMl: 120.5 }, ['volumeMl']],
       ['a volume as text', { ...NEGRONI, volumeMl: '120 ml' }, ['volumeMl']],

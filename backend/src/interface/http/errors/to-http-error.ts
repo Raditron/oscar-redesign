@@ -4,12 +4,14 @@ import {
   TooManyFailedLoginsError,
   WrongPasswordError,
 } from '../../../application/auth/auth-errors.ts';
+import { BaseSpiritNotFoundError } from '../../../application/base-spirits/base-spirit-errors.ts';
 import { CategoryNotFoundError } from '../../../application/categories/category-errors.ts';
 import { CocktailNotFoundError } from '../../../application/cocktails/cocktail-errors.ts';
 import { EventNotFoundError } from '../../../application/events/event-errors.ts';
 import { UnsupportedPhotoError } from '../../../application/ports/photo-store.ts';
 import { SpecialNightNotFoundError } from '../../../application/special-nights/special-night-errors.ts';
 import { VenueSettingsNotFoundError } from '../../../application/venue-settings/venue-settings-errors.ts';
+import { BaseSpiritInUseError, UnknownBaseSpiritError } from '../../../domain/base-spirits/cocktail-base-rules.ts';
 import { UnknownMenuItemError } from '../../../domain/categories/category.ts';
 import {
   ClassicFeaturedError,
@@ -49,6 +51,7 @@ export function toHttpError(error: unknown): HttpError | undefined {
   if (error instanceof SpecialNightNotFoundError) {
     return new HttpError(404, { code: 'SPECIAL_NIGHT_NOT_FOUND', message: error.message });
   }
+  if (error instanceof BaseSpiritNotFoundError) return new HttpError(404, { code: 'BASE_SPIRIT_NOT_FOUND', message: error.message });
   // The upload was read, but it is the wrong kind of file: a media type the route doesn't take.
   if (error instanceof UnsupportedPhotoError) return new HttpError(415, { code: 'UNSUPPORTED_PHOTO', message: error.message });
   // DomainErrors too, so before the backstop below. There is no photo to describe or take away: what was asked for
@@ -69,6 +72,9 @@ export function toHttpError(error: unknown): HttpError | undefined {
   // on or saved while it is on; and the night that is on, deleted.
   if (error instanceof SpecialNightMenuEmptyError) return new HttpError(409, { code: 'SPECIAL_NIGHT_MENU_EMPTY', message: error.message });
   if (error instanceof SpecialNightOnError) return new HttpError(409, { code: 'SPECIAL_NIGHT_ON', message: error.message });
+  // A DomainError too (#58): a base spirit a Cocktail is on, deleted. Like the night that is on, it clashes with what is
+  // kept, a conflict, until every Cocktail on it is put on another.
+  if (error instanceof BaseSpiritInUseError) return new HttpError(409, { code: 'BASE_SPIRIT_IN_USE', message: error.message });
   // A DomainError too, so it has to come before the backstop below, which would answer it 400: the request was
   // understood and the values are fine, but they clash with what is already kept, which is a conflict.
   if (error instanceof DuplicateSlugError) return new HttpError(409, { code: 'DUPLICATE_SLUG', message: error.message });
@@ -80,6 +86,8 @@ export function toHttpError(error: unknown): HttpError | undefined {
   if (error instanceof UnknownOwnGroupError) return onField({ error, field: `menu.ownGroups.${error.group}.id` });
   if (error instanceof UnknownOwnItemError) return onField({ error, field: `menu.ownGroups.${error.group}.items.${error.item}.id` });
   if (error instanceof UnknownPickError) return onField({ error, field: `menu.picks.${error.pick}.id` });
+  // And a Cocktail's base spirit (#58): whether the list has it depends on the list as kept, which the service asks.
+  if (error instanceof UnknownBaseSpiritError) return onField({ error, field: 'baseSpirit' });
   // A backstop. Request bodies are checked by their zod schemas first, which name each field; a DomainError only
   // gets here if a schema let through a value the domain refuses. Still the client's value, so still a 400, with
   // the domain's message but no field, since the domain doesn't know the request's field names.

@@ -63,7 +63,7 @@ PX.route({ path: 'menu', page: 'menu', layout: 'site', styles: true, title: 'Men
       ['Typos: Coinreau, aftershok, jager, AUCHEN TOSHAN, schofferhofer', 'Cointreau, Aftershock, Jägermeister, Auchentoshan, Schöfferhofer', 'r']
     ]))
     + D.sec('02 · Laws of UX', 'The laws behind the menu', '', D.laws([
-      ['Hick’s Law', 'Filter', 'Seven base spirits narrow 13 cocktails to one to three. Choosing gets faster, not slower.'],
+      ['Hick’s Law', 'Filter', 'A few base spirits narrow the cocktails to a handful. Choosing gets faster, not slower.'],
       ['Miller’s Law', 'Shots', '21 shots in two short columns with one shared price, instead of 21 price tags.'],
       ['Chunking', 'Categories', 'Eleven labelled groups with counts, so guests open the one they want.'],
       ['Law of Common Region', 'Accordion', 'Each category is one bordered region: title, volume, count, then its rows.'],

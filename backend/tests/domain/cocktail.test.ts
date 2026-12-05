@@ -1,11 +1,12 @@
 // Seam: the domain layer, without HTTP or a database. A Cocktail is a Signature cocktail (Oscar's own: a photo card on
 // the menu, with a slogan, a description and an accent colour, and the one kind the home page carousel can show) or a
 // Classic cocktail (every bar's: one row of the menu's classics list, with no photo). Either has a name, ingredients in
-// both languages, a base spirit from a fixed list, a Volume, a price, and whether it is hidden. Its parts refuse what
+// both languages, a base spirit (the id of one on the Admin's list, #58), a Volume, a price, and whether it is hidden. Its parts refuse what
 // they can't be on their own (see their own tests); these check the whole, and its rules across parts: a Signature
 // cocktail always has a photo and the words its card and slide show, and a Classic has no photo and is never featured.
 import { describe, expect, it } from 'vitest';
 import {
+  BlankBaseSpiritError,
   BlankCocktailNameError,
   ClassicFeaturedError,
   ClassicWithPhotoError,
@@ -104,6 +105,10 @@ describe('a Signature cocktail', () => {
 
   it.each(['', '   '])('refuses a blank name (%j)', (name) => {
     expectRefusal(() => newTarator({ name }), BlankCocktailNameError);
+  });
+
+  it.each(['', '   '])('refuses a blank base spirit (%j): it names one on the list', (baseSpirit) => {
+    expectRefusal(() => newTarator({ baseSpirit }), BlankBaseSpiritError);
   });
 
   it('refuses to come without a photo: its menu card and its slide show it by its photo', () => {
@@ -291,6 +296,7 @@ describe('a Cocktail loaded back', () => {
     const restore = (details: CocktailDetails, photo: Photo | null) => () => Cocktail.restore({ id: 'some-cocktail', details, photo });
 
     expectRefusal(restore(tarator({ name: ' ' }), photoIn('tarator.webp')), BlankCocktailNameError);
+    expectRefusal(restore(tarator({ baseSpirit: '' }), photoIn('tarator.webp')), BlankBaseSpiritError);
     expectRefusal(restore(tarator(), null), SignatureWithoutPhotoError);
     expectRefusal(restore(tarator({ description: null }), photoIn('tarator.webp')), IncompleteSignatureError);
     expectRefusal(restore(negroni(), photoIn('negroni.webp')), ClassicWithPhotoError);

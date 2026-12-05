@@ -291,6 +291,39 @@
   <h1 class="ad-h1" id="cocktails-h">Коктейли</h1>
   <p class="ad-voice">Менюто и началната страница ги показват в реда на списъка по-долу.</p>
 
+  <!-- [#58 base spirits] the bases a cocktail is built on, which the menu's filter offers, in its order: kept here, above
+       the cocktails, whose form offers them. The form adds one, or renames the one picked; the list moves and deletes
+       them. Not a section of its own: the Cocktails section loads and clears it (admin.js) -->
+  <div class="ad-bases" id="base-spirits">
+    <h2 class="ad-h2" id="bases-h">Основи <span class="ad-h2-note">Бутоните на филтъра в менюто, в този ред. Бутон без коктейли менюто не показва.</span></h2>
+    <form class="ad-form" id="base-form" aria-labelledby="base-form-h" novalidate>
+      <h3 class="ad-h4" id="base-form-h">Нова основа</h3>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="base-name-bg">Име на български</label>
+          <input id="base-name-bg" name="name.bg" autocomplete="off" required aria-describedby="base-name-bg-err">
+          <p class="ad-err" id="base-name-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="base-name-en">Име на английски</label>
+          <input id="base-name-en" name="name.en" lang="en" autocomplete="off" required aria-describedby="base-name-en-err">
+          <p class="ad-err" id="base-name-en-err"></p>
+        </div>
+      </div>
+      <p class="ad-err" id="base-form-err" role="alert"></p>
+      <div class="ad-actions">
+        <button class="ad-btn" type="submit">Добави основа</button>
+        <button class="ad-quiet" type="button" data-cancel-edit hidden>Откажи промяната</button>
+      </div>
+    </form>
+    <p class="ad-say" id="bases-said" role="status" tabindex="-1"></p>
+    <ul class="ad-cats" id="base-list" aria-labelledby="bases-h"></ul>
+    <p class="ad-hint" id="base-list-none" hidden>Няма нито една: менюто показва коктейлите без филтър.</p>
+    <p class="ad-err" id="bases-load-err" role="alert"></p>
+    <p class="ad-actions" id="bases-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
+  </div>
+  <!-- [/#58 base spirits] -->
+
   <form class="ad-form" id="cocktail-form" aria-labelledby="cocktail-form-h" novalidate>
     <h2 class="ad-h2" id="cocktail-form-h">Нов коктейл</h2>
     <!-- the kind: the form shows only the fields it needs (the others carry data-signature-only) -->
@@ -348,7 +381,7 @@
       <div class="ad-field">
         <label for="ck-base">Основа</label>
         <select id="ck-base" name="baseSpirit" aria-describedby="ck-base-hint ck-base-err"></select>
-        <p class="ad-hint" id="ck-base-hint">По нея филтрира менюто.</p>
+        <p class="ad-hint" id="ck-base-hint">По нея филтрира менюто. Основите се добавят и сменят най-горе.</p>
         <p class="ad-err" id="ck-base-err"></p>
       </div>
       <div class="ad-field" data-signature-only>

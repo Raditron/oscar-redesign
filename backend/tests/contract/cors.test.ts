@@ -4,7 +4,7 @@
 // to the page.
 import type { Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createTestBackend, unreachableDatabase } from '../support/test-backend.ts';
+import { createTestBackend } from '../support/test-backend.ts';
 
 const SITE = 'https://oscarclubsofia.com'; // the one origin in the test environment's CORS_ORIGINS
 const FOREIGN = 'https://elsewhere.example';
@@ -22,7 +22,7 @@ describe('CORS', () => {
 
   it('lets the site read error responses too, so it can show what went wrong', async () => {
     // an error raised inside a route: the health check, with the database down
-    const api = await createTestBackend({ db: await unreachableDatabase() });
+    const api = await createTestBackend({ databaseDown: true });
 
     const response = await api.get('/health').set('Origin', SITE);
 

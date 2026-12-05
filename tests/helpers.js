@@ -139,6 +139,28 @@ async function openNights({ page: pw, backend }) {
   await expect(nightsSection(pw).locator('[aria-busy="true"]')).toHaveCount(0);
 }
 
+/**
+ * The page gets the shared backend's answer at `path` ('/public/cocktails') changed by `change` (its JSON in, the JSON
+ * the page gets out), as the backend would answer once the admin had changed it so.
+ */
+const answerChangedTo = ({ page: pw, path, change }) => pw.route(`${sharedBackendUrl()}${path}`, async route => {
+  const res = await route.fetch();
+  await route.fulfill({ response: res, json: change(await res.json()) });
+});
+
+/**
+ * Sign in to the admin panel on `backend`'s data (tests/backend.js) and open its Cocktails section, its signature
+ * cocktails listed; given `bases`, once that many base spirits are listed too (#58).
+ */
+async function openCocktails({ page: pw, backend, bases }) {
+  await openPage(pw, '/admin/', { backend: backend.url });
+  await signIn({ page: pw, password: backend.password });
+  await pw.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Коктейли', exact: true }).click();
+  const section = pw.getByRole('region', { name: 'Коктейли' });
+  if (bases !== undefined) await expect(section.getByRole('list', { name: /^Основи/ }).getByRole('listitem')).toHaveCount(bases);
+  await expect(section.getByRole('list', { name: /^Авторски/ }).getByRole('listitem')).not.toHaveCount(0);
+}
+
 /** `text` with every character a RegExp reads as an operator escaped, so a RegExp built from it matches it as it is. */
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -268,6 +290,6 @@ const WEBKIT_TAB = 'WebKit (as Safari by default) does not move Tab through link
 
 module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
-  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, answerChangedTo, openCocktails, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

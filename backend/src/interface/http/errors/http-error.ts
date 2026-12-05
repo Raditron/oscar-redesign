@@ -27,7 +27,9 @@ export type ErrorCode =
   | 'SPECIAL_NIGHT_NOT_FOUND'
   | 'BANNER_REQUIRED'
   | 'SPECIAL_NIGHT_MENU_EMPTY'
-  | 'SPECIAL_NIGHT_ON';
+  | 'SPECIAL_NIGHT_ON'
+  | 'BASE_SPIRIT_NOT_FOUND'
+  | 'BASE_SPIRIT_IN_USE';
 
 /** One problem with one field of a request, e.g. { field: 'title.en', message: 'Enter the English title' }. */
 export interface FieldError {

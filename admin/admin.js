@@ -12,7 +12,7 @@
    typed is lost.
 
    The panel is a set of sections (Events, Venue, Categories, Cocktails, Special nights), one on screen at a time,
-   chosen in the nav.
+   chosen in the nav. Cocktails keeps the base spirits too (#58), at its top: they are its cocktails' bases.
    Each section's code sits in its own slot near the end of this file, inside its own block { … }, and uses these
    instead of making its own:
      registerSection({ id, load, clear })    load(): fetch and show what the section holds, as the admin signs in;
@@ -45,6 +45,7 @@
      moveButton({ direction, name, disabled, onClick })  an up or down arrow for a row of a list in the bar's order
      focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
      savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
+     orderSentence({ failed, saved, what })  what to say of that: `what` ('Подредбата') saved, partly saved or not
      moveInList({ list, one, by, show, rowAt })  a row of a list in a form moved up (-1) or down (1), drawn again,
                                              the focus kept on its arrows
      removeFromList({ list, one, show, focusAt, none })  a row of a list in a form taken out, drawn again, the focus
@@ -492,6 +493,15 @@
       saved += 1;
     }
     return { failed: null, saved };
+  }
+  /**
+   * What to say of a list's new order, from what savePositions resolved to: `what` ('Подредбата') saved, not saved, or
+   * partly saved, when a call failed after one was saved: the list then shows the order half done.
+   */
+  function orderSentence({ failed, saved, what }) {
+    return !failed ? `${what} е запазена.`
+      : saved ? `${what} може да е запазена само отчасти: ${failureReason(failed.status)}`
+        : `${what} не е запазена: ${failureReason(failed.status)}`;
   }
 
   /* ---------- a list's rows in a form, moved and removed: MenuItems, a Special night's Own groups and picks ---------- */
@@ -1245,11 +1255,8 @@
       [inSection[from], inSection[to]] = [inSection[to], inSection[from]];
       listSaving = true;
       catSaid.textContent = '';
-      const { failed: refused, saved } = await savePositions({ order: inSection, save: ({ item, position }) => saveCategory({ ...item, position }) });
-      // once one category is saved at its new place, a refusal after it leaves the order half done: the list shows it
-      catSaid.textContent = !refused ? 'Подредбата е запазена.'
-        : saved ? `Подредбата може да е запазена само отчасти: ${failureReason(refused.status)}`
-          : `Подредбата не е запазена: ${failureReason(refused.status)}`;
+      const { failed, saved } = await savePositions({ order: inSection, save: ({ item, position }) => saveCategory({ ...item, position }) });
+      catSaid.textContent = orderSentence({ failed, saved, what: 'Подредбата' });
       await loadCategories();
       listSaving = false;
       const row = [...LISTS[category.section].children].find(li => li.dataset.category === category.id);
@@ -1319,9 +1326,9 @@
        its own: the arrows in a list move a cocktail among its kind, and so does a place typed in the form; every
        cocktail of the kind whose place changes is saved with its new one, in turn, so no two share a place. */
 
-    // The backend's two closed lists (backend/src/domain/cocktails/base-spirit.ts and accent-colour.ts), in their order,
-    // with the words the panel shows for each. Copied, as the panel can't read them: keep them in step
-    const BASE_SPIRITS = [['vodka', 'Водка'], ['whiskey', 'Уиски'], ['rum', 'Ром'], ['tequila', 'Текила'], ['gin', 'Джин'], ['cognac', 'Коняк'], ['soju', 'Соджу']];
+    // The backend's closed list of accent colours (backend/src/domain/cocktails/accent-colour.ts), in its order, with
+    // the words the panel shows for each. Copied, as the panel can't read it: keep them in step. The base spirits are
+    // a list the admin keeps (#58), at the top of this section: the form offers them as last loaded ([#58 base spirits] below)
     const ACCENT_COLOURS = [['garden', 'Зелен'], ['curacao', 'Син'], ['berry', 'Червен'], ['hibiscus', 'Розов'], ['amber', 'Кехлибарен'], ['champagne', 'Шампанско']];
 
     const ckForm = $('#cocktail-form');
@@ -1331,9 +1338,7 @@
     const preview = $('#ck-preview');
 
     const options = ({ select, list }) => select.replaceChildren(...list.map(([value, label]) => Object.assign(el('option', '', label), { value })));
-    options({ select: ck.baseSpirit, list: BASE_SPIRITS });
     options({ select: ck.accentColour, list: ACCENT_COLOURS });
-    const spiritLabel = value => (BASE_SPIRITS.find(([v]) => v === value) || [value, value])[1];
 
     // The backend names a wrong field by its path in the body (details[].field); the panel uses the same names
     const texts = ({ field, noun }) =>
@@ -1360,6 +1365,7 @@
     // changes (null: the form adds a new one)
     let cocktails = [];
     let editing = null;
+    let cocktailsLoaded = false;   // whether `cocktails` is the backend's yet: the bases say how many are on each (#58)
     // the cocktails of one kind (signature: true or false), in their order
     const ofKind = signature => cocktails.filter(c => c.signature === signature);
     // a cocktail's place in its kind's list as shown, from 1: its position may be higher, as a delete leaves a gap
@@ -1459,6 +1465,8 @@
         !details.name && 'name',
         !SLUG.test(details.slug) && 'slug',
         ...unwritten(signature ? ['slogan', 'description', 'ingredients'] : ['ingredients']),
+        // none chosen: the one it had is no longer on the list (#58), or the list is empty
+        !details.baseSpirit && 'baseSpirit',
         !(volumeMl > 0) && 'volumeMl',
         (price === null || price === undefined) && 'price',
         !(place > 0) && 'position',
@@ -1578,6 +1586,8 @@
       showFormMode();
       showPhoto();
       if (why.fields) showFieldErrors({ fields: COCKTAIL_FIELDS, names: why.fields });
+      // a base refused is one deleted meanwhile (another tab, another phone): «Основа» then offers the list as it is now
+      if (why.fields && why.fields.includes('baseSpirit')) loadBaseSpirits();
       if (why.field) showFieldErrors({ fields: { [why.field]: { input: COCKTAIL_FIELDS[why.field].input, message: why.message } }, names: [why.field] });
       formErr.textContent = notSavedSentence({ result, why });
       if (result.kept || why.gone || result.failed.timedOut) loadCocktails();
@@ -1654,9 +1664,11 @@
       $('#cocktails-retry').hidden = loaded;
       if (!loaded) return;
       cocktails = res.body;
+      cocktailsLoaded = true;
       showList(true);
       showList(false);
       $('#classic-list-none').hidden = ofKind(false).length > 0;
+      showBases();   // each base says how many cocktails are on it
     }
 
     $('#cocktails-retry button').addEventListener('click', loadCocktails);
@@ -1664,6 +1676,7 @@
     // Signing out: the form back to a new cocktail, the lists and the last answer gone
     function clearCocktails() {
       cocktails = [];
+      cocktailsLoaded = false;
       showInForm(null);
       $('#cocktail-list').replaceChildren();
       $('#classic-list').replaceChildren();
@@ -1671,9 +1684,209 @@
       said.textContent = '';
     }
 
+    // [#58 base spirits] the bases a cocktail is built on, a list the admin keeps at the top of this section
+    /* GET /admin/base-spirits lists them in the menu's order (its filter's chips): [{ id, name: { bg, en }, position }].
+       A new one goes last; PUT /admin/base-spirits/:id saves one whole, its name in both languages and its position
+       (from 1). Moving one saves each whose place changed, in turn, as Categories do. The cocktail form's «Основа»
+       offers them in that order, and each cocktail's row names its own: both follow every change here, and every load.
+       The backend refuses to delete one a cocktail is on, hidden ones too (BASE_SPIRIT_IN_USE): the panel names them,
+       as far as it knows them, for the admin to move to another base first. A new base shows on the menu once a
+       cocktail is on it. */
+    const baseForm = $('#base-form');
+    const bf = baseForm.elements;
+    const baseSaid = $('#bases-said');
+    const baseList = $('#base-list');
+
+    let baseSpirits = [];        // as last loaded
+    let editingBase = null;      // the base the form renames, or null for a new one
+    let basesLoaded = false;     // whether `baseSpirits` is the backend's yet: until then the list says nothing of none
+    let basesSaving = false;     // a move is being saved: the arrows wait till the list is reloaded
+
+    // a cocktail's base by name ('Водка'); «—» for one not on the list (the bases didn't load, or it was deleted
+    // meanwhile): the admin never sees an id
+    const spiritLabel = id => { const base = baseSpirits.find(b => b.id === id); return base ? base.name.bg : '—'; };
+    // the cocktails on `base`, hidden ones too, as last loaded
+    const cocktailsOn = base => cocktails.filter(c => c.baseSpirit === base.id);
+    const saveBase = ({ id, name, position }) => callAsAdmin({ method: 'PUT', path: `/admin/base-spirits/${encodeURIComponent(id)}`, body: { name, position } });
+    // 'Tarator', 'Tarator и Machree', 'Tarator, Machree и Mucho Bien'
+    const andList = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}` : names.join(''));
+    const BASE_FIELDS = bilingualFields({ inputs: bf, name: 'name', say: 'Напиши името на двата езика.', sayEach: lang => `Напиши името ${lang}.` });
+
+    /** «Основа» in the cocktail form offers the bases, in their order. What it had chosen stays chosen while it is on the
+     *  list; a cocktail being changed whose base no longer is has none chosen, so a Save asks for one. */
+    function offerBases() {
+      const chosen = ck.baseSpirit.value;
+      options({ select: ck.baseSpirit, list: baseSpirits.map(base => [base.id, base.name.bg]) });
+      if (chosen || editing) ck.baseSpirit.value = chosen;
+    }
+
+    /** Fetch the bases and show them; «Основа» and the cocktails' rows follow. */
+    async function loadBaseSpirits() {
+      baseList.setAttribute('aria-busy', 'true');
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/base-spirits' });
+      baseList.removeAttribute('aria-busy');
+      const loaded = res.status === 200;
+      $('#bases-load-err').textContent = loaded ? '' : `Основите не се заредиха: ${failureReason(res.status)}`;
+      $('#bases-retry').hidden = loaded;
+      if (!loaded) return;
+      baseSpirits = res.body;
+      basesLoaded = true;
+      showBases();
+      offerBases();
+      showList(true);
+      showList(false);
+    }
+
+    $('#bases-retry button').addEventListener('click', loadBaseSpirits);
+
+    function showBases() {
+      baseList.replaceChildren(...baseSpirits.map((base, i) => baseRow({ base, first: i === 0, last: i === baseSpirits.length - 1 })));
+      $('#base-list-none').hidden = !basesLoaded || baseSpirits.length > 0;
+    }
+
+    /** A row of the list: the name in both languages, how many cocktails are on it, and its buttons. */
+    function baseRow({ base, first, last }) {
+      // each button says which base it acts on, for a screen reader going from button to button
+      const which = ` „${base.name.bg}“`;
+      const en = el('span', 'ad-cat-en', base.name.en);
+      en.lang = 'en';
+      const on = cocktailsOn(base).length;
+      const li = el('li', '',
+        el('span', 'ad-cat-name', base.name.bg, en),
+        el('span', 'ad-cat-meta', !cocktailsLoaded ? '' : on ? `${on} ${on === 1 ? 'коктейл' : 'коктейла'}` : 'Без коктейли: менюто не я показва.'),
+        el('span', 'ad-cat-acts',
+          el('span', 'ad-moves',
+            moveButton({ direction: 'up', name: base.name.bg, disabled: first, onClick: () => moveBase({ base, by: -1 }) }),
+            moveButton({ direction: 'down', name: base.name.bg, disabled: last, onClick: () => moveBase({ base, by: 1 }) })),
+          button({ label: 'Промени', screenReaderText: which, onClick: () => showBaseInForm(base) }),
+          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteBase(base) })));
+      li.dataset.base = base.id;
+      return li;
+    }
+
+    /** Put the form in "rename this base" mode with its name, or back to an empty new one (null). */
+    function showBaseInForm(base) {
+      editingBase = base;
+      clearMessages(baseForm);
+      baseForm.reset();
+      if (base) {
+        bf['name.bg'].value = base.name.bg;
+        bf['name.en'].value = base.name.en;
+      }
+      showBaseFormMode();
+      if (base) bf['name.bg'].focus();
+    }
+
+    function showBaseFormMode() {
+      $('#base-form-h').textContent = editingBase ? 'Промяна на основа' : 'Нова основа';
+      baseForm.querySelector('[type="submit"]').textContent = editingBase ? 'Запази основата' : 'Добави основа';
+      baseForm.querySelector('[data-cancel-edit]').hidden = !editingBase;
+    }
+
+    baseForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showBaseInForm(null));
+
+    baseForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      baseSaid.textContent = '';
+      clearMessages(baseForm);
+      const name = { bg: bf['name.bg'].value.trim(), en: bf['name.en'].value.trim() };
+      const toFix = ['bg', 'en'].filter(lang => !name[lang]).map(lang => `name.${lang}`);
+      if (toFix.length) { showFieldErrors({ fields: BASE_FIELDS, names: toFix }); return; }
+      // a renamed one keeps its place as last loaded (it may have been moved since the form opened); a new one goes last
+      const loaded = editingBase && baseSpirits.find(b => b.id === editingBase.id);
+      const position = loaded ? loaded.position : Math.max(0, ...baseSpirits.map(b => b.position)) + 1;
+      const res = await busy({
+        form: baseForm,
+        work: () => (editingBase
+          ? saveBase({ id: editingBase.id, name, position })
+          : callAsAdmin({ method: 'POST', path: '/admin/base-spirits', body: { name, position } }))
+      });
+      const err = $('#base-form-err');
+      if (res.status === 200 || res.status === 201) {
+        baseSaid.textContent = editingBase ? 'Основата е запазена.' : 'Основата е добавена.';
+        showBaseInForm(null);
+        loadBaseSpirits();
+      } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
+        if (!showFieldErrors({ fields: BASE_FIELDS, names: res.body.details.map(d => d.field) })) err.textContent = `Не е запазено: ${failureReason(res.status)}`;
+      } else if (codeOf(res) === 'BASE_SPIRIT_NOT_FOUND') {
+        // deleted meanwhile (another tab, another phone): what was typed stays, and can be added as a new base
+        editingBase = null;
+        showBaseFormMode();
+        err.textContent = 'Тази основа вече е изтрита. Написаното остава: можеш да я добавиш като нова.';
+        loadBaseSpirits();
+      } else if (res.timedOut) {
+        err.textContent = NOT_SURE_SAVED;
+        loadBaseSpirits();
+      } else {
+        err.textContent = `Не е запазено: ${failureReason(res.status)}`;
+      }
+    });
+
+    /**
+     * One place up (by -1) or down (by 1). Each base whose place changed is saved whole, in turn, at its new position
+     * counted from 1; as everywhere in the panel, the last save wins. Then the list is reloaded, and the keyboard goes
+     * on from the same arrow at the base's new place.
+     */
+    async function moveBase({ base, by }) {
+      if (basesSaving) return;
+      const order = [...baseSpirits];
+      const from = order.indexOf(base), to = from + by;
+      if (from < 0 || to < 0 || to >= order.length) return;
+      [order[from], order[to]] = [order[to], order[from]];
+      basesSaving = true;
+      baseSaid.textContent = '';
+      const { failed, saved } = await savePositions({ order, save: ({ item, position }) => saveBase({ ...item, position }) });
+      baseSaid.textContent = orderSentence({ failed, saved, what: 'Подредбата на основите' });
+      await loadBaseSpirits();
+      basesSaving = false;
+      const row = [...baseList.children].find(li => li.dataset.base === base.id);
+      if (!focusArrow({ row, by })) baseSaid.focus();
+    }
+
+    /** Why a base wasn't deleted: the cocktails on it, by name, as far as the panel knows them. */
+    function inUseSentence(base) {
+      const names = cocktailsOn(base).map(c => `„${c.name}“`);
+      const on = names.length === 0 ? 'на нея има коктейл. Сложи го'
+        : names.length === 1 ? `на нея е ${names[0]}. Сложи го` : `на нея са ${andList(names)}. Сложи ги`;
+      return `Основата „${base.name.bg}“ не е изтрита: ${on} на друга основа и опитай пак.`;
+    }
+
+    async function deleteBase(base) {
+      if (!(await confirmDelete(`основата „${base.name.bg}“`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/base-spirits/${encodeURIComponent(base.id)}` });
+      // BASE_SPIRIT_NOT_FOUND: it was already gone, which is what the admin wanted
+      const gone = res.status === 204 || codeOf(res) === 'BASE_SPIRIT_NOT_FOUND';
+      const inUse = codeOf(res) === 'BASE_SPIRIT_IN_USE';
+      if (gone && editingBase && editingBase.id === base.id) showBaseInForm(null);
+      baseSaid.textContent = gone ? 'Основата е изтрита.'
+        : inUse ? inUseSentence(base) : `Не е изтрита: ${failureReason(res.status)}`;
+      // the list is rebuilt next, taking with it the button that had the focus: the keyboard goes on from the answer
+      baseSaid.focus();
+      loadBaseSpirits();
+      // on a cocktail this tab hasn't seen yet, perhaps: the list below shows it
+      if (inUse) loadCocktails();
+    }
+
+    // Signing out: the form back to a new base, the list and the last answer gone
+    function clearBaseSpirits() {
+      baseSpirits = [];
+      basesLoaded = false;
+      showBaseInForm(null);
+      baseList.replaceChildren();
+      $('#base-list-none').hidden = true;
+      baseSaid.textContent = '';
+      offerBases();
+    }
+    // [/#58 base spirits]
+
     showKind();
     showPhoto();
-    registerSection({ id: 'cocktails', load: loadCocktails, clear: clearCocktails });
+    registerSection({
+      id: 'cocktails',
+      // the bases first or the cocktails first, whichever answers: each draws what it can, and again once both are in
+      load: () => Promise.all([loadBaseSpirits(), loadCocktails()]),
+      clear: () => { clearCocktails(); clearBaseSpirits(); }
+    });
   }
   // [/#41 cocktails]
 

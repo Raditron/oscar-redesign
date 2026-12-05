@@ -94,6 +94,23 @@ The buildpack installs the dependencies from `package-lock.json` (sharp's Linux 
 The admin password is the hash in the secret group. To change it, make a new hash (`npm run hash-password`), put it in
 the secret group, and restart the service: that also signs every admin out.
 
+### Deploying the base spirits (#58): the backend first
+
+The menu's chips come from `GET /public/base-spirits`, which a backend from before #58 doesn't have. So #58 goes out
+in this order:
+
+1. **Push `main`.** Northflank builds and starts the new backend. As it starts, it adds the seven base spirits to the
+   database, which has none yet, under the ids its cocktails already name ("Base spirits: the API" below).
+2. **Check it.** `GET <address>/public/base-spirits` answers the seven, Водка / Vodka to Соджу / Soju, in the menu's
+   order.
+3. **Then package the site and upload it by FTP** (the repo's README, "Hand-off").
+
+Why in that order: the site as it was works against the new backend (it never asks for the base spirits, and every
+other read answers as before), but the new site against the old backend would find no base spirits. The menu would
+show no chips, and the admin panel couldn't add or save any cocktail: its «Основа» reads `GET /admin/base-spirits`,
+which the old backend answers 404, so it offers no base. Any later change that needs a new backend read goes out the
+same way.
+
 ## The layers
 
 ```
@@ -118,7 +135,7 @@ touching them. `tests/architecture/dependencies.test.ts` reads every import in t
 import would otherwise compile and run without anyone noticing. What a test of imports can't see is a global; the
 domain uses two, both part of every JavaScript runtime rather than of Node or a library: `Intl`, to read an instant on
 Sofia's clock and to order the Special nights by their Bulgarian titles, and `crypto.randomUUID()`, to give a new
-Event, Category, MenuItem, Cocktail, Special night or Own group its id.
+Event, Category, MenuItem, Cocktail, Base spirit, Special night or Own group its id.
 
 | Layer              | What it holds                                                                                                                                                                                           | May import                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -173,8 +190,9 @@ The folders today:
 
 ```
 src/
-  main.ts                      the process: the real env config, real database, system clock, listen
-  composition-root.ts          composeApp(): builds every object, by hand
+  main.ts                      the process: the real env config, real database (prepared first), system clock, listen
+  composition-root.ts          composeApp(): builds every object, by hand; prepareDatabase(): what the database needs
+                               before a backend serves it (the starting Base spirits, #58)
   config.ts                    environment variables → a checked Config
   domain/
     shared/bar-time-zone.ts    BAR_TIME_ZONE: the bar keeps Sofia time
@@ -201,8 +219,12 @@ src/
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
                               (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
     categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
-    cocktails/                Cocktail (Signature or Classic), its parts (Volume, BaseSpirit, AccentColour),
-                              cocktail-lists.ts, its repository interface
+    cocktails/                Cocktail (Signature or Classic), its parts (Volume, AccentColour), cocktail-lists.ts,
+                              its repository interface
+    base-spirits/             BaseSpirit (#58: the list the Admin keeps, which a Cocktail's base spirit is one of),
+                              base-spirit-lists.ts (the list's order), starting-list.ts (the seven every backend starts
+                              with), cocktail-base-rules.ts (the rules between it and the Cocktails: a Cocktail is on
+                              one of the list; one a Cocktail is on isn't deleted), its repository interface
     special-nights/           SpecialNight with its Banner (#47), special-night-menu.ts (its menu, #48: the
                               SpecialNightMenu, its Own groups and Picks, PickRef (which Cocktail or Category a Pick is
                               of: its kind and id), and their rules), guest-menu.ts (the Guest menu: the menu as guests
@@ -222,8 +244,10 @@ src/
                                services share, each with its own PhotoStore
     events/event-service.ts    the use cases for Events
     events/event-errors.ts     what they refuse: an unknown id
-    venue-settings/, categories/, cocktails/, special-nights/
+    venue-settings/, categories/, cocktails/, base-spirits/, special-nights/
                                each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
+    base-spirits/starting-base-spirits.ts  addStartingBaseSpirits: the starting list added to a database that has none
+                               (#58), as a backend starts
     special-nights/drop-picks.ts  dropFromEveryNight: a deleted Cocktail or Category taken off every night that picked
                                it, which the Cocktails' and the Categories' deletes share (#48); every night is tried
                                even when one can't be saved, and a delete of something gone already runs it too
@@ -238,10 +262,13 @@ src/
     mongo/mongo-event-repository.ts             EventRepository on MongoDB's `events` collection
     mongo/event-document.ts                     an Event's document, and the mapper both ways
     mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts,
-    mongo/mongo-special-night-repository.ts     the other four repositories, each with its document mapper
+    mongo/mongo-base-spirit-repository.ts, mongo-special-night-repository.ts
+                                                the other five repositories, each with its document mapper
                                                 (venue-settings-document.ts, category-document.ts, cocktail-document.ts,
-                                                special-night-document.ts); the Special nights' keeps the On pointer
-                                                (#49) too, the one document of `specialNightOn`
+                                                base-spirit-document.ts, special-night-document.ts); the Special
+                                                nights' keeps the On pointer (#49) too, the one document of
+                                                `specialNightOn`; the Base spirits' (#58, `baseSpirits`) adds one only
+                                                when its id isn't there (addIfAbsent), for backends starting at once
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
                                                 Special night's)
     mongo/mongo-photo-store.ts                  PhotoStore on MongoDB's `photos` collection, each store at most as wide
@@ -274,7 +301,7 @@ src/
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
     body-fields.ts             what request bodies are built from, viaDomain(): a domain refusal as a field's problem,
                                and eachIdOnce(): a list's id given twice, refused by the domain's rule, on that id
-    venue-settings/, categories/, cocktails/, special-nights/
+    venue-settings/, categories/, cocktails/, base-spirits/, special-nights/
                                each: its body (zod → domain values), its JSON answers and its router
     photos/photo-upload.ts     readPhotoUpload(), readDetailsUpload(): the form uploads with a photo, read by multer;
                                readJsonOrUpload(): a body that comes as JSON or, with a photo, as a form upload
@@ -307,7 +334,8 @@ tests/
   contract/                    the HTTP API of the composed app (Supertest)
   config/                      the environment, and starting the process
   scripts/                     the scripts, run as processes
-  migrations/                  the photo migration, on a composed backend's database
+  migrations/                  the photo migration, on a composed backend's database; the starting Base spirits a
+                               database from before #58 gets as a backend starts on it
   seed/                        the seed, called as a program calls it
   architecture/                the imports between the layers
   support/                     the test harness
@@ -506,6 +534,14 @@ The four arguments are what differs between a real run and a test, so they come 
   suite runs one shared backend for the whole run and a private one per test that needs its own data or its own
   moment in time (the repo root's `tests/backend.js`). The backend needs no test-only routes for this.
 
+What the database needs before a backend serves it is a step of its own, `prepareDatabase(db)`, also in
+`src/composition-root.ts`: `main.ts` awaits it before `composeApp` and `listen`, and so do the test harnesses (a test
+backend given `databaseDown: true`, a database that can't be reached, skips it). Today it adds the seven
+starting Base spirits to a database that has none (#58, see "Base spirits: the API" below). It is apart from
+`composeApp`, which only builds objects and stays synchronous: a test of a database that is down composes a backend
+all the same, standing for one that started before it went down. A step that fails stops the start, as a database
+that can't be reached does: the deploy fails, not a guest.
+
 Routers are mounted in the order `composeApp` lists them, behind the admin guard and before the 404 and the error
 handler.
 
@@ -673,8 +709,8 @@ or what keeps the site working:
 - **#29's model:** a Slug is lower-case Latin letters and digits with single hyphens between them, and unique among
   its kind (409); a Position is a whole number from 1; a HappyHour discount is a whole 1–100; LocalizedText is never
   blank in either language (so neither is a serving size, a slogan or a description); a Cocktail's name isn't
-  blank, its volume is whole millilitres above 0, and its base spirit and accent colour come from `BASE_SPIRITS` and
-  `ACCENT_COLOURS`.
+  blank, its volume is whole millilitres above 0, its accent colour comes from `ACCENT_COLOURS`, and its base spirit
+  is one of the Base spirits the Admin keeps (#58: "Base spirits: the API" below).
 - **Phones are international** (`+` and the country code): the site makes a `tel:` link of the digits, which dials
   the bar from a foreign phone only in that form. How the digits are grouped is left as written.
 - **An Instagram handle is the handle, not a link:** the site builds the profile link, the message link and the "@…"
@@ -738,6 +774,53 @@ an aggregate that is loaded back from the database needs a `restore` factory bes
 MenuItems' ids), which refuses what `create` refuses (a Cocktail's blank name, a Category's item listed twice), since
 a stored document can break a rule; and a rule about many (slug uniqueness, an order) goes in a plain function beside the aggregate or in
 the service that asks the repository, never in one instance.
+
+## Base spirits: the API (#58)
+
+A Base spirit (see the glossary) is what a Cocktail is built on, and what guests filter the menu's cocktails by. Until
+#58 it was a fixed list of seven, written in four places (the domain, the admin panel, both menu pages); now it is a
+list the Admin keeps, built through every layer as the aggregates above are: `BaseSpirit` (`domain/base-spirits/`),
+its repository on MongoDB's `baseSpirits` collection, `BaseSpiritService` and `baseSpiritsRouter`. A Base spirit is
+its id, its name in both languages and its Position. The admin panel keeps the list at the top of its «Коктейли»
+section; the menu pages make a chip of the filter for each one a Cocktail is on.
+
+| Route                             | Request body          | Answer                                                                                  |
+| --------------------------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| `GET /public/base-spirits`        | none                  | 200 `[public Base spirit]`, in order (`Cache-Control: no-cache`, as every public read)   |
+| `GET /admin/base-spirits`         | none                  | 200 `[admin Base spirit]`, in order                                                     |
+| `POST /admin/base-spirits`        | Base spirit           | 201 the admin Base spirit, with a new id; 400                                           |
+| `PUT /admin/base-spirits/:id`     | Base spirit           | 200 the admin Base spirit as it now is (renamed, moved); 400; 404 `BASE_SPIRIT_NOT_FOUND` |
+| `DELETE /admin/base-spirits/:id`  | none                  | 204, no body; 404 `BASE_SPIRIT_NOT_FOUND`; 409 `BASE_SPIRIT_IN_USE` while a Cocktail is on it |
+
+```
+Base spirit (sent)   { name: { bg: "Водка", en: "Vodka" }, position: 1… }
+admin Base spirit    { id, name: { bg, en }, position }
+public Base spirit   { id, name: { bg, en } }   (the list's order is the position, as the public Cocktails')
+```
+
+- **Order:** by position, then by id where positions are equal, as Categories and Cocktails are. Moving one is a `PUT`
+  of each one whose position changes, as the admin panel moves a Category.
+- **Ids never change.** A Cocktail names its base by id (`baseSpirit` in its JSON, unchanged by #58), so renaming one
+  renames it on every Cocktail at once. The seven every backend starts with keep the ids the Cocktails stored before
+  #58 name (`vodka`, `whiskey`, `rum`, `tequila`, `gin`, `cognac`, `soju`); one an Admin adds gets a random UUID.
+- **A Cocktail is on one of the list:** its add and its edit are refused when its `baseSpirit` isn't, 400
+  `VALIDATION_FAILED` with a detail on `baseSpirit` (the service asks the list; the schema only refuses a blank one).
+  It isn't checked when a Cocktail is read: one stored on a base that is gone still loads, and guests get it as ever,
+  under the menu's «Всички» only, since no chip is made for a base that isn't on the list.
+- **One a Cocktail is on can't be deleted**, a Hidden one too: 409 `BASE_SPIRIT_IN_USE`; the admin panel names the
+  Cocktails on it. The check and the delete are two steps, so a Cocktail saved onto a base at the instant the base
+  is deleted could keep it. With one shared password and a handful of edits a month that is accepted: the Cocktail
+  still loads (above), and its next save asks for a base on the list.
+- **No rule on names beyond LocalizedText's:** two Base spirits may share a name, as nothing on the site breaks.
+
+**The starting list.** Every backend, as it starts (`prepareDatabase`, "The composition root" above), adds the seven
+the menu always had, at positions 1 to 7, to a database that holds no Base spirit (`addStartingBaseSpirits`). So the
+live database gets them on its first start after #58, under the ids its Cocktails already name, and every test backend
+and the browser suite's have them too. It is "when none", not "each one missing", so a base an Admin deleted stays
+gone. What that costs, accepted: an Admin who deletes every base gets the seven back on the next start (a deploy, a
+restart). Two backends starting at once on an empty collection (Northflank starting a new one while the old one still
+runs) both add them: each is added only when its id isn't there (`addIfAbsent`, an upsert), so they end up there once.
+The seed leaves them out ("The seed" below).
 
 ## Special nights: the API (#47, #48, #49, #50)
 
@@ -1118,6 +1201,7 @@ Every error response, from every route, has the same JSON body:
 | 404        | no Category with that id                                                       | `CATEGORY_NOT_FOUND`            |
 | 404        | no Cocktail with that id                                                       | `COCKTAIL_NOT_FOUND`            |
 | 404        | no Special night with that id                                                  | `SPECIAL_NIGHT_NOT_FOUND`       |
+| 404        | no Base spirit with that id                                                    | `BASE_SPIRIT_NOT_FOUND`         |
 | 404        | no VenueSettings saved yet                                                     | `VENUE_SETTINGS_NOT_FOUND`      |
 | 404        | a Cocktail with no photo, asked to describe or take away its photo             | `PHOTO_NOT_FOUND`               |
 | 409        | a slug another Category (or another Cocktail) already has                      | `DUPLICATE_SLUG`                |
@@ -1127,6 +1211,7 @@ Every error response, from every route, has the same JSON body:
 | 409        | a Special night's Banner taken away                                            | `BANNER_REQUIRED`               |
 | 409        | a Special night with no line on its menu, switched on or saved while it is on   | `SPECIAL_NIGHT_MENU_EMPTY`      |
 | 409        | the Special night that is on, deleted                                          | `SPECIAL_NIGHT_ON`              |
+| 409        | a Base spirit a Cocktail is on (a Hidden one too), deleted                     | `BASE_SPIRIT_IN_USE`            |
 | 413        | a body over 100 kB, or a text field of a form upload over 100 kB               | `BODY_TOO_LARGE`                |
 | 413        | a photo upload over 10 MB                                                      | `PHOTO_TOO_LARGE`               |
 | 415        | a photo upload that isn't a JPEG, PNG or WebP image (judged by its bytes)      | `UNSUPPORTED_PHOTO`             |
@@ -1135,7 +1220,7 @@ Every error response, from every route, has the same JSON body:
 | 500        | anything unexpected                                                            | `INTERNAL_ERROR`                |
 
 Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `COCKTAIL_NOT_FOUND`,
-`SPECIAL_NIGHT_NOT_FOUND`; and `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
+`SPECIAL_NIGHT_NOT_FOUND`, `BASE_SPIRIT_NOT_FOUND`; and `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
 message, and never mistakes it for a route that doesn't exist. A slug another already has is a conflict, not a bad
 value: `DuplicateSlugError` is a DomainError, but `toHttpError` answers it 409 before the backstop below can answer 400.
 
@@ -1159,7 +1244,9 @@ check gets its `details` anyway: an item id the Category doesn't have depends on
 before the backstop. A Special night's menu (#48) does the same with the ids no schema can check: a group or item id
 the night doesn't have (`UnknownOwnGroupError`, `UnknownOwnItemError`: `menu.ownGroups.1.id`,
 `menu.ownGroups.0.items.2.id`) and a Pick of something the regular menu doesn't have (`UnknownPickError`:
-`menu.picks.3.id`). No new code: each is 400 `VALIDATION_FAILED`. A document in
+`menu.picks.3.id`). So does a Cocktail's base spirit (#58): whether it is on the Admin's list depends on the list as
+saved, and `UnknownBaseSpiritError` is answered with a detail on `baseSpirit`. No new code: each is 400
+`VALIDATION_FAILED`. A document in
 the database that breaks a rule (edited by hand, or kept from before a rule was tightened) is not the client's
 fault: its mapper rethrows the DomainError as an unexpected error, so it is logged and answered 500.
 
@@ -1227,7 +1314,10 @@ line; a program (the browser suite) imports and calls it.
   cocktails step the thirteen cocktails, each skipping the slugs already there. Every kind of content the site keeps
   has its step, but one: Special nights (#47) are not seeded, on purpose. The site never had one to carry over; the
   bar makes its own in the admin panel. So nights are not content the seed looks for either: a database that holds
-  only Special nights is not refused.
+  only Special nights is not refused. Nor are Base spirits (#58): every backend adds the seven the bar starts with
+  itself, as it starts ("Base spirits: the API" above), under the ids the cocktails step names (`vodka`, …), which the
+  admin API, giving a new one a random id, couldn't; and an Admin's own are not the site's content to carry over. So
+  a database that holds only Base spirits, the seven or more, is seeded as an empty one.
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 
@@ -1235,7 +1325,8 @@ line; a program (the browser suite) imports and calls it.
 
 Tests check behaviour only through public boundaries, never internal classes, method calls or database documents,
 so the code behind them can be refactored freely. Each test runs against the real composition root, or the real
-domain objects. One exception is named below: the stored-documents tests.
+domain objects. One exception is named below: documents an older backend stored, written by hand in the
+stored-documents and migration tests.
 
 - **`tests/domain/`: the domain layer.** Value objects and aggregates on their own, with no HTTP, no database and no
   clock: what each allows and what it refuses (each refusal checked by its own error class), ServiceNight across
@@ -1247,11 +1338,13 @@ domain objects. One exception is named below: the stored-documents tests.
   `GET /photos/<file>` serves them, and what one document holds. To stand in for a database that refuses to remove
   one, the backend is handed its database with the `photos` collection's `deleteOne` failing for that file
   (`withStoredPhotos().stuck`). They read what the backend logs through the logger handed to `composeApp`.
-  **The one exception: `stored-cocktails.test.ts`** writes documents straight into the database (`insertMany`), then
-  reads them back only over HTTP. It checks how documents an older backend stored are read (a Cocktail with no
-  `signature`, from before #45) and that a document breaking a rule is refused, and no request can store either:
-  the admin API stores only what today's rules allow. Its documents are written out by hand in the test, never made
-  with the backend's own mapping, so a change to that mapping can't make the test agree with it.
+  **The exception: documents an older backend stored.** No request can store them (the admin API stores only what
+  today's rules allow), so a test that needs them writes them straight into the database (`insertMany`). They are
+  written out by hand in the test, never made with the backend's own mapping, so a change to that mapping can't make
+  the test agree with it. `stored-cocktails.test.ts` then reads them back only over HTTP: how they are read (a
+  Cocktail with no `signature`, from before #45), and that a document breaking a rule is refused. The starting Base
+  spirits' migration test writes its Cocktails the same way, for a database as it was before #58 (`tests/migrations/`
+  below).
 - **`tests/config/`: starting up.** The environment goes in; either a refusal comes out, naming every variable to
   fix, or a backend that runs. `src/main.ts` is started as a real process (under Node's own type stripping, so no
   build is needed) to check both. Each malformed value is then checked through `loadConfig` alone, because its
@@ -1266,7 +1359,10 @@ domain objects. One exception is named below: the stored-documents tests.
   goes for `migrate-photos`, whose migration is checked in `tests/migrations/`.
 - **`tests/migrations/`: the photo migration**, on a fully composed backend's database made to look as it did before
   #51 (documents that point at photos whose files are in a folder): what it imports and skips, what it reports, and
-  that the backend then serves each photo at its old address, byte for byte.
+  that the backend then serves each photo at its old address, byte for byte. And the starting Base spirits (#58),
+  on a database as it was before #58 (Cocktails, written straight in as the stored-documents tests write them, and
+  no Base spirit): a backend composed on it has the seven, serves the Cocktails unchanged, and a few backends
+  starting at once add them once. `tests/config/startup.test.ts` checks that `main.ts` itself adds them.
 - **`tests/seed/`: the seed as a program calls it**, against a backend listening on a local port
   (`startTestBackend()`). `site-content.test.ts` hands each step an admin API that answers as an empty backend
   would, and checks what the step sends against the pages; `seed-*.test.ts` checks each step end to end.
@@ -1281,7 +1377,9 @@ message, on each field named; and `expectRefusal(act, InvalidSlugError)` expects
 anything else on as it is. `asAdmin()` gives a test a backend and an Admin's Authorization header for it.
 
 `tests/support/global-setup.ts` starts one in-memory MongoDB per run; `createTestBackend()` gives each test its own
-database on it and drops it when the test ends. No test touches a real database.
+database on it, prepared as `main.ts` prepares the real one (`prepareDatabase`: the seven starting Base spirits), and
+drops it when the test ends; `databaseDown: true` hands the backend a database that can't be reached, unprepared. No
+test touches a real database.
 
 ## TypeScript conventions
 

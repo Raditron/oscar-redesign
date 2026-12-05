@@ -8,7 +8,7 @@ import { MongoClient, type Db } from 'mongodb';
 import request from 'supertest';
 import { inject, onTestFinished } from 'vitest';
 import type { Clock } from '../../src/application/ports/clock.ts';
-import { composeApp } from '../../src/composition-root.ts';
+import { composeApp, prepareDatabase } from '../../src/composition-root.ts';
 import { loadConfig } from '../../src/config.ts';
 import { FixedClock } from '../../src/infrastructure/clock/fixed-clock.ts';
 import type { Logger } from '../../src/interface/http/logger.ts';
@@ -33,6 +33,11 @@ export interface TestBackendOptions {
   readonly clock?: Clock;
   /** A logger the test reads, instead of a silent one. */
   readonly logger?: Logger;
+  /**
+   * true for a database that is down: the backend gets one that can't be reached, in place of `db`, and stands for one
+   * that started before it went down, so what a backend does on its database as it starts (prepareDatabase) is left out.
+   */
+  readonly databaseDown?: boolean;
 }
 
 export type TestApi = ReturnType<typeof request>;
@@ -67,10 +72,13 @@ export async function startTestBackend(options: TestBackendOptions = {}): Promis
   return { url, api: request(url) };
 }
 
+/** The backend as main.ts starts it: its database prepared first (the starting Base spirits, #58), then composed. */
 async function composeTestApp(options: TestBackendOptions) {
+  const db = options.databaseDown ? await unreachableDatabase() : (options.db ?? (await freshDatabase()));
+  if (!options.databaseDown) await prepareDatabase(db);
   return composeApp({
     config: loadConfig({ ...VALID_ENV, ...options.env }),
-    db: options.db ?? (await freshDatabase()),
+    db,
     clock: options.clock ?? testClock(),
     logger: options.logger ?? { error: () => {} }, // unexpected errors are expected in some tests; keep the output clean
   });
@@ -101,7 +109,7 @@ export async function freshDatabase(): Promise<Db> {
 }
 
 /** A database whose server is not there: a port nothing listens on, given up on after a quarter of a second. */
-export async function unreachableDatabase(): Promise<Db> {
+async function unreachableDatabase(): Promise<Db> {
   const client = new MongoClient(`mongodb://127.0.0.1:${await freePort()}/oscar`, { serverSelectionTimeoutMS: 250 });
   onTestFinished(() => client.close());
   return client.db();

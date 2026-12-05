@@ -5,6 +5,7 @@
 // a line for every other step.
 import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
+import { addBaseSpirit, MEZCAL } from '../support/base-spirits.ts';
 import { addEvent, addEvents, adminEventList, eventOn, type AdminEvent } from '../support/events.ts';
 import { startTestBackend } from '../support/test-backend.ts';
 import { ADMIN_PASSWORD } from '../support/valid-env.ts';
@@ -91,6 +92,16 @@ describe('seed', () => {
       expect(loaded).toContainEqual({ step: 'events', added: 2, skipped: 0 });
       expect(datesOf(await adminEventList(api))).toEqual(['2026-11-14', '2026-11-07', '2026-10-31', '2026-10-31']);
     });
+  });
+
+  it('fills a database that holds only base spirits, the seven every backend starts with and one an Admin added: they are not content the seed looks for (#58)', async () => {
+    const { url, api } = await startTestBackend();
+    await addBaseSpirit(api, MEZCAL);
+
+    const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
+
+    expect(loaded).toContainEqual({ step: 'events', added: 2, skipped: 0 });
+    expect(loaded.map((result) => result.step)).toEqual(['events', 'venue settings', 'categories', 'cocktails']);
   });
 
   it('refuses a wrong password, saying so, and loads nothing', async () => {

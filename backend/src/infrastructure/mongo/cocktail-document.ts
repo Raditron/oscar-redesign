@@ -1,5 +1,4 @@
 import { parseAccentColour } from '../../domain/cocktails/accent-colour.ts';
-import { parseBaseSpirit } from '../../domain/cocktails/base-spirit.ts';
 import { Cocktail } from '../../domain/cocktails/cocktail.ts';
 import { Volume } from '../../domain/cocktails/volume.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
@@ -11,7 +10,7 @@ import { restoring } from './restoring.ts';
 
 /**
  * How a Cocktail is kept in the `cocktails` collection: plain data that MongoDB can store. As with every document,
- * its shape is a storage decision (the unit in `volumeMl` and `priceCents`, the closed lists as text) and the
+ * its shape is a storage decision (the unit in `volumeMl` and `priceCents`, the accent colour as text) and the
  * Cocktail's is a domain one; this file is where the two meet.
  */
 export interface CocktailDocument {
@@ -28,6 +27,7 @@ export interface CocktailDocument {
   readonly slogan: PlainLocalizedText | null;
   readonly description: PlainLocalizedText | null;
   readonly ingredients: PlainLocalizedText;
+  /** The id of its Base spirit (#58), a document of the `baseSpirits` collection: 'vodka', or a random one. */
   readonly baseSpirit: string;
   readonly volumeMl: number;
   readonly priceCents: number;
@@ -75,7 +75,9 @@ export function toCocktail(document: CocktailDocument): Cocktail {
         slogan: optional(document.slogan, LocalizedText.of),
         description: optional(document.description, LocalizedText.of),
         ingredients: LocalizedText.of(document.ingredients),
-        baseSpirit: parseBaseSpirit(document.baseSpirit),
+        // Read as it is kept, never checked against the list of base spirits (#58): a Cocktail stored before the list
+        // was, or saved on a base as it was deleted, still loads. Only a blank one is refused, by the Cocktail.
+        baseSpirit: document.baseSpirit,
         volume: Volume.ofMillilitres(document.volumeMl),
         price: Money.ofCents(document.priceCents),
         accentColour: optional(document.accentColour, parseAccentColour),

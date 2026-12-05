@@ -132,8 +132,9 @@
 <!-- [/#49 special night] -->
 
 <!-- [#12 cocktails] -->
-<!-- The signature cocktails, from the backend (js/main.js, [#41 cocktails]): the heading's count and prices, each
-     chip's count (a chip with none stays hidden) and a card each, in the bar's order. The heading and the filter stay
+<!-- The signature cocktails, from the backend (js/main.js, [#41 cocktails]): the heading's count and prices, a
+     chip for each base spirit a cocktail is on (#58: the bases the Admin keeps, made after «Всички» / «All», each with
+     its count) and a card each, in the bar's order. The heading and the filter stay
      hidden until they arrive (the filter can't work without JS anyway). When the backend can't be reached, and without
      JS, the note says so instead -->
 <!-- (#49 added data-oc-filter-words, around the heading's words about the filter: a Special night's picked cocktails
@@ -147,13 +148,6 @@
     <div class="sig-filter" hidden>
       <div class="chips" role="group" aria-label="By base spirit" data-oc-filter>
         <button type="button" class="chip" data-base="all" aria-pressed="true" hidden>All <small></small></button>
-        <button type="button" class="chip" data-base="vodka" aria-pressed="false" hidden>Vodka <small></small></button>
-        <button type="button" class="chip" data-base="whiskey" aria-pressed="false" hidden>Whiskey <small></small></button>
-        <button type="button" class="chip" data-base="rum" aria-pressed="false" hidden>Rum <small></small></button>
-        <button type="button" class="chip" data-base="tequila" aria-pressed="false" hidden>Tequila <small></small></button>
-        <button type="button" class="chip" data-base="gin" aria-pressed="false" hidden>Gin <small></small></button>
-        <button type="button" class="chip" data-base="cognac" aria-pressed="false" hidden>Cognac <small></small></button>
-        <button type="button" class="chip" data-base="soju" aria-pressed="false" hidden>Soju <small></small></button>
       </div>
     </div>
     <div class="cc-grid four" data-oc-grid></div>

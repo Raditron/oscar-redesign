@@ -91,8 +91,10 @@ belongs to the Photo: with no photo there is none.
 _Avoid_: caption, description (that is the carousel's line), image alt
 
 **Base spirit**:
-The spirit a Cocktail is built on, from a fixed list (vodka, whiskey, rum, tequila, gin, cognac, soju); guests
-filter the cocktails by it.
+The spirit a Cocktail is built on, one of a list the Admin keeps (#58): its name in both languages ("Водка" /
+"Vodka") and its Position. Guests filter the cocktails by it: the menu has a chip for each one a Cocktail is on. Every
+backend starts with seven (vodka, whiskey, rum, tequila, gin, cognac, soju); the Admin renames, reorders and deletes
+them, and adds others. One a Cocktail is on, a Hidden one too, can't be deleted.
 _Avoid_: alcohol, type, category
 
 **Accent colour**:
@@ -110,8 +112,9 @@ The short name a Category or a Cocktail goes by in the site's addresses, the men
 _Avoid_: id (that is its identity, which never changes), key, handle
 
 **Position**:
-Where a Category stands among the Categories of its Section, or a Cocktail among the Cocktails of its kind (the
-Signature ones, or the Classic ones): the bar's chosen order, counted from 1.
+Where a Category stands among the Categories of its Section, a Cocktail among the Cocktails of its kind (the
+Signature ones, or the Classic ones), or a Base spirit among the Base spirits (the order of the menu's chips): the
+bar's chosen order, counted from 1.
 _Avoid_: order, index, rank, sort order
 
 **Hidden**:

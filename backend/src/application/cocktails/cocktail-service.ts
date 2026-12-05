@@ -1,3 +1,5 @@
+import type { BaseSpiritRepository } from '../../domain/base-spirits/base-spirit-repository.ts';
+import { refuseUnknownBaseSpirit } from '../../domain/base-spirits/cocktail-base-rules.ts';
 import { Cocktail, type CocktailDetails } from '../../domain/cocktails/cocktail.ts';
 import { inMenuOrder, shownToGuests } from '../../domain/cocktails/cocktail-lists.ts';
 import type { CocktailRepository } from '../../domain/cocktails/cocktail-repository.ts';
@@ -16,20 +18,26 @@ export interface CocktailInput {
   readonly photo: PhotoUpload | null;
 }
 
-/** What the service is built from: where the Cocktails are kept, the store of their photos, and the Special nights. */
+/**
+ * What the service is built from: where the Cocktails are kept, the store of their photos, the Special nights, and the
+ * Base spirits.
+ */
 export interface CocktailServiceParts {
   readonly cocktails: CocktailRepository;
   readonly photos: PhotoStore;
   /** The Special nights, whose menus may pick a Cocktail: a deleted one is taken off them. */
   readonly nights: SpecialNightRepository;
+  /** The list a Cocktail's base spirit is one of (#58). */
+  readonly baseSpirits: BaseSpiritRepository;
 }
 
 /**
  * The use cases for Cocktails, one method each. A service orchestrates: it loads and saves through the
  * CocktailRepository, keeps and discards photo files through the PhotoStore, and leaves every rule to the domain: the
  * Cocktail refuses what its kind can't be (a Signature cocktail without a photo, a Classic with one, …),
- * cocktail-lists.ts orders them and picks the ones guests see, and "no two share a slug" is asked of the repository
- * here, since it is about all the Cocktails at once.
+ * cocktail-lists.ts orders them and picks the ones guests see, "no two share a slug" is asked of the repository here,
+ * since it is about all the Cocktails at once, and a Cocktail's base spirit is checked against the list the Admin keeps
+ * (refuseUnknownBaseSpirit, #58) as it is added or changed, never as it is read.
  *
  * A photo is a file and a Cocktail is a document, and no one save covers both. So the order is always: keep the new
  * file, save the Cocktail, then discard the file it no longer uses (PhotoFiles, which a Special night's Banner
@@ -42,11 +50,13 @@ export class CocktailService {
   private readonly photos: PhotoFiles;
   /** The Special nights, whose menus may pick a Cocktail: a deleted one is taken off them. */
   private readonly nights: SpecialNightRepository;
+  private readonly baseSpirits: BaseSpiritRepository;
 
-  constructor({ cocktails, photos, nights }: CocktailServiceParts) {
+  constructor({ cocktails, photos, nights, baseSpirits }: CocktailServiceParts) {
     this.cocktails = cocktails;
     this.photos = new PhotoFiles(photos);
     this.nights = nights;
+    this.baseSpirits = baseSpirits;
   }
 
   /** What guests see: the Cocktails that aren't hidden, in the bar's order. */
@@ -61,12 +71,13 @@ export class CocktailService {
 
   /**
    * Adds a Cocktail: a Signature cocktail with its photo, a Classic with none. Throws what the Cocktail refuses,
-   * DuplicateSlugError when another Cocktail has the slug, and UnsupportedPhotoError when the photo isn't a JPEG, PNG
-   * or WebP image.
+   * UnknownBaseSpiritError when its base spirit isn't on the list, DuplicateSlugError when another Cocktail has the
+   * slug, and UnsupportedPhotoError when the photo isn't a JPEG, PNG or WebP image.
    */
   async add({ details, photo }: CocktailInput): Promise<Cocktail> {
     const create = async (kept: Photo | null) => {
       const cocktail = Cocktail.create({ details, photo: kept });
+      await this.refuseUnknownBaseOf(cocktail);
       await this.refuseSlugOfAnother(cocktail);
       await this.cocktails.save(cocktail);
       return cocktail;
@@ -77,14 +88,15 @@ export class CocktailService {
   /**
    * Replaces the Cocktail's details, and its photo when one comes with them; the file of a photo it no longer has then
    * goes (replaced, or let go as it is made a Classic). Throws CocktailNotFoundError when there is no Cocktail with that
-   * id (before the photo is looked at), what the Cocktail refuses, DuplicateSlugError when another has the slug, and
-   * UnsupportedPhotoError.
+   * id (before the photo is looked at), what the Cocktail refuses, UnknownBaseSpiritError, DuplicateSlugError when
+   * another has the slug, and UnsupportedPhotoError.
    */
   async edit({ id, details, photo }: CocktailInput & { readonly id: string }): Promise<Cocktail> {
     const cocktail = await this.found(id);
     const before = cocktail.photo;
     const change = async (kept?: Photo) => {
       cocktail.edit({ details, photo: kept });
+      await this.refuseUnknownBaseOf(cocktail);
       await this.refuseSlugOfAnother(cocktail);
       await this.cocktails.save(cocktail);
     };
@@ -151,6 +163,14 @@ export class CocktailService {
     const cocktail = await this.cocktails.findById(id);
     if (cocktail === undefined) throw new CocktailNotFoundError();
     return cocktail;
+  }
+
+  /**
+   * Its base spirit, one on the list as it is now (deleted meanwhile, in another tab, it isn't). Nothing is saved before
+   * this passes, so a refused Cocktail leaves the stored one as it was.
+   */
+  private async refuseUnknownBaseOf(cocktail: Cocktail): Promise<void> {
+    refuseUnknownBaseSpirit({ baseSpirit: cocktail.baseSpirit, baseSpirits: await this.baseSpirits.findAll() });
   }
 
   /** Nothing is saved before this passes, so a refused Cocktail leaves the stored one as it was. */

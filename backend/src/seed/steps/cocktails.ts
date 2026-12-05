@@ -21,9 +21,10 @@ interface SiteCocktail {
 /**
  * The thirteen signature cocktails as mainmenu/index.html and en/mainmenu/index.html showed them before the backend
  * kept them (#41), in their order: the slug is the card's anchor (#tarator), the base spirit its filter key
- * (data-base), the accent colour its drink colour token (--drink:var(--d-garden) → "garden"), the price in whole
- * euro cents. Every one was in the home page's carousel (index.html and en/index.html), so every one is featured,
- * and its slide gave it its slogan and description, matched to it by name. The slides set the base spirit in bold
+ * (data-base), now the id of one of the seven base spirits every backend starts with (#58), the accent colour its
+ * drink colour token (--drink:var(--d-garden) → "garden"), the price in whole euro cents. Every one was in the home
+ * page's carousel (index.html and en/index.html), so every one is featured, and its slide gave it its slogan and
+ * description, matched to it by name. The slides set the base spirit in bold
  * (<b>водка</b>, …); the description keeps the words, not the markup, since a LocalizedText is plain text. The pages
  * now show the cocktails from the backend.
  */

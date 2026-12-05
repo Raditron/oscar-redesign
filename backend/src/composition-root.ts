@@ -5,6 +5,8 @@ import type { Express } from 'express';
 import type { Db } from 'mongodb';
 import { AdminAuthService } from './application/auth/admin-auth-service.ts';
 import { FailedLoginLimit } from './application/auth/failed-login-limit.ts';
+import { BaseSpiritService } from './application/base-spirits/base-spirit-service.ts';
+import { addStartingBaseSpirits } from './application/base-spirits/starting-base-spirits.ts';
 import { CategoryService } from './application/categories/category-service.ts';
 import { CocktailService } from './application/cocktails/cocktail-service.ts';
 import { EventService } from './application/events/event-service.ts';
@@ -15,6 +17,7 @@ import { VenueSettingsService } from './application/venue-settings/venue-setting
 import type { Config } from './config.ts';
 import { BcryptAdminPassword } from './infrastructure/auth/bcrypt-admin-password.ts';
 import { JwtSessionTokens } from './infrastructure/auth/jwt-session-tokens.ts';
+import { MongoBaseSpiritRepository } from './infrastructure/mongo/mongo-base-spirit-repository.ts';
 import { MongoCategoryRepository } from './infrastructure/mongo/mongo-category-repository.ts';
 import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-repository.ts';
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
@@ -25,6 +28,7 @@ import { MongoVenueSettingsRepository } from './infrastructure/mongo/mongo-venue
 import { VenueSettingsScheduleProvider } from './infrastructure/schedule/venue-settings-schedule-provider.ts';
 import { loginRouter } from './interface/http/auth/login-router.ts';
 import { requireAdmin } from './interface/http/auth/require-admin.ts';
+import { baseSpiritsRouter } from './interface/http/base-spirits/base-spirits-router.ts';
 import { categoriesRouter } from './interface/http/categories/categories-router.ts';
 import { cocktailsRouter } from './interface/http/cocktails/cocktails-router.ts';
 import { eventsRouter } from './interface/http/events/events-router.ts';
@@ -57,6 +61,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const venueSettingsRepository = new MongoVenueSettingsRepository(db);
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
+  const baseSpiritRepository = new MongoBaseSpiritRepository(db);
   // Cocktails' photos are files in the database's `photos` collection, which the photos router below serves. A file it
   // can't remove is logged, like an unexpected error. At most 1120 px wide: twice the 560 CSS pixels the site shows one
   // at, for sharp phone screens.
@@ -74,7 +79,13 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const events = new EventService(eventRepository, scheduleProvider, clock);
   const venueSettings = new VenueSettingsService(venueSettingsRepository);
   const categories = new CategoryService({ categories: categoryRepository, nights: specialNightRepository });
-  const cocktails = new CocktailService({ cocktails: cocktailRepository, photos: cocktailPhotos, nights: specialNightRepository });
+  const cocktails = new CocktailService({
+    cocktails: cocktailRepository,
+    photos: cocktailPhotos,
+    nights: specialNightRepository,
+    baseSpirits: baseSpiritRepository,
+  });
+  const baseSpirits = new BaseSpiritService({ baseSpirits: baseSpiritRepository, cocktails: cocktailRepository });
   const specialNights = new SpecialNightService({
     nights: specialNightRepository,
     banners: bannerPhotos,
@@ -93,6 +104,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       venueSettingsRouter(venueSettings),
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
+      baseSpiritsRouter(baseSpirits),
       specialNightsRouter(specialNights),
       // Either store finds any photo, Banners too: both keep their files in the one collection.
       photosRouter(cocktailPhotos),
@@ -100,4 +112,13 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
     requireAdmin: requireAdmin(adminAuth),
     logger,
   });
+}
+
+/**
+ * What a backend does on its database as it starts, before it serves anyone: the starting Base spirits (#58;
+ * ARCHITECTURE.md, "Base spirits: the API"). Apart from composeApp, which only builds objects, so a test of a database
+ * that is down still composes a backend.
+ */
+export async function prepareDatabase(db: Db): Promise<void> {
+  await addStartingBaseSpirits(new MongoBaseSpiritRepository(db));
 }

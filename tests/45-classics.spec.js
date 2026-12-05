@@ -10,7 +10,7 @@
 // backend's answer on its way to the page (as the backend would answer once the admin had added them), or, where the
 // admin panel does the adding, runs against a backend of its own (the privateBackend fixture, tests/backend.js).
 const path = require('node:path');
-const { test, expect, sharedBackendUrl } = require('./backend');
+const { test, expect } = require('./backend');
 const H = require('./helpers');
 
 const REPO = path.resolve(__dirname, '..');
@@ -42,14 +42,6 @@ const CLASSICS = [
   classic({ slug: 'margarita', name: 'Margarita', ingredients: { bg: 'текила, Куантро, лайм', en: 'tequila, Cointreau, lime' }, baseSpirit: 'tequila', volumeMl: 150, price: 1000 })
 ];
 
-/**
- * The page gets the shared backend's cocktails changed by `change` (the list in, the list the page gets out), as the
- * backend would answer once the admin had changed them so.
- */
-const cocktailsChangedTo = ({ page, change }) => page.route(`${sharedBackendUrl()}/public/cocktails`, async route => {
-  const res = await route.fetch();
-  await route.fulfill({ response: res, json: change(await res.json()) });
-});
 /** The seed's thirteen and the three classics, after them, as the backend lists them. */
 const withClassics = all => [...all, ...CLASSICS];
 
@@ -70,7 +62,7 @@ test.describe('the menu with classic cocktails', () => {
     const menu = H.page(lang, 'menu');
 
     test(`${menu.name}: the classics are rows after the signature cards, each "Name · volume" with its ingredients and price; the heading counts them and gives their prices`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const section = classicsSection({ page, name: T[lang].classics });
@@ -95,7 +87,7 @@ test.describe('the menu with classic cocktails', () => {
     });
 
     test(`${menu.name}: a classic row looks like a spirits row: the name, the grey note, the price on the right`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       // the parts of a row as drawn: name, price and note, each its font, weight, size and colour; and where the price
@@ -122,7 +114,7 @@ test.describe('the menu with classic cocktails', () => {
 
     test(`${menu.name}: the category bar has the classics' chip between the signature cocktails' and the shots', and it leads to them`, async ({ page }) => {
       await page.setViewportSize(H.VIEWPORTS.phone);
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const links = catbar({ page, lang }).getByRole('link');
@@ -140,7 +132,7 @@ test.describe('the menu with classic cocktails', () => {
     });
 
     test(`${menu.name}: the chips count both kinds; a pick filters both sections, and a section it leaves with nothing hides until the pick changes`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const L = { bg: ['Всички 16', 'Водка 3', 'Уиски 2', 'Ром 3', 'Текила 3', 'Джин 3', 'Коняк 1', 'Соджу 1'], en: ['All 16', 'Vodka 3', 'Whiskey 2', 'Rum 3', 'Tequila 3', 'Gin 3', 'Cognac 1', 'Soju 1'] }[lang];
@@ -170,7 +162,7 @@ test.describe('the menu with classic cocktails', () => {
     test(`${menu.name}: a pick no signature cocktail is on hides their heading and cards; the chips stay, over the classics`, async ({ page }) => {
       // Soju Spritz is gone, and a classic on soju is there
       const sojuSour = classic({ slug: 'soju-sour', name: 'Soju Sour', ingredients: { bg: 'соджу, лимон', en: 'soju, lemon' }, baseSpirit: 'soju', volumeMl: 200, price: 800 });
-      await cocktailsChangedTo({ page, change: all => [...all.filter(c => c.slug !== 'soju'), ...CLASSICS, sojuSour] });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: all => [...all.filter(c => c.slug !== 'soju'), ...CLASSICS, sojuSour] });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const sigHeading = { bg: '12 коктейла от 6 до 12 €. Избери по алкохола, който пиеш.', en: '12 cocktails, €6 to €12. Pick by the spirit you drink.' }[lang];
@@ -187,7 +179,7 @@ test.describe('the menu with classic cocktails', () => {
     });
 
     test(`${menu.name}: a link to a signature card hidden by the pick brings back all, both sections`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       await chip({ page, lang, label: { bg: 'Ром', en: 'Rum' }[lang] }).click();
@@ -198,7 +190,7 @@ test.describe('the menu with classic cocktails', () => {
     });
 
     test(`${menu.name}: with the classics on screen, the menu passes the axe scan`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, menu.path);
       await H.waitUntilFilled(page);
       const section = classicsSection({ page, name: T[lang].classics });
@@ -243,7 +235,7 @@ test.describe('the home page', () => {
     const home = H.page(lang, 'home');
 
     test(`${home.name}: shows the signature cocktails only: the carousel, the index and the story's count leave the classics out`, async ({ page }) => {
-      await cocktailsChangedTo({ page, change: withClassics });
+      await H.answerChangedTo({ page, path: '/public/cocktails', change: withClassics });
       await H.openPage(page, home.path);
       await H.waitUntilFilled(page);
       const index = page.getByRole('region', { name: T[lang].index });
@@ -258,7 +250,6 @@ test.describe('the home page', () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The admin panel's Cocktails section. Every test changes content, so each runs against a backend of its own.
 
-const ADMIN = '/admin/';
 /** A photo to upload: the site's own hero glass, a WebP of 560 × 566 on black. */
 const PHOTO = path.join(REPO, 'assets', 'img', 'cocktails', 'blue.webp');
 // the seed's thirteen, in the bar's order
@@ -271,14 +262,6 @@ const signatureList = page => section(page).getByRole('list', { name: /^Авто
 const classicList = page => section(page).getByRole('list', { name: /^Класически/ });
 const said = ({ page, text }) => section(page).getByRole('status').filter({ hasText: text });
 const kind = ({ page, name }) => form(page).getByRole('radio', { name, exact: true });
-
-/** Sign in to the panel on `backend`'s data and open its Cocktails section. */
-async function openCocktails({ page, backend }) {
-  await H.openPage(page, ADMIN, { backend: backend.url });
-  await H.signIn({ page, password: backend.password });
-  await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: 'Коктейли', exact: true }).click();
-  await expect(signatureList(page).getByRole('listitem')).not.toHaveCount(0);
-}
 
 /** Open the cocktail called `name` in the form, to change it. */
 async function edit({ page, name }) {
@@ -304,7 +287,7 @@ const BOTH_KINDS = ['Име', 'Адрес в менюто', 'Съставки н
 
 test.describe('the admin panel: Cocktails, signature and classic', () => {
   test('an admin adds a classic cocktail with no photo; it is a row of the classics on the menu, in both languages, and the chips count it', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     const f = form(page);
     await expect(kind({ page, name: 'Авторски' }), 'a new one is signature to begin with').toBeChecked();
     await kind({ page, name: 'Класически' }).check();
@@ -349,7 +332,7 @@ test.describe('the admin panel: Cocktails, signature and classic', () => {
   });
 
   test('a new signature cocktail can\'t be saved without a photo: the panel says so under the photo, and adds nothing; a signature cocktail\'s photo is never removed', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     const f = form(page);
     await f.getByLabel('Име').fill('Negroni Bianco');
     await f.getByLabel('Слоган на български').fill('Горчиво, но бяло.');
@@ -372,7 +355,7 @@ test.describe('the admin panel: Cocktails, signature and classic', () => {
   });
 
   test('when the backend finds a signature cocktail without a photo, the panel says so under the photo', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Tarator' });
     // meanwhile, from another tab, Tarator is made classic, and its photo goes
     const { id, photo, ...tarator } = await storedOne({ backend: privateBackend, slug: 'tarator' });
@@ -393,7 +376,7 @@ test.describe('the admin panel: Cocktails, signature and classic', () => {
   test('each list has its own order: the arrows and a place typed move a classic among the classics only', async ({ page, privateBackend }) => {
     await addClassic({ backend: privateBackend, cocktail: CLASSICS[0], position: 1 });
     await addClassic({ backend: privateBackend, cocktail: CLASSICS[1], position: 2 });
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await expect(classicList(page).getByRole('listitem')).toHaveCount(2);
     // the first of each list can't go up, the last can't go down
     await expect(classicList(page).getByRole('listitem').first().getByRole('button', { name: /^По-нагоре/ })).toBeDisabled();
@@ -427,7 +410,7 @@ test.describe('the admin panel: Cocktails, signature and classic', () => {
 
   test('a classic made signature needs a photo first; with it, one Save makes it a card on the menu, last of the signature ones', async ({ page, privateBackend }) => {
     await addClassic({ backend: privateBackend, cocktail: CLASSICS[0], position: 1 });
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Negroni' });
     const f = form(page);
     await expect(kind({ page, name: 'Класически' })).toBeChecked();
@@ -463,7 +446,7 @@ test.describe('the admin panel: Cocktails, signature and classic', () => {
   });
 
   test('a signature cocktail made classic: the panel asks first, as its photo goes; then it is a row of the classics, and off the carousel', async ({ page, privateBackend }) => {
-    await openCocktails({ page, backend: privateBackend });
+    await H.openCocktails({ page, backend: privateBackend });
     await edit({ page, name: 'Tarator' });
     await kind({ page, name: 'Класически' }).check();
     await expect(form(page).getByLabel('Снимка', { exact: true })).toBeHidden();
