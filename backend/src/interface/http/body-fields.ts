@@ -3,6 +3,7 @@
 // panel shows next to the field when it is missing or is not the kind of value it wants. What the domain refuses (a
 // phone without its country code, a slug with capitals) is the domain's own message, put on the same field.
 import { z } from 'zod';
+import { SectionSlug } from '../../domain/sections/section-slug.ts';
 import { DomainError } from '../../domain/shared/domain-error.ts';
 import { LocalizedText } from '../../domain/shared/localized-text.ts';
 import { Money } from '../../domain/shared/money.ts';
@@ -65,8 +66,14 @@ export const localizedText = (noun: string) =>
 /** Whole euro cents, never negative: 1500 for 15 €. */
 export const money = (message: string) => z.number({ error: message }).transform(viaDomain(Money.ofCents));
 
+/** What the admin panel shows next to a slug that is missing or isn't text. */
+const SLUG_MESSAGE = 'Enter the slug: lower-case letters and digits, with single hyphens between them.';
+
 /** A Slug of a Category or a Cocktail. */
-export const slug = parsedText('Enter the slug: lower-case letters and digits, with single hyphens between them.', Slug.parse);
+export const slug = parsedText(SLUG_MESSAGE, Slug.parse);
+
+/** A Section's slug: a Slug the menu page doesn't use for a part of its own (SectionSlug). */
+export const sectionSlug = parsedText(SLUG_MESSAGE, SectionSlug.parse);
 
 /** A Position, from 1. */
 export const position = z.number({ error: 'Enter the position as a whole number from 1.' }).transform(viaDomain(Position.of));

@@ -31,7 +31,9 @@ export class LocalizedText {
   readonly bg: string;
   readonly en: string;
 
-  private constructor(bg: string, en: string) {
+  // Protected, not public: `of` is the one way in, and a Section's description (SectionDescription), which checks one
+  // thing more.
+  protected constructor(bg: string, en: string) {
     this.bg = bg;
     this.en = en;
   }

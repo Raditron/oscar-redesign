@@ -11,6 +11,7 @@ import { addCategory, categoryAt, newItem } from '../support/categories.ts';
 import { addCocktail, classicAt, cocktailAt, editCocktail, asSent as cocktailAsSent } from '../support/cocktails.ts';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
+import { addSection, NUTS, STARTING_SECTIONS } from '../support/sections.ts';
 import {
   addRegularMenu,
   addSpecialNight,
@@ -35,20 +36,34 @@ const HALLOWEEN_WITH_THE_REGULAR_MENU = { ...HALLOWEEN, showsRegularMenu: true }
 /** A thing guests read by its slug. */
 type Slugged = { readonly slug: string };
 
+/** What GET /public/categories answers (#60): the Sections, each with its Categories, and the old keys by Section id. */
+type CategoriesGuestsSee = Record<'shots' | 'sets' | 'spirits', Slugged[]> & {
+  sections: (Slugged & { id: string; categories: Slugged[] })[];
+};
+
 /** The regular menu as guests read it with no night on: GET /public/cocktails and GET /public/categories, as they answer. */
 async function regularMenuGuestsSee(api: TestApi) {
   const [cocktails, categories] = await Promise.all([api.get('/public/cocktails'), api.get('/public/categories')]);
   return { cocktails: cocktails.body, categories: categories.body };
 }
 
-/** That menu less the Cocktails and the Categories with the slugs given. */
-function without({ cocktails, categories }: { cocktails: Slugged[]; categories: Record<string, Slugged[]> }, ...slugs: string[]) {
+/** That menu less the Cocktails and the Categories with the slugs given: out of every Section, and out of the old keys. */
+function without({ cocktails, categories }: { cocktails: Slugged[]; categories: CategoriesGuestsSee }, ...slugs: string[]) {
   const kept = (one: Slugged) => !slugs.includes(one.slug);
   return {
     cocktails: cocktails.filter(kept),
-    categories: Object.fromEntries(Object.entries(categories).map(([section, list]) => [section, list.filter(kept)])),
+    categories: {
+      shots: categories.shots.filter(kept),
+      sets: categories.sets.filter(kept),
+      spirits: categories.spirits.filter(kept),
+      sections: categories.sections.map((section) => ({ ...section, categories: section.categories.filter(kept) })),
+    },
   };
 }
+
+/** Each Section's id, with the slugs of its Categories. */
+const sectionSlugs = (categories: CategoriesGuestsSee) =>
+  categories.sections.map((section) => [section.id, section.categories.map((category) => category.slug)]);
 
 describe('the switch in the admin panel', () => {
   it('is saved with a new night, and answered and listed with it', async () => {
@@ -144,11 +159,30 @@ describe('the night guests see, GET /public/special-night', () => {
 
     expect(menu.regular).toEqual(without(regular, 'tarator', 'negroni', 'whisky'));
     expect(menu.regular.cocktails.map((c: Slugged) => c.slug)).toEqual(['blue', 'daiquiri']);
-    expect(menu.regular.categories).toEqual({ shots: [expect.objectContaining({ slug: 'classics' })], sets: [], spirits: [expect.objectContaining({ slug: 'gin' })] });
+    expect(sectionSlugs(menu.regular.categories)).toEqual([['shots', ['classics']], ['sets', []], ['spirits', ['gin']]]);
+    expect(menu.regular.categories).toMatchObject({ shots: [{ slug: 'classics' }], sets: [], spirits: [{ slug: 'gin' }] });
     // a picked Cocktail shows once, in the night's own part, at its Night price
     expect(menu.signatureCocktails.map((c: Slugged & { price: number }) => [c.slug, c.price])).toEqual([['tarator', 800]]);
     expect(menu.classicCocktails.map((c: Slugged) => c.slug)).toEqual(['negroni']);
     expect(menu.categories.map((c: Slugged) => c.slug)).toEqual(['whisky']);
+  });
+
+  it('carries every Section in the words of GET /public/categories, one an Admin added too, less the Categories the night picks (#60)', async () => {
+    const api = await createTestBackend();
+    const { scotch } = await addRegularMenu(api);
+    const nuts = await addSection(api, NUTS);
+    await addCategory(api, categoryAt(nuts.id, 'cashews', 1));
+    await addCategory(api, categoryAt(nuts.id, 'almonds', 2));
+    const night = await addSpecialNight(api, HALLOWEEN_WITH_THE_REGULAR_MENU);
+    const picked = await addSpecialNight(api, { ...HALLOWEEN_WITH_THE_REGULAR_MENU, menu: { ownGroups: [], picks: [categoryPick(scotch.id)] } });
+    const regular = await regularMenuGuestsSee(api);
+    expectStatus(await switchOn(api, night.id), 204);
+
+    expect((await nightGuestsSee(api)).menu.regular).toEqual(regular);
+    expect(sectionSlugs(regular.categories)).toEqual([['shots', []], ['sets', []], ['spirits', ['whisky']], [nuts.id, ['cashews', 'almonds']]]);
+
+    expectStatus(await switchOn(api, picked.id), 204);
+    expect(sectionSlugs((await nightGuestsSee(api)).menu.regular.categories)).toEqual([['shots', []], ['sets', []], ['spirits', []], [nuts.id, ['cashews', 'almonds']]]);
   });
 
   it('leaves out what is hidden there, as the regular menu does', async () => {
@@ -199,7 +233,8 @@ describe('switching on, with the regular menu as the night’s whole menu', () =
     const night = await addSpecialNight(api, HALLOWEEN_WITH_THE_REGULAR_MENU);
 
     expectStatus(await switchOn(api, night.id), 204);
-    expect((await nightGuestsSee(api)).menu.regular).toEqual({ cocktails: [], categories: { shots: [], sets: [], spirits: [] } });
+    const sections = STARTING_SECTIONS.map(({ position: _position, ...section }) => ({ ...section, categories: [] }));
+    expect((await nightGuestsSee(api)).menu.regular).toEqual({ cocktails: [], categories: { shots: [], sets: [], spirits: [], sections } });
   });
 
   it('the night that is On may be saved with the switch alone, sent or kept, but not with neither: 409, in words that name the switch', async () => {

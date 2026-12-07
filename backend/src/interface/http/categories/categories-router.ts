@@ -15,7 +15,7 @@ export function categoriesRouter(categories: CategoryService): Router {
   const router = Router();
 
   router.get('/public/categories', async (_request, response) => {
-    response.json(publicCategoriesJson(await categories.bySectionForGuests()));
+    response.json(publicCategoriesJson(await categories.inSectionsForGuests()));
   });
 
   router.get('/admin/categories', async (_request, response) => {

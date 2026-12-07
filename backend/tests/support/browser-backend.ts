@@ -40,7 +40,8 @@ const mongo = await MongoMemoryServer.create({ instance: { dbPath: values['db-pa
 running.push(() => mongo.stop({ doCleanup: true, force: true }));
 const client = await new MongoClient(mongo.getUri()).connect();
 running.push(() => client.close());
-// As main.ts starts: the database prepared first (the starting Base spirits, #58), then the backend composed on it.
+// As main.ts starts: the database prepared first (the starting Base spirits, #58, and Sections, #60), then the backend
+// composed on it.
 await prepareDatabase(client.db('oscar'));
 const app = composeApp({
   // The suite's pages come from its static server on localhost, another origin than this one: allowed, as in

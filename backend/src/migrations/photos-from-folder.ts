@@ -9,6 +9,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MongoServerError, type Collection, type Db } from 'mongodb';
 import { isPhotoFileName } from '../domain/shared/photo.ts';
+import { DUPLICATE_KEY } from '../infrastructure/mongo/duplicate-key.ts';
 import { PHOTOS_COLLECTION, toPhotoFileDocument, type PhotoFileDocument } from '../infrastructure/mongo/photo-file-document.ts';
 import { contentTypeOf } from '../infrastructure/photos/ready-for-the-site.ts';
 
@@ -35,9 +36,6 @@ export interface MigrationReport {
   /** Photos in the collection that nothing points at: safe to remove by hand. */
   readonly unused: readonly string[];
 }
-
-/** MongoDB's code for a write refused because a document with that `_id` is already there. */
-const DUPLICATE_KEY = 11000;
 
 /**
  * Imports every photo of `folder` into the `photos` collection of `db`, under the same name, then checks the

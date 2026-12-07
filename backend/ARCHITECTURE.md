@@ -117,6 +117,29 @@ panel couldn't add or save any cocktail («Основа» reads `GET /admin/base
 so it offers no base), and the switch box would do nothing (ticked and saved, it is gone on the next load). Any later
 change that needs a new backend read goes out the same way.
 
+### Deploying #60 (Sections an Admin keeps, #61): the backend first
+
+The menu's Sections come from the backend (#61): `GET /public/categories` gains `sections`, and the admin panel keeps
+them under `/admin/sections`. The new menu page (#63) and admin panel (#62) read them; a backend from before #61 has
+none. So #60 goes out in this order, as #57 did:
+
+1. **Push `main`.** Northflank builds and starts the backend. As it starts, it adds the three Sections the bar starts
+   with to the database, which has none yet (`shots`, `sets`, `spirits`, the ids its Categories already name:
+   "Sections: the API" below). Nothing else is migrated.
+2. **Check it.** `GET <address>/public/categories` answers `shots`, `sets` and `spirits` as before, and a `sections`
+   list of three: Шотове / Shots, Сетове / Sets, Спиртни напитки / Spirits, each with its categories. If it doesn't,
+   stop: don't upload the site.
+3. **Then package the site and upload it by FTP** (the repo's README, "Hand-off").
+
+Why in that order: the site and admin panel as they were work on the new backend. The old menu page reads only
+`shots`, `sets` and `spirits`, which keep their shape (the Categories of the Section with that id; empty once it is
+gone), and never reads `sections`; the night's `menu.regular.categories` is written by the same code. The old admin
+panel sends a Category's `section` as one of the three ids, which the backend has; a wrong one is still 400 on
+`section`. The other way round fails: the new menu page on the old backend has no `sections` to draw, and the new
+admin panel can't load or save a Section (`/admin/sections` answers 404). While the old site is up, a Category in a
+Section an Admin added shows in no part of the old menu page, and the old panel doesn't list it. Once the new site is
+up, the old keys can go, in a later change.
+
 ## The layers
 
 ```
@@ -141,7 +164,7 @@ touching them. `tests/architecture/dependencies.test.ts` reads every import in t
 import would otherwise compile and run without anyone noticing. What a test of imports can't see is a global; the
 domain uses two, both part of every JavaScript runtime rather than of Node or a library: `Intl`, to read an instant on
 Sofia's clock and to order the Special nights by their Bulgarian titles, and `crypto.randomUUID()`, to give a new
-Event, Category, MenuItem, Cocktail, Base spirit, Special night or Own group its id.
+Event, Category, MenuItem, Cocktail, Base spirit, Section, Special night or Own group its id.
 
 | Layer              | What it holds                                                                                                                                                                                           | May import                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -198,7 +221,7 @@ The folders today:
 src/
   main.ts                      the process: the real env config, real database (prepared first), system clock, listen
   composition-root.ts          composeApp(): builds every object, by hand; prepareDatabase(): what the database needs
-                               before a backend serves it (the starting Base spirits, #58)
+                               before a backend serves it (the starting Base spirits, #58, and Sections, #60)
   config.ts                    environment variables → a checked Config
   domain/
     shared/bar-time-zone.ts    BAR_TIME_ZONE: the bar keeps Sofia time
@@ -216,6 +239,8 @@ src/
     shared/position.ts        Position: a whole number from 1, the bar's chosen order
     shared/by-id.ts           byId(): the order that settles what a list leaves equal (the same on every load), for
                               Categories and Cocktails; event-lists.ts keeps its own copy, since Events stay as they were
+    shared/list-order.ts      inListOrder(): a list the Admin keeps in order (the Base spirits, the Sections), by
+                              position, then by id
     shared/duplicate-slug-error.ts   DuplicateSlugError, and the rule "no two share a slug"
     shared/repeated-id-error.ts      RepeatedIdError, and the rule "each id once in its list" (refuseRepeatedIds), which a
                               Category's MenuItems, a Special night's Own groups and theirs are held to, each with an
@@ -224,13 +249,21 @@ src/
                               night's Banner), and isPhotoFileName(), the rule for that name
     venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
                               (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
-    categories/               Category with its MenuItems inside, Section, category-lists.ts, its repository interface
+    categories/               Category with its MenuItems inside, category-lists.ts (the admin list's order, and the
+                              Categories in their Sections, #60), its repository interface
     cocktails/                Cocktail (Signature or Classic), its parts (Volume, AccentColour), cocktail-lists.ts,
                               its repository interface
     base-spirits/             BaseSpirit (#58: the list the Admin keeps, which a Cocktail's base spirit is one of),
-                              base-spirit-lists.ts (the list's order), starting-list.ts (the seven every backend starts
-                              with), cocktail-base-rules.ts (the rules between it and the Cocktails: a Cocktail is on
-                              one of the list; one a Cocktail is on isn't deleted), its repository interface
+                              starting-list.ts (the seven every backend starts with), cocktail-base-rules.ts (the rules
+                              between it and the Cocktails: a Cocktail is on one of the list; one a Cocktail is on isn't
+                              deleted), its repository interface; the list's order is shared/list-order.ts
+    sections/                 Section (#60: a part of the menu, from the list the Admin keeps, which a Category is in),
+                              its parts (SectionSlug: a Slug that isn't one of the menu page's own ids, which
+                              reserved-page-ids.ts lists; SectionDescription: a LocalizedText of at most 300 characters
+                              in each language; look.ts: List or Accordion), starting-list.ts (the three every backend
+                              starts with), category-section-rules.ts (the rules between it and the Categories: a
+                              Category is in one of the list; one that holds a Category isn't deleted), its repository
+                              interface; the list's order is shared/list-order.ts
     special-nights/           SpecialNight with its Banner (#47), special-night-menu.ts (its menu, #48: the
                               SpecialNightMenu, its Own groups and Picks, PickRef (which Cocktail or Category a Pick is
                               of: its kind and id), and their rules), guest-menu.ts (the Guest menu: the menu as guests
@@ -251,10 +284,11 @@ src/
                                services share, each with its own PhotoStore
     events/event-service.ts    the use cases for Events
     events/event-errors.ts     what they refuse: an unknown id
-    venue-settings/, categories/, cocktails/, base-spirits/, special-nights/
+    venue-settings/, categories/, cocktails/, base-spirits/, sections/, special-nights/
                                each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
     base-spirits/starting-base-spirits.ts  addStartingBaseSpirits: the starting list added to a database that has none
                                (#58), as a backend starts
+    sections/starting-sections.ts  addStartingSections: the same for the three starting Sections (#60)
     special-nights/drop-picks.ts  dropFromEveryNight: a deleted Cocktail or Category taken off every night that picked
                                it, which the Cocktails' and the Categories' deletes share (#48); every night is tried
                                even when one can't be saved, and a delete of something gone already runs it too
@@ -269,13 +303,16 @@ src/
     mongo/mongo-event-repository.ts             EventRepository on MongoDB's `events` collection
     mongo/event-document.ts                     an Event's document, and the mapper both ways
     mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts,
-    mongo/mongo-base-spirit-repository.ts, mongo-special-night-repository.ts
-                                                the other five repositories, each with its document mapper
+    mongo/mongo-base-spirit-repository.ts, mongo-section-repository.ts, mongo-special-night-repository.ts
+                                                the other six repositories, each with its document mapper
                                                 (venue-settings-document.ts, category-document.ts, cocktail-document.ts,
-                                                base-spirit-document.ts, special-night-document.ts); the Special
-                                                nights' keeps the On pointer (#49) too, the one document of
-                                                `specialNightOn`; the Base spirits' (#58, `baseSpirits`) adds one only
-                                                when its id isn't there (addIfAbsent), for backends starting at once
+                                                base-spirit-document.ts, section-document.ts,
+                                                special-night-document.ts); the Special nights' keeps the On pointer
+                                                (#49) too, the one document of `specialNightOn`; the Base spirits' (#58,
+                                                `baseSpirits`) and the Sections' (#60, `sections`) add one only when its
+                                                id isn't there (addIfAbsent), for backends starting at once
+    mongo/duplicate-key.ts                      DUPLICATE_KEY: MongoDB's code for a key that is taken, which those two
+                                                and the photo move (migrations/) ask
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
                                                 Special night's)
     mongo/mongo-photo-store.ts                  PhotoStore on MongoDB's `photos` collection, each store at most as wide
@@ -308,7 +345,7 @@ src/
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
     body-fields.ts             what request bodies are built from, viaDomain(): a domain refusal as a field's problem,
                                and eachIdOnce(): a list's id given twice, refused by the domain's rule, on that id
-    venue-settings/, categories/, cocktails/, base-spirits/, special-nights/
+    venue-settings/, categories/, cocktails/, base-spirits/, sections/, special-nights/
                                each: its body (zod → domain values), its JSON answers and its router
     photos/photo-upload.ts     readPhotoUpload(), readDetailsUpload(): the form uploads with a photo, read by multer;
                                readJsonOrUpload(): a body that comes as JSON or, with a photo, as a form upload
@@ -342,7 +379,8 @@ tests/
   config/                      the environment, and starting the process
   scripts/                     the scripts, run as processes
   migrations/                  the photo migration, on a composed backend's database; the starting Base spirits a
-                               database from before #58 gets as a backend starts on it
+                               database from before #58 gets as a backend starts on it, and the starting Sections one
+                               from before #60 gets
   seed/                        the seed, called as a program calls it
   architecture/                the imports between the layers
   support/                     the test harness
@@ -544,7 +582,8 @@ The four arguments are what differs between a real run and a test, so they come 
 What the database needs before a backend serves it is a step of its own, `prepareDatabase(db)`, also in
 `src/composition-root.ts`: `main.ts` awaits it before `composeApp` and `listen`, and so do the test harnesses (a test
 backend given `databaseDown: true`, a database that can't be reached, skips it). Today it adds the seven
-starting Base spirits to a database that has none (#58, see "Base spirits: the API" below). It is apart from
+starting Base spirits to a database that has none (#58, see "Base spirits: the API" below), then the three starting
+Sections to a database that has none (#60, "Sections: the API"). It is apart from
 `composeApp`, which only builds objects and stays synchronous: a test of a database that is down composes a backend
 all the same, standing for one that started before it went down. A step that fails stops the start, as a database
 that can't be reached does: the deploy fails, not a guest.
@@ -636,10 +675,10 @@ none as a missing key, null where there is no value.
 | #36   | `GET /public/venue-settings`   | none               | 200 VenueSettings; 404 `VENUE_SETTINGS_NOT_FOUND` until first saved                            |
 | #36   | `GET /admin/venue-settings`    | none               | the same                                                                                       |
 | #36   | `PUT /admin/venue-settings`    | VenueSettings      | 200 as saved (the first save creates them, every later one replaces them whole); 400           |
-| #37   | `GET /public/categories`       | none               | 200 `{ shots, sets, spirits }`, each a list of public Categories, always all three             |
+| #37   | `GET /public/categories`       | none               | 200 `{ shots, sets, spirits, sections }` (#60): `sections` every Section in order, each with its public Categories; the old keys each a list of public Categories, always all three ("Sections: the API" below) |
 | #37   | `GET /admin/categories`        | none               | 200 `[admin Category]`, every one, hidden items included                                       |
-| #37   | `POST /admin/categories`       | Category           | 201 the admin Category; 400; 409 `DUPLICATE_SLUG`                                              |
-| #37   | `PUT /admin/categories/:id`    | Category           | 200 the admin Category as it now is; 400; 404 `CATEGORY_NOT_FOUND`; 409 `DUPLICATE_SLUG`       |
+| #37   | `POST /admin/categories`       | Category           | 201 the admin Category; 400 (on `section` too, #60, for one the list doesn't have); 409 `DUPLICATE_SLUG` |
+| #37   | `PUT /admin/categories/:id`    | Category           | 200 the admin Category as it now is; 400 (`section` as `POST`); 404 `CATEGORY_NOT_FOUND`; 409 `DUPLICATE_SLUG` |
 | #37   | `DELETE /admin/categories/:id` | none               | 204, no body, and it is off every Special night (#48); 404 `CATEGORY_NOT_FOUND`, once it is off them all the same; 500 when a night couldn't be saved without it |
 | #38   | `GET /public/cocktails`        | none               | 200 `[public Cocktail]`: the ones not hidden, the Signature ones first                         |
 | #38   | `GET /admin/cocktails`         | none               | 200 `[admin Cocktail]`, hidden ones included, the Signature ones first                         |
@@ -666,7 +705,7 @@ VenueSettings  { weeklySchedule: { monday … sunday: { opensAt: "18:00", closes
                              address: { bg, en }, mapsUrl: "https://www.google.com/maps/dir/?api=1&destination=…",
                              instagramHandle: "oscarclub_official", facebookUrl: "https://www.facebook.com/OscarClub.sf" } }
 
-Category (sent)     { slug, section: "shots" | "sets" | "spirits", name: { bg, en },
+Category (sent)     { slug, section: the id of a Section on the list (#60; "shots", "sets", "spirits" to start), name: { bg, en },
                       servingSize: { bg: "0,5 l", en: "0.5 l" } | null, position: 1…,
                       items: [{ id: string | null, name: { bg, en }, note: { bg, en } | null,
                                 price: cents | null, hidden: boolean }] }
@@ -688,7 +727,8 @@ A photo's `path` is from the backend's own root: the site puts the backend's add
 a path, not a full address, because behind a host's proxy the backend can't be sure of its own. `width` and `height`
 are the file's, for the `<img>`, so the page keeps the photo's space before the file arrives.
 
-- **Order.** Categories: each Section's by position. Cocktails: the Signature ones by position, then the Classic ones
+- **Order.** Categories: each Section's by position; in the admin list, by their Sections' order first, and one in a
+  Section that is gone last (#60). Cocktails: the Signature ones by position, then the Classic ones
   by theirs; each kind counts its positions on its own, so a Signature cocktail and a Classic may both be 1 (#45).
   Items: the order sent. Where positions are equal, by id, as an Event's list is: an order that means nothing, but is
   the same on every load.
@@ -829,6 +869,87 @@ restart). Two backends starting at once on an empty collection (Northflank start
 runs) both add them: each is added only when its id isn't there (`addIfAbsent`, an upsert), so they end up there once.
 The seed leaves them out ("The seed" below).
 
+## Sections: the API (#60)
+
+A Section (see the glossary) is a part of the menu that holds Categories. Until #60 there were three, fixed in code
+(`SECTIONS` in the domain, the admin panel's «Раздел» list, the menu page's `#shots` / `#spirits` HTML); now they are
+a list the Admin keeps, built through every layer as Base spirits are: `Section` (`domain/sections/`), its
+repository on MongoDB's `sections` collection, `SectionService` and `sectionsRouter` (#61). A Section is its id, its
+Slug, its name and optional description in both languages, its Look and its Position. A Category names its Section by
+id (`section` in its JSON, unchanged by #60). The admin panel keeps the list at the top of «Категории» (#62); the menu
+page draws one part per Section, after the cocktails (#63).
+
+| Route                          | Request body | Answer                                                                                                     |
+| ------------------------------ | ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `GET /admin/sections`          | none         | 200 `[admin Section]`, in order                                                                            |
+| `POST /admin/sections`         | Section      | 201 the admin Section, with a new UUID; 400; 409 `DUPLICATE_SLUG`                                          |
+| `PUT /admin/sections/:id`      | Section      | 200 the admin Section as it now is; 400; 404 `SECTION_NOT_FOUND`; 409 `DUPLICATE_SLUG`                     |
+| `DELETE /admin/sections/:id`   | none         | 204, no body; 404 `SECTION_NOT_FOUND`; 409 `SECTION_IN_USE` while it holds a Category                      |
+
+Guests read the Sections in `GET /public/categories` (no `/public/sections`: one read gives the page the Sections and
+their Categories at once):
+
+```
+Section (sent)          { slug, name: { bg, en }, description: { bg, en } | null, look: "list" | "accordion", position: 1… }
+admin Section           { id, slug, name, description, look, position }
+public Section          { id, slug, look, name, description, categories: [public Category] }
+GET /public/categories  { shots: [public Category], sets: […], spirits: […], sections: [public Section] }
+```
+
+- **Order:** by position, then by id where positions are equal. Moving one is a `PUT` of each one whose position
+  changes. Within a Section, its Categories by position, as before.
+- **`sections` has every Section**, one with no Category too: the site hides one with nothing to show. A Category whose
+  Section is gone (saved into it at the instant it was deleted) is left out of every Section and every old key, so the
+  menu still reads; the admin list shows it last. It is not checked as it is read, as a Cocktail's base isn't.
+- **The old keys** (`shots`, `sets`, `spirits`) are kept for the site from before #60, which stays up until the new one
+  is uploaded ("Deploying #60" above): each is the Categories of the Section with that **id**, whatever its slug or
+  name now, and empty once it is deleted. A Category in a Section an Admin added is in none of them. The night's
+  `menu.regular.categories` is written by the same code (`publicCategoriesJson`), so it has both too. Removing the old
+  keys is a later change, once the new site is up.
+- **Ids never change**, and the three every backend starts with keep the ids every Category stored before #60 names
+  (`shots`, `sets`, `spirits`), which are their slugs too, so `/mainmenu/#shots` and `#spirits` keep landing. One an
+  Admin adds gets a random UUID.
+- **A slug** is a SectionSlug: a Slug that is never one of the menu page's own ids or prefixes
+  (`domain/sections/reserved-page-ids.ts`, mirrored by hand in a comment in `js/main.js`), and unique among Sections
+  (409 `DUPLICATE_SLUG`). There is no rule between a Section's slug and a Category's or a Cocktail's (see #60): the
+  Section `shots` holds the Category `shots`. The page gives the Section its slug as its id, and a Category or
+  Cocktail with the same one falls back to another (`OC.freeId`). A slug can be changed; old links to it then stop
+  landing. A stored Section is checked as it is read, as every document is, and a backend reads every Section as it
+  starts (`addStartingSections`), so **before you add a reserved id or prefix, check that no stored Section has a slug
+  it would take**: otherwise the backend that brings the new id won't start (and a backend already up answers 500 to
+  every read that loads the Sections).
+- **A description** is a SectionDescription: both languages or neither (`null`), each at most 300 characters once the
+  spaces at either end are taken off (counted as a browser's `maxlength` counts them).
+- **A look** is `list` or `accordion`.
+- **Which field a 400 names**, for the admin panel to put each message next to its input (each detail is
+  `{ field, message }`; one request can have several):
+
+  | Field                              | When                                                                                       |
+  | ---------------------------------- | ------------------------------------------------------------------------------------------ |
+  | `slug`                             | missing or not text; not a Slug (capitals, Cyrillic, …); one of the page's own ids or prefixes |
+  | `name`                             | missing, or not `{ bg, en }`                                                               |
+  | `name.bg`, `name.en`               | that language missing or blank                                                             |
+  | `description`                      | missing (`null` is how to send none), or neither `{ bg, en }` nor `null`; longer than 300 characters in either language (the message names which) |
+  | `description.bg`, `description.en` | that language missing or blank: a description in one language only is refused here         |
+  | `look`                             | missing, or neither `list` nor `accordion`                                                 |
+  | `position`                         | missing, not a whole number, or below 1                                                    |
+- **A Category is in a Section on the list:** its add and its edit are refused when its `section` isn't, 400
+  `VALIDATION_FAILED` with a detail on `section`, as before #60 (the service asks the list; the schema only refuses a
+  blank one).
+- **One that holds a Category can't be deleted**, a Category with every item Hidden too: 409 `SECTION_IN_USE`, whose
+  message names the Categories (in English; the admin panel names them in its own words). An empty one can be deleted,
+  a starting one too. The check and the delete are two steps, so a Category saved into a Section at the instant it is
+  deleted could keep it: with one shared password and a handful of edits a month that is accepted. The Category still
+  loads, is left off the menu (above), and its next save asks for a Section on the list.
+
+**The starting list.** Every backend, as it starts (`prepareDatabase`), adds the three the menu always had to a
+database that holds no Section (`addStartingSections`): `shots` «Шотове» / "Shots" (List), `sets` «Сетове» / "Sets"
+(List), `spirits` «Спиртни напитки» / "Spirits" (Accordion, described «Уиски, джин, вино, бира. Мерим по 50 ml,
+текилата по 25.» / "Whisky, gin, wine, beer. We pour 50 ml, tequila 25."), at positions 1 to 3. As for Base spirits it
+is "when none", not "each one missing", so a Section an Admin deleted stays gone; an Admin who deletes all three gets
+them back on the next start (accepted); and two backends starting at once add each once (`addIfAbsent`). The seed
+leaves them out ("The seed" below).
+
 ## Special nights: the API (#47, #48, #49, #50, #59)
 
 A Special night (see the glossary) is a themed night the bar runs: a title, an optional short text, a Banner and a
@@ -872,7 +993,7 @@ guest Special night (#49)  { title, shortText, banner (as above),
                                      classicCocktails: [public Cocktail, the same],
                                      categories: [public Category],
                                      regular: null | { cocktails: [public Cocktail],
-                                                       categories: { shots, sets, spirits } } } }
+                                                       categories: { shots, sets, spirits, sections } } } }
                              the Guest menu (below): only what guests see, each part in the Admin's order;
                              `regular` (#59) null while the night doesn't show the regular menu, else that menu as
                              GET /public/cocktails and GET /public/categories answer it now, less what the night picks
@@ -929,7 +1050,7 @@ guest Special night (#49)  { title, shortText, banner (as above),
   - *A lost update.* A night an Admin saves between the drop's load of it and its save of it loses that save: the
     night is saved whole, as loaded, less the Pick. And a night saved at the very moment of the delete may still name
     the thing, as above. Both need the delete and that night's save at once, and show on reload.
-- **The Guest menu** (the glossary's word) is computed in the domain, by `guestMenuOf({ night, cocktails, categories })`
+- **The Guest menu** (the glossary's word) is computed in the domain, by `guestMenuOf({ night, cocktails, categories, sections })`
   (`domain/special-nights/guest-menu.ts`), given the night and the regular menu as it is now, every Cocktail and
   Category, hidden ones included: its Own groups with only their shown MenuItems (by the Category's own rule,
   `itemsShownToGuests`, which `category.ts` exports; a group with none left out); the
@@ -957,8 +1078,8 @@ guest Special night (#49)  { title, shortText, banner (as above),
   and could take the night that is on to an empty menu. The admin JSON always has it. A night stored before #59 has no
   field and reads as off (`special-night-document.ts`: `?? false`), so there is no migration. The guest JSON's
   `menu.regular` is null while it is off; on, it is the regular menu as guests see it now (the domain's
-  `guestMenuOf`, beside the night's own parts: every Cocktail `shownToGuests` and every Category grouped by Section
-  as the public reads group them, with their MenuItems shown by the same rule), less every Cocktail and Category the
+  `guestMenuOf`, beside the night's own parts: every Cocktail `shownToGuests` and every Category in its Section
+  (`inSections`, #60) as the public reads stand them, with their MenuItems shown by the same rule), less every Cocktail and Category the
   night picks, by id, so a picked Cocktail shows once, in the night's part, at its Night price. It is written by the
   public reads' own writers (`publicCocktailJson`, `publicCategoriesJson`), so it is exactly what
   `GET /public/cocktails` and `GET /public/categories` answer, less the picks, and live, as a Pick is.
@@ -1237,9 +1358,10 @@ Every error response, from every route, has the same JSON body:
 | 404        | no Cocktail with that id                                                       | `COCKTAIL_NOT_FOUND`            |
 | 404        | no Special night with that id                                                  | `SPECIAL_NIGHT_NOT_FOUND`       |
 | 404        | no Base spirit with that id                                                    | `BASE_SPIRIT_NOT_FOUND`         |
+| 404        | no Section with that id                                                        | `SECTION_NOT_FOUND`             |
 | 404        | no VenueSettings saved yet                                                     | `VENUE_SETTINGS_NOT_FOUND`      |
 | 404        | a Cocktail with no photo, asked to describe or take away its photo             | `PHOTO_NOT_FOUND`               |
-| 409        | a slug another Category (or another Cocktail) already has                      | `DUPLICATE_SLUG`                |
+| 409        | a slug another Category (or another Cocktail, or another Section) already has  | `DUPLICATE_SLUG`                |
 | 409        | a Signature cocktail without a photo: added or made Signature without one, or its photo taken away | `SIGNATURE_WITHOUT_PHOTO` |
 | 409        | a Classic cocktail with a photo: added, changed or given one                   | `CLASSIC_WITH_PHOTO`            |
 | 409        | a Classic cocktail featured                                                    | `CLASSIC_FEATURED`              |
@@ -1247,6 +1369,7 @@ Every error response, from every route, has the same JSON body:
 | 409        | a Special night with no line on its menu and (#59) the regular menu not shown under it, switched on or saved while it is on | `SPECIAL_NIGHT_MENU_EMPTY` |
 | 409        | the Special night that is on, deleted                                          | `SPECIAL_NIGHT_ON`              |
 | 409        | a Base spirit a Cocktail is on (a Hidden one too), deleted                     | `BASE_SPIRIT_IN_USE`            |
+| 409        | a Section that holds a Category (one with every item Hidden too), deleted      | `SECTION_IN_USE`                |
 | 413        | a body over 100 kB, or a text field of a form upload over 100 kB               | `BODY_TOO_LARGE`                |
 | 413        | a photo upload over 10 MB                                                      | `PHOTO_TOO_LARGE`               |
 | 415        | a photo upload that isn't a JPEG, PNG or WebP image (judged by its bytes)      | `UNSUPPORTED_PHOTO`             |
@@ -1255,7 +1378,7 @@ Every error response, from every route, has the same JSON body:
 | 500        | anything unexpected                                                            | `INTERNAL_ERROR`                |
 
 Each aggregate names its own unknown id (`EVENT_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `COCKTAIL_NOT_FOUND`,
-`SPECIAL_NIGHT_NOT_FOUND`, `BASE_SPIRIT_NOT_FOUND`; and `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
+`SPECIAL_NIGHT_NOT_FOUND`, `BASE_SPIRIT_NOT_FOUND`, `SECTION_NOT_FOUND`; and `VENUE_SETTINGS_NOT_FOUND` before they're first saved), so a client knows what has gone without reading the
 message, and never mistakes it for a route that doesn't exist. A slug another already has is a conflict, not a bad
 value: `DuplicateSlugError` is a DomainError, but `toHttpError` answers it 409 before the backstop below can answer 400.
 
@@ -1280,7 +1403,8 @@ before the backstop. A Special night's menu (#48) does the same with the ids no 
 the night doesn't have (`UnknownOwnGroupError`, `UnknownOwnItemError`: `menu.ownGroups.1.id`,
 `menu.ownGroups.0.items.2.id`) and a Pick of something the regular menu doesn't have (`UnknownPickError`:
 `menu.picks.3.id`). So does a Cocktail's base spirit (#58): whether it is on the Admin's list depends on the list as
-saved, and `UnknownBaseSpiritError` is answered with a detail on `baseSpirit`. No new code: each is 400
+saved, and `UnknownBaseSpiritError` is answered with a detail on `baseSpirit`. So does a Category's Section (#60):
+`UnknownSectionError`, with a detail on `section`, the answer the admin panel from before #60 always got. No new code: each is 400
 `VALIDATION_FAILED`. A document in
 the database that breaks a rule (edited by hand, or kept from before a rule was tightened) is not the client's
 fault: its mapper rethrows the DomainError as an unexpected error, so it is logged and answered 500.
@@ -1352,7 +1476,8 @@ line; a program (the browser suite) imports and calls it.
   only Special nights is not refused. Nor are Base spirits (#58): every backend adds the seven the bar starts with
   itself, as it starts ("Base spirits: the API" above), under the ids the cocktails step names (`vodka`, …), which the
   admin API, giving a new one a random id, couldn't; and an Admin's own are not the site's content to carry over. So
-  a database that holds only Base spirits, the seven or more, is seeded as an empty one.
+  a database that holds only Base spirits, the seven or more, is seeded as an empty one. The same goes for Sections
+  (#60): every backend adds the three itself, under the ids the categories step names (`shots`, `sets`, `spirits`).
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 
@@ -1399,7 +1524,12 @@ stored-documents and migration tests.
   that the backend then serves each photo at its old address, byte for byte. And the starting Base spirits (#58),
   on a database as it was before #58 (Cocktails, written straight in as the stored-documents tests write them, and
   no Base spirit): a backend composed on it has the seven, serves the Cocktails unchanged, and a few backends
-  starting at once add them once. `tests/config/startup.test.ts` checks that `main.ts` itself adds them.
+  starting at once add them once. The starting Sections (#60) the same way, on a database as it was before #60
+  (Categories, a Special night that picks one and shows the regular menu, no Section): the three are added, and the
+  Categories and the night read as before, the old keys of `GET /public/categories` included; a Category whose
+  Section is gone is left off the menu; and a stored Section that breaks a rule (a slug the page now reserves, a
+  description too long) keeps a backend from starting, and answers 500 on one already up.
+  `tests/config/startup.test.ts` checks that `main.ts` itself adds both.
 - **`tests/seed/`: the seed as a program calls it**, against a backend listening on a local port
   (`startTestBackend()`). `site-content.test.ts` hands each step an admin API that answers as an empty backend
   would, and checks what the step sends against the pages; `seed-*.test.ts` checks each step end to end.
@@ -1414,7 +1544,8 @@ message, on each field named; and `expectRefusal(act, InvalidSlugError)` expects
 anything else on as it is. `asAdmin()` gives a test a backend and an Admin's Authorization header for it.
 
 `tests/support/global-setup.ts` starts one in-memory MongoDB per run; `createTestBackend()` gives each test its own
-database on it, prepared as `main.ts` prepares the real one (`prepareDatabase`: the seven starting Base spirits), and
+database on it, prepared as `main.ts` prepares the real one (`prepareDatabase`: the seven starting Base spirits and
+the three starting Sections), and
 drops it when the test ends; `databaseDown: true` hands the backend a database that can't be reached, unprepared. No
 test touches a real database.
 

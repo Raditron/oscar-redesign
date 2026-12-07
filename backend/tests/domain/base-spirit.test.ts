@@ -4,7 +4,6 @@
 // the list, and a base a Cocktail uses can't be deleted.
 import { describe, expect, it } from 'vitest';
 import { BaseSpirit, type BaseSpiritDetails } from '../../src/domain/base-spirits/base-spirit.ts';
-import { inListOrder } from '../../src/domain/base-spirits/base-spirit-lists.ts';
 import {
   BaseSpiritInUseError,
   refuseDeletingInUse,
@@ -12,6 +11,7 @@ import {
   UnknownBaseSpiritError,
 } from '../../src/domain/base-spirits/cocktail-base-rules.ts';
 import { theStartingList } from '../../src/domain/base-spirits/starting-list.ts';
+import { inListOrder } from '../../src/domain/shared/list-order.ts';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Position } from '../../src/domain/shared/position.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';

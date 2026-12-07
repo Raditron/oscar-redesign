@@ -16,8 +16,8 @@ async function main(): Promise<void> {
   // Connecting now, not on the first request, makes an unreachable database fail the deploy, not a guest.
   const client = await new MongoClient(config.mongoUri).connect();
   try {
-    // Before it listens: the database as this backend needs it (#58: the starting Base spirits, on the live database's
-    // first start after the deploy too), so no request ever finds it otherwise.
+    // Before it listens: the database as this backend needs it (the starting Base spirits, #58, and Sections, #60, on
+    // the live database's first start after the deploy too), so no request ever finds it otherwise.
     await prepareDatabase(client.db());
     const app = composeApp({ config, db: client.db(), clock: new SystemClock(), logger: console });
     const server = await listen(app, config.port);

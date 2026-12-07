@@ -1,20 +1,26 @@
 // Seam: the HTTP API of the fully composed backend. Guests get the menu's Categories from GET /public/categories,
-// without a token, grouped by Section (shots, sets, spirits), each Section's Categories by position, each with its
-// visible MenuItems in the bar's order. Hidden items never appear; an unconfirmed price is null, and the site shows
-// "—" for it. The Categories are added the way the admin panel adds them.
+// without a token: `sections`, every Section the Admin keeps (#60) in their order, each with what the page draws it by
+// and its Categories by position, each with its visible MenuItems in the bar's order. Hidden items never appear; an
+// unconfirmed price is null, and the site shows "—" for it. For the site from before #60, which stays live until the
+// new one is uploaded, the answer keeps its old keys too: `shots`, `sets` and `spirits`, the Categories of the
+// Section with that id, as before. The Categories and Sections are added the way the admin panel adds them.
 import { describe, expect, it } from 'vitest';
 import { addCategory, asSent, categoryAt, newItem, SCOTCH } from '../support/categories.ts';
 import { expectStatus } from '../support/expect-status.ts';
-import { createTestBackend, logInAsAdmin } from '../support/test-backend.ts';
+import { addSection, asSent as sectionAsSent, editSection, NUTS, STARTING_SECTIONS, type AdminSection } from '../support/sections.ts';
+import { asAdmin, createTestBackend, logInAsAdmin } from '../support/test-backend.ts';
+
+/** A Section as guests get it, with the Categories given: what the admin panel lists, but for its position. */
+const publicSection = ({ position: _position, ...section }: AdminSection, categories: readonly object[] = []) => ({ ...section, categories });
 
 describe('GET /public/categories', () => {
-  it('gives every Section, empty, before any Categories are added', async () => {
+  it('gives every Section, empty, before any Categories are added: the three the bar starts with, and the old keys', async () => {
     const api = await createTestBackend();
 
     const response = await api.get('/public/categories');
 
     expectStatus(response, 200);
-    expect(response.body).toEqual({ shots: [], sets: [], spirits: [] });
+    expect(response.body).toEqual({ shots: [], sets: [], spirits: [], sections: STARTING_SECTIONS.map((section) => publicSection(section)) });
   });
 
   it('lets a browser keep the menu only if it checks back on every load, like every public answer', async () => {
@@ -114,5 +120,90 @@ describe('GET /public/categories', () => {
 
     expectStatus(response, 200);
     expect(response.body.spirits[0].items).toEqual([{ name: { bg: 'Jura 10', en: 'Jura 10' }, note: null, price: 900 }]);
+  });
+});
+
+describe('GET /public/categories: its Sections (#60)', () => {
+  it('gives every Section in the Admin’s order, each with its id, slug, look, name, description and Categories, a Section with none too', async () => {
+    const { api } = await asAdmin();
+    const nuts = await addSection(api, NUTS);
+    const cashews = { ...categoryAt(nuts.id, 'cashews', 1), name: { bg: 'Кашу', en: 'Cashews' } };
+    await addCategory(api, cashews);
+    await addCategory(api, SCOTCH);
+
+    const response = await api.get('/public/categories');
+
+    expectStatus(response, 200);
+    const [shots, sets, spirits] = STARTING_SECTIONS;
+    expect(response.body.sections).toEqual([
+      publicSection(shots!),
+      publicSection(sets!),
+      publicSection(spirits!, [expect.objectContaining({ slug: 'whisky' })]),
+      publicSection(nuts, [{ slug: 'cashews', name: { bg: 'Кашу', en: 'Cashews' }, servingSize: null, items: [{ name: { bg: 'cashews', en: 'cashews' }, note: null, price: 500 }] }]),
+    ]);
+  });
+
+  it('writes each Section’s Categories as the old keys write them, its hidden items left out', async () => {
+    const api = await createTestBackend();
+    const [loch, jura, ancnoc] = SCOTCH.items;
+    await addCategory(api, { ...SCOTCH, items: [loch, { ...jura!, hidden: true }, ancnoc] });
+    await addCategory(api, categoryAt('spirits', 'gin', 9));
+
+    const { body } = await api.get('/public/categories');
+
+    expect(body.sections[2].categories).toEqual(body.spirits);
+    expect(body.spirits.map((category: { slug: string }) => category.slug)).toEqual(['whisky', 'gin']);
+  });
+
+  it('shows a rename, a new description, another look and a move at the next read', async () => {
+    const { api } = await asAdmin();
+    const nuts = await addSection(api, NUTS);
+    const changed = {
+      slug: 'snacks',
+      name: { bg: 'Мезета', en: 'Snacks' },
+      description: { bg: 'Солено към бирата.', en: 'Something salty with your beer.' },
+      look: 'accordion',
+    } as const;
+
+    await editSection(api, nuts.id, { ...changed, position: 1 });
+    await editSection(api, 'shots', { ...sectionAsSent(STARTING_SECTIONS[0]!), position: 2 });
+    await editSection(api, 'sets', { ...sectionAsSent(STARTING_SECTIONS[1]!), position: 3 });
+    await editSection(api, 'spirits', { ...sectionAsSent(STARTING_SECTIONS[2]!), position: 4 });
+
+    const { sections } = (await api.get('/public/categories')).body;
+    expect(sections.map((section: { id: string }) => section.id)).toEqual([nuts.id, 'shots', 'sets', 'spirits']);
+    expect(sections[0]).toEqual({ id: nuts.id, ...changed, categories: [] });
+  });
+});
+
+describe('GET /public/categories: its old keys, for the site from before #60', () => {
+  it('give the Categories of the Section with that id, whatever it is named or slugged now', async () => {
+    const { api } = await asAdmin();
+    await addCategory(api, categoryAt('shots', 'shots', 1));
+    await editSection(api, 'shots', { ...sectionAsSent(STARTING_SECTIONS[0]!), slug: 'shot-glasses', name: { bg: 'Шотчета', en: 'Shot glasses' } });
+
+    const { body } = await api.get('/public/categories');
+
+    expect(body.shots.map((category: { slug: string }) => category.slug)).toEqual(['shots']);
+  });
+
+  it('leave out a Category in a Section an Admin added', async () => {
+    const { api } = await asAdmin();
+    const nuts = await addSection(api, NUTS);
+    await addCategory(api, categoryAt(nuts.id, 'cashews', 1));
+
+    const { body } = await api.get('/public/categories');
+
+    expect([body.shots, body.sets, body.spirits]).toEqual([[], [], []]);
+  });
+
+  it('give an empty list once that Section is deleted', async () => {
+    const { api, authorization } = await asAdmin();
+    expectStatus(await api.delete('/admin/sections/sets').set('Authorization', authorization), 204);
+
+    const { body } = await api.get('/public/categories');
+
+    expect(body.sets).toEqual([]);
+    expect(body.sections.map((section: { id: string }) => section.id)).toEqual(['shots', 'spirits']);
   });
 });

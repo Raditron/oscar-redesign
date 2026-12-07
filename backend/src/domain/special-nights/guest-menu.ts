@@ -1,8 +1,7 @@
 // A Special night's menu as guests see it (#48): a rule about the night and the regular menu at once, which neither can
 // answer alone, so a plain function beside the aggregate, given the night and the regular menu as it is now.
-import { groupedBySection } from '../categories/category-lists.ts';
+import { inSections, type CategoriesAndSections, type SectionWithCategories } from '../categories/category-lists.ts';
 import { itemsShownToGuests, type Category } from '../categories/category.ts';
-import type { Section } from '../categories/section.ts';
 import { shownToGuests } from '../cocktails/cocktail-lists.ts';
 import type { Cocktail } from '../cocktails/cocktail.ts';
 import type { Money } from '../shared/money.ts';
@@ -24,10 +23,10 @@ export interface RegularPart {
   /** The Cocktails guests see on the regular menu (shownToGuests), the Signature ones first, each kind in its order. */
   readonly cocktails: readonly Cocktail[];
   /**
-   * Its Categories by Section, each Section's in its order (groupedBySection), every one as the regular menu has it:
-   * each shows only the MenuItems guests see, by its own rule (itemsShownToGuests), as it does there.
+   * Every Section, in the Admin's order, each with its Categories in their order (inSections), every one as the regular
+   * menu has it: each shows only the MenuItems guests see, by its own rule (itemsShownToGuests), as it does there.
    */
-  readonly categories: Readonly<Record<Section, readonly Category[]>>;
+  readonly categories: readonly SectionWithCategories[];
 }
 
 /**
@@ -51,18 +50,23 @@ export interface GuestMenu {
 }
 
 /**
- * What guests see of the night's menu, given the regular menu as it is now: its Cocktails and Categories, every one,
- * hidden ones included. Picks follow the regular menu, live: a change there (a price, a Cocktail made Classic) shows at
- * once, a Cocktail hidden there is left out, and a Pick of something no longer there is passed over (deleting it drops
- * it from every night, but a night saved at the same moment could still name it). A picked Cocktail shows at its Night
- * price when it has one. What guests wouldn't see is left out: a hidden MenuItem, and an Own group or picked Category
- * with no MenuItem to show. With the night's switch on (#59), the regular menu follows (regularPartOf).
+ * The regular menu as it is now, as the Guest menu is worked out from it: every Cocktail and Category, hidden ones
+ * included, and every Section the Categories stand in (#60).
  */
-export function guestMenuOf({ night, cocktails, categories }: {
-  readonly night: SpecialNight;
+export interface RegularMenu extends CategoriesAndSections {
   readonly cocktails: readonly Cocktail[];
-  readonly categories: readonly Category[];
-}): GuestMenu {
+}
+
+/**
+ * What guests see of the night's menu, given the regular menu as it is now: its Cocktails and Categories, every one,
+ * hidden ones included, and its Sections. Picks follow the regular menu, live: a change there (a price, a Cocktail made
+ * Classic) shows at once, a Cocktail hidden there is left out, and a Pick of something no longer there is passed over
+ * (deleting it drops it from every night, but a night saved at the same moment could still name it). A picked Cocktail
+ * shows at its Night price when it has one. What guests wouldn't see is left out: a hidden MenuItem, and an Own group or
+ * picked Category with no MenuItem to show. With the night's switch on (#59), the regular menu follows (regularPartOf).
+ */
+export function guestMenuOf({ night, ...regular }: { readonly night: SpecialNight } & RegularMenu): GuestMenu {
+  const { cocktails, categories } = regular;
   const picked = <T extends { readonly id: string }>(kind: PickKind, all: readonly T[]) => {
     const byId = new Map(all.map((one) => [one.id, one]));
     return night.picks.flatMap((pick: Pick) => {
@@ -82,25 +86,21 @@ export function guestMenuOf({ night, cocktails, categories }: {
     categories: picked('category', categories)
       .map(({ found }) => found)
       .filter((category) => category.itemsShownToGuests().length > 0),
-    regular: night.showsRegularMenu ? regularPartOf({ night, cocktails, categories }) : null,
+    regular: night.showsRegularMenu ? regularPartOf({ night, ...regular }) : null,
   };
 }
 
 /**
  * The regular menu under the night's own (#59): what guests see of it with no night on, the same rules picking and
- * ordering it (shownToGuests, groupedBySection), live, nothing copied, less what the night picks (by id: a picked
+ * ordering it (shownToGuests, inSections), live, nothing copied, less what the night picks (by id: a picked
  * Cocktail shows once, in the night's part, at its Night price if it has one). guestMenuOf asks for it only while the
  * night shows it.
  */
-function regularPartOf({ night, cocktails, categories }: {
-  readonly night: SpecialNight;
-  readonly cocktails: readonly Cocktail[];
-  readonly categories: readonly Category[];
-}): RegularPart {
+function regularPartOf({ night, cocktails, categories, sections }: { readonly night: SpecialNight } & RegularMenu): RegularPart {
   const pickedIds = (kind: PickKind) => new Set(night.picks.filter((pick) => pick.kind === kind).map((pick) => pick.id));
   const pickedCocktails = pickedIds('cocktail'), pickedCategories = pickedIds('category');
   return {
     cocktails: shownToGuests(cocktails).filter((cocktail) => !pickedCocktails.has(cocktail.id)),
-    categories: groupedBySection(categories.filter((category) => !pickedCategories.has(category.id))),
+    categories: inSections({ sections, categories: categories.filter((category) => !pickedCategories.has(category.id)) }),
   };
 }

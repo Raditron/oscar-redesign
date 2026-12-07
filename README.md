@@ -267,6 +267,14 @@ chips, its admin panel couldn't add or save any cocktail, and the box «Пока
 "Deploying #57 (base spirits, #58, and the regular menu on a Special night, #59)" in
 [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
+#60 (the menu's sections an Admin keeps) goes out the same way: (1) push `main` (the backend adds the three
+sections, Шотове / Shots, Сетове / Sets and Спиртни напитки / Spirits, as it starts); (2) check that
+`<backend>/public/categories` still answers `shots`, `sets` and `spirits` and now a `sections` list of those three,
+and if it doesn't, stop and don't upload; (3) only then package the site and send it. The site and admin panel as they
+were keep working on the new backend (a category in a section added meanwhile shows on neither until the new site is
+up); the new site on the old one would draw no sections, and its admin panel couldn't keep them. See "Deploying #60"
+in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
 (the `photos` collection), so backing up the database backs them up too, and the backend needs no disk of its own.
 A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over once with

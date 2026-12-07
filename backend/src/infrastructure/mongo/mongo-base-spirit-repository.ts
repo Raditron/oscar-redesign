@@ -2,9 +2,7 @@ import { MongoServerError, type Collection, type Db } from 'mongodb';
 import type { BaseSpirit } from '../../domain/base-spirits/base-spirit.ts';
 import type { BaseSpiritRepository } from '../../domain/base-spirits/base-spirit-repository.ts';
 import { toBaseSpirit, toBaseSpiritDocument, type BaseSpiritDocument } from './base-spirit-document.ts';
-
-/** MongoDB's code for a write refused because the key it names is taken. */
-const DUPLICATE_KEY = 11000;
+import { DUPLICATE_KEY } from './duplicate-key.ts';
 
 /**
  * Adapter: the BaseSpiritRepository, kept in MongoDB's `baseSpirits` collection, one document per Base spirit. It speaks

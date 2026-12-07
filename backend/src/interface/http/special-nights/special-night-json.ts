@@ -1,10 +1,14 @@
 import type { NightForAdmin, NightForGuests } from '../../../application/special-nights/special-night-service.ts';
 import type { MenuItem } from '../../../domain/categories/category.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
-import type { Section } from '../../../domain/categories/section.ts';
 import type { CocktailOnTheNight, RegularPart } from '../../../domain/special-nights/guest-menu.ts';
 import type { OwnGroup, Pick, PickKind } from '../../../domain/special-nights/special-night-menu.ts';
-import { publicCategoriesJson, publicCategoryJson, type PublicCategoryJson } from '../categories/category-json.ts';
+import {
+  publicCategoriesJson,
+  publicCategoryJson,
+  type PublicCategoriesJson,
+  type PublicCategoryJson,
+} from '../categories/category-json.ts';
 import { publicCocktailJson, type PublicCocktailJson } from '../cocktails/cocktail-json.ts';
 import { adminMenuItemJson, publicMenuItemJson, type AdminMenuItemJson, type PublicMenuItemJson } from '../menu-items/menu-item-json.ts';
 import { photoJson, type PhotoJson } from '../photos/photo-json.ts';
@@ -78,12 +82,12 @@ export interface GuestOwnGroupJson {
 
 /**
  * The regular menu under a night's own, as guests get it (#59): exactly what GET /public/cocktails answers (the flat
- * list) and what GET /public/categories answers (by Section), written by the same code, less what the night picks. So
- * the site draws it with the regular menu's own code, as it draws the regular menu.
+ * list) and what GET /public/categories answers (its Sections, and #60 the old keys by Section id), written by the same
+ * code, less what the night picks. So the site draws it with the regular menu's own code, as it draws the regular menu.
  */
 export interface GuestRegularPartJson {
   readonly cocktails: readonly PublicCocktailJson[];
-  readonly categories: Readonly<Record<Section, readonly PublicCategoryJson[]>>;
+  readonly categories: PublicCategoriesJson;
 }
 
 /**

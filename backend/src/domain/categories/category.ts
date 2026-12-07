@@ -4,7 +4,7 @@ import type { Money } from '../shared/money.ts';
 import type { Position } from '../shared/position.ts';
 import { refuseRepeatedIds, RepeatedIdError } from '../shared/repeated-id-error.ts';
 import type { Slug } from '../shared/slug.ts';
-import type { Section } from './section.ts';
+import type { SectionId } from '../sections/section.ts';
 
 /** An item named by an id the Category doesn't have. */
 export class UnknownMenuItemError extends DomainError {
@@ -57,7 +57,8 @@ export interface MenuItemDetails {
 /** What an Admin says about a Category: everything but its identity, its MenuItems in the bar's order included. */
 export interface CategoryDetails {
   readonly slug: Slug;
-  readonly section: Section;
+  /** The id of the Section it is in, one on the Admin's list (category-section-rules.ts). */
+  readonly section: SectionId;
   readonly name: LocalizedText;
   /**
    * The pour the prices refer to, written the way the bar writes it in each language ("0,5 l" / "0.5 l"); null when
@@ -135,8 +136,9 @@ export interface CategoryState {
 }
 
 /**
- * A named group of MenuItems within one Section (shots, sets or spirits), in the bar's chosen order, with an
- * optional serving size.
+ * A named group of MenuItems within one Section of the menu (one on the list the Admin keeps, #60), in the bar's
+ * chosen order, with an optional serving size. It names its Section by id and never holds it: a Section renamed or
+ * moved shows at once wherever the Category is shown.
  *
  * The aggregate boundary: a Category and its MenuItems are one aggregate, and the Category is its root. A MenuItem
  * has an identity of its own (an Admin edits "the Jura 10", not "the third line"), but it is reached only through
@@ -148,7 +150,7 @@ export interface CategoryState {
 export class Category {
   private readonly _id: string;
   private _slug: Slug;
-  private _section: Section;
+  private _section: SectionId;
   private _name: LocalizedText;
   private _servingSize: LocalizedText | null;
   private _position: Position;
@@ -193,7 +195,7 @@ export class Category {
     return this._slug;
   }
 
-  get section(): Section {
+  get section(): SectionId {
     return this._section;
   }
 

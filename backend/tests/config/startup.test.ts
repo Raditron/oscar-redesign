@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, inject, it, onTestFinished } from 'vitest';
 import { STARTING_BASE_SPIRITS } from '../support/base-spirits.ts';
 import { freePort } from '../support/free-port.ts';
+import { STARTING_SECTIONS } from '../support/sections.ts';
 import { BACKEND_DIR, nodeArgs } from '../support/source-process.ts';
 import { ADMIN_PASSWORD, VALID_ENV, envWithout } from '../support/valid-env.ts';
 
@@ -100,6 +101,20 @@ describe('starting the backend', () => {
     const spirits = await pollJson(`http://127.0.0.1:${port}/public/base-spirits`);
 
     expect(spirits).toEqual(STARTING_BASE_SPIRITS);
+  }, 30_000);
+
+  it('adds the Sections the bar starts with to a database that has none, before it serves anyone (#60)', async () => {
+    const port = await freePort();
+    // a database of its own, with nothing in it, as the live one had no Section before #60
+    const env = { ...runnableEnv(port), MONGODB_URI: `${inject('mongoUri')}oscar-startup-${randomUUID()}` };
+    const child = spawn(process.execPath, NODE_ARGS, { cwd: BACKEND_DIR, env: processEnv(env), stdio: 'ignore' });
+    onTestFinished(() => {
+      child.kill();
+    });
+
+    const menu = (await pollJson(`http://127.0.0.1:${port}/public/categories`)) as { sections: { id: string }[] };
+
+    expect(menu.sections.map((section) => section.id)).toEqual(STARTING_SECTIONS.map((section) => section.id));
   }, 30_000);
 });
 

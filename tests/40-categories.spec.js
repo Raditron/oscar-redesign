@@ -11,7 +11,7 @@ test.describe('the menu pages hold no menu rows', () => {
     test(`${MENU[lang].name}: no shot, set or drink is written into the page: every one comes from the backend`, async ({ request }) => {
       const html = await (await request.get(MENU[lang].path)).text();
       const menu = await (await request.get(`${sharedBackendUrl()}/public/categories`)).json();
-      const items = Object.values(menu).flat().flatMap(category => category.items);
+      const items = [menu.shots, menu.sets, menu.spirits].flat().flatMap(category => category.items);
       expect(items.length, 'the seeded menu').toBeGreaterThan(30);
       const texts = items.flatMap(item => [item.name[lang], ...(item.note ? [item.note[lang]] : [])]);
       expect(texts.filter(text => html.includes(text)), 'names and notes written into the page').toEqual([]);

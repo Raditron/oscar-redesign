@@ -12,9 +12,9 @@ export class InvalidSlugError extends DomainError {
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
- * The short name a Category or a Cocktail goes by in an address: the menu's anchors (`mainmenu/#irish`,
- * `mainmenu/#tarator`) and the home page's links to them. Only lower-case Latin letters, digits and single hyphens
- * between them, so it can be written into a URL and an HTML id as it is.
+ * The short name a Category, a Cocktail or a Section (#60) goes by in an address: the menu's anchors
+ * (`mainmenu/#irish`, `mainmenu/#tarator`, `mainmenu/#spirits`) and the home page's links to them. Only lower-case
+ * Latin letters, digits and single hyphens between them, so it can be written into a URL and an HTML id as it is.
  *
  * No two of a kind share one (the API answers 409 DUPLICATE_SLUG). That is a rule about many at once, which no one
  * Slug, Category or Cocktail can answer, so it isn't declared here: see refuseSlugHeldByAnother, which the services
@@ -23,7 +23,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export class Slug {
   private readonly text: string;
 
-  private constructor(text: string) {
+  // Protected, not public: `parse` is the one way in, and a Section's slug (SectionSlug), which checks one thing more.
+  protected constructor(text: string) {
     this.text = text;
   }
 

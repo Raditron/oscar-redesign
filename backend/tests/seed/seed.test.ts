@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
 import { addBaseSpirit, MEZCAL } from '../support/base-spirits.ts';
 import { addEvent, addEvents, adminEventList, eventOn, type AdminEvent } from '../support/events.ts';
+import { addSection, NUTS } from '../support/sections.ts';
 import { startTestBackend } from '../support/test-backend.ts';
 import { ADMIN_PASSWORD } from '../support/valid-env.ts';
 
@@ -102,6 +103,22 @@ describe('seed', () => {
 
     expect(loaded).toContainEqual({ step: 'events', added: 2, skipped: 0 });
     expect(loaded.map((result) => result.step)).toEqual(['events', 'venue settings', 'categories', 'cocktails']);
+  });
+
+  it('fills a database that holds only Sections, the three every backend starts with and one an Admin added: they are not content the seed looks for (#60)', async () => {
+    const { url, api } = await startTestBackend();
+    await addSection(api, NUTS);
+
+    const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
+
+    expect(loaded).toContainEqual({ step: 'categories', added: 12, skipped: 0 });
+    const { sections } = (await api.get('/public/categories')).body;
+    expect(sections.map((section: { slug: string; categories: unknown[] }) => [section.slug, section.categories.length])).toEqual([
+      ['shots', 1],
+      ['sets', 1],
+      ['spirits', 10],
+      ['nuts', 0],
+    ]);
   });
 
   it('refuses a wrong password, saying so, and loads nothing', async () => {

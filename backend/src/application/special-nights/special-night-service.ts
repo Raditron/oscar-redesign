@@ -1,8 +1,9 @@
 import type { CategoryRepository } from '../../domain/categories/category-repository.ts';
 import type { CocktailRepository } from '../../domain/cocktails/cocktail-repository.ts';
+import type { SectionRepository } from '../../domain/sections/section-repository.ts';
 import type { LocalizedText } from '../../domain/shared/localized-text.ts';
 import type { Photo } from '../../domain/shared/photo.ts';
-import { guestMenuOf, type GuestMenu } from '../../domain/special-nights/guest-menu.ts';
+import { guestMenuOf, type GuestMenu, type RegularMenu } from '../../domain/special-nights/guest-menu.ts';
 import { refuseUnknownPicks } from '../../domain/special-nights/special-night-menu.ts';
 import { inAdminListOrder } from '../../domain/special-nights/special-night-lists.ts';
 import { isOn, refuseDeletingTheNightOn, refuseEmptyMenu } from '../../domain/special-nights/special-night-on.ts';
@@ -61,6 +62,8 @@ export interface SpecialNightServiceParts {
   /** The regular menu a night's Picks are of. */
   readonly cocktails: CocktailRepository;
   readonly categories: CategoryRepository;
+  /** The Sections the regular menu's Categories stand in (#60), as the regular menu under a night shows them. */
+  readonly sections: SectionRepository;
 }
 
 /**
@@ -94,12 +97,14 @@ export class SpecialNightService {
   private readonly banners: PhotoFiles;
   private readonly cocktails: CocktailRepository;
   private readonly categories: CategoryRepository;
+  private readonly sections: SectionRepository;
 
-  constructor({ nights, banners, cocktails, categories }: SpecialNightServiceParts) {
+  constructor({ nights, banners, cocktails, categories, sections }: SpecialNightServiceParts) {
     this.nights = nights;
     this.banners = new PhotoFiles(banners);
     this.cocktails = cocktails;
     this.categories = categories;
+    this.sections = sections;
   }
 
   /**
@@ -224,12 +229,16 @@ export class SpecialNightService {
   }
 
   /**
-   * The regular menu as it is now: every Cocktail and Category, hidden ones included. Loaded once for each use case
-   * that needs it: what a night picks may have been deleted meanwhile, in another tab.
+   * The regular menu as it is now: every Cocktail and Category, hidden ones included, and every Section (#60). Loaded
+   * once for each use case that needs it: what a night picks may have been deleted meanwhile, in another tab.
    */
-  private async regularMenu() {
-    const [cocktails, categories] = await Promise.all([this.cocktails.findAll(), this.categories.findAll()]);
-    return { cocktails, categories };
+  private async regularMenu(): Promise<RegularMenu> {
+    const [cocktails, categories, sections] = await Promise.all([
+      this.cocktails.findAll(),
+      this.categories.findAll(),
+      this.sections.findAll(),
+    ]);
+    return { cocktails, categories, sections };
   }
 
   /** The Special night with that id. Throws SpecialNightNotFoundError when there is none. */

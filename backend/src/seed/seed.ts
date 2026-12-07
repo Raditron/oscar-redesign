@@ -14,11 +14,12 @@ import { eventsStep } from './steps/events.ts';
 import { venueSettingsStep } from './steps/venue-settings.ts';
 
 /**
- * The steps, in the order they load: one for every kind of content the site keeps, but two, left out on purpose.
+ * The steps, in the order they load: one for every kind of content the site keeps, but three, left out on purpose.
  * Special nights (#47): the site never had one to carry over, and the bar makes its own in the admin panel. Base
  * spirits (#58): every backend adds the seven the bar starts with itself, as it starts, under the ids the cocktails
- * step names ('vodka', …), which the admin API, giving a new one a random id, couldn't. So neither is content the seed
- * looks for: a database holding only nights or base spirits is not refused.
+ * step names ('vodka', …), which the admin API, giving a new one a random id, couldn't. Sections (#60): the same, for
+ * the three the categories step names ('shots', 'sets', 'spirits'). So none is content the seed looks for: a database
+ * holding only nights, base spirits or Sections is not refused.
  */
 const SEED_STEPS: readonly SeedStep[] = [eventsStep, venueSettingsStep, categoriesStep, cocktailsStep];
 

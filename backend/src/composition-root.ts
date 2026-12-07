@@ -12,6 +12,8 @@ import { CocktailService } from './application/cocktails/cocktail-service.ts';
 import { EventService } from './application/events/event-service.ts';
 import { HealthService } from './application/health/health-service.ts';
 import type { Clock } from './application/ports/clock.ts';
+import { SectionService } from './application/sections/section-service.ts';
+import { addStartingSections } from './application/sections/starting-sections.ts';
 import { SpecialNightService } from './application/special-nights/special-night-service.ts';
 import { VenueSettingsService } from './application/venue-settings/venue-settings-service.ts';
 import type { Config } from './config.ts';
@@ -23,6 +25,7 @@ import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-r
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
 import { MongoEventRepository } from './infrastructure/mongo/mongo-event-repository.ts';
 import { MongoPhotoStore } from './infrastructure/mongo/mongo-photo-store.ts';
+import { MongoSectionRepository } from './infrastructure/mongo/mongo-section-repository.ts';
 import { MongoSpecialNightRepository } from './infrastructure/mongo/mongo-special-night-repository.ts';
 import { MongoVenueSettingsRepository } from './infrastructure/mongo/mongo-venue-settings-repository.ts';
 import { VenueSettingsScheduleProvider } from './infrastructure/schedule/venue-settings-schedule-provider.ts';
@@ -36,6 +39,7 @@ import { healthRouter } from './interface/http/health/health-router.ts';
 import { createHttpApp } from './interface/http/http-app.ts';
 import type { Logger } from './interface/http/logger.ts';
 import { photosRouter } from './interface/http/photos/photos-router.ts';
+import { sectionsRouter } from './interface/http/sections/sections-router.ts';
 import { specialNightsRouter } from './interface/http/special-nights/special-nights-router.ts';
 import { venueSettingsRouter } from './interface/http/venue-settings/venue-settings-router.ts';
 
@@ -62,6 +66,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
   const baseSpiritRepository = new MongoBaseSpiritRepository(db);
+  const sectionRepository = new MongoSectionRepository(db);
   // Cocktails' photos are files in the database's `photos` collection, which the photos router below serves. A file it
   // can't remove is logged, like an unexpected error. At most 1120 px wide: twice the 560 CSS pixels the site shows one
   // at, for sharp phone screens.
@@ -78,7 +83,11 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const adminAuth = new AdminAuthService(adminPassword, sessionTokens, new FailedLoginLimit(), clock);
   const events = new EventService(eventRepository, scheduleProvider, clock);
   const venueSettings = new VenueSettingsService(venueSettingsRepository);
-  const categories = new CategoryService({ categories: categoryRepository, nights: specialNightRepository });
+  const categories = new CategoryService({
+    categories: categoryRepository,
+    sections: sectionRepository,
+    nights: specialNightRepository,
+  });
   const cocktails = new CocktailService({
     cocktails: cocktailRepository,
     photos: cocktailPhotos,
@@ -86,11 +95,13 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
     baseSpirits: baseSpiritRepository,
   });
   const baseSpirits = new BaseSpiritService({ baseSpirits: baseSpiritRepository, cocktails: cocktailRepository });
+  const sections = new SectionService({ sections: sectionRepository, categories: categoryRepository });
   const specialNights = new SpecialNightService({
     nights: specialNightRepository,
     banners: bannerPhotos,
     cocktails: cocktailRepository,
     categories: categoryRepository,
+    sections: sectionRepository,
   });
 
   // interface: HTTP, one router per resource
@@ -105,6 +116,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
       baseSpiritsRouter(baseSpirits),
+      sectionsRouter(sections),
       specialNightsRouter(specialNights),
       // Either store finds any photo, Banners too: both keep their files in the one collection.
       photosRouter(cocktailPhotos),
@@ -116,9 +128,10 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
 
 /**
  * What a backend does on its database as it starts, before it serves anyone: the starting Base spirits (#58;
- * ARCHITECTURE.md, "Base spirits: the API"). Apart from composeApp, which only builds objects, so a test of a database
- * that is down still composes a backend.
+ * ARCHITECTURE.md, "Base spirits: the API") and the starting Sections (#60; "Sections: the API"). Apart from
+ * composeApp, which only builds objects, so a test of a database that is down still composes a backend.
  */
 export async function prepareDatabase(db: Db): Promise<void> {
   await addStartingBaseSpirits(new MongoBaseSpiritRepository(db));
+  await addStartingSections(new MongoSectionRepository(db));
 }

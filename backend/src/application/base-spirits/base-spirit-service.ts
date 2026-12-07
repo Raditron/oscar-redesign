@@ -1,8 +1,8 @@
 import { BaseSpirit, type BaseSpiritDetails, type BaseSpiritId } from '../../domain/base-spirits/base-spirit.ts';
-import { inListOrder } from '../../domain/base-spirits/base-spirit-lists.ts';
 import type { BaseSpiritRepository } from '../../domain/base-spirits/base-spirit-repository.ts';
 import { refuseDeletingInUse } from '../../domain/base-spirits/cocktail-base-rules.ts';
 import type { CocktailRepository } from '../../domain/cocktails/cocktail-repository.ts';
+import { inListOrder } from '../../domain/shared/list-order.ts';
 import { BaseSpiritNotFoundError } from './base-spirit-errors.ts';
 
 /** What the service is built from: where the Base spirits are kept, and the Cocktails that are built on them. */
@@ -14,7 +14,7 @@ export interface BaseSpiritServiceParts {
 
 /**
  * The use cases for Base spirits (#58), one method each. A service orchestrates: it loads and saves through the
- * BaseSpiritRepository and leaves every rule to the domain: base-spirit-lists.ts orders them, and
+ * BaseSpiritRepository and leaves every rule to the domain: inListOrder (shared/list-order.ts) orders them, and
  * cocktail-base-rules.ts refuses to delete one a Cocktail is on, given the Cocktails it loads.
  */
 export class BaseSpiritService {

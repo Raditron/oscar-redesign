@@ -42,11 +42,22 @@ _Avoid_: missing price, null price, TBC, zero price
 ## Menu
 
 **Section**:
-One of the three parts of the menu that hold Categories: shots, sets and spirits.
-_Avoid_: menu category, type, kind
+A part of the menu that holds Categories, one of a list the Admin keeps (#60; «Раздел» in the admin panel): its Slug,
+its name in both languages ("Спиртни напитки" / "Spirits"), an optional description (both languages or neither, plain
+text, at most 300 characters each), its Look and its Position. The menu page draws each one after the cocktails, in the
+Admin's order, under its name, its description under that. Every backend starts with three (shots, sets, spirits); the
+Admin renames, describes, reorders and deletes them, and adds others ("Ядки" / "Nuts"). One that holds a Category, a
+Category with every MenuItem Hidden too, can't be deleted.
+_Avoid_: menu category, type, kind, group
+
+**Look**:
+How the menu page draws a Section, which the Admin picks: List (every Category open, rows of name, note and price) or
+Accordion (one fold-out per Category, as the spirits are).
+_Avoid_: layout, style, template, display
 
 **Category**:
-A named group of MenuItems within one Section, in the bar's chosen order, with an optional serving size.
+A named group of MenuItems within one Section, in the bar's chosen order, with an optional serving size. It names its
+Section by its id, so a Section renamed or moved shows at once on every Category in it.
 _Avoid_: group, list, menu section
 
 **Serving size**:
@@ -107,14 +118,16 @@ for it. A Classic cocktail never is.
 _Avoid_: highlighted, promoted, pinned
 
 **Slug**:
-The short name a Category or a Cocktail goes by in the site's addresses, the menu's anchors and the links to them:
-"irish", "tarator". No two Categories share one, and no two Cocktails.
+The short name a Category, a Cocktail or a Section goes by in the site's addresses, the menu's anchors and the links to
+them: "irish", "tarator", "spirits". No two Categories share one, no two Cocktails, and no two Sections; a Section and a
+Category may (the starting Section "shots" holds the Category "shots"). A Section's is never one of the menu page's own
+ids ("cocktails", "classics", …).
 _Avoid_: id (that is its identity, which never changes), key, handle
 
 **Position**:
 Where a Category stands among the Categories of its Section, a Cocktail among the Cocktails of its kind (the
-Signature ones, or the Classic ones), or a Base spirit among the Base spirits (the order of the menu's chips): the
-bar's chosen order, counted from 1.
+Signature ones, or the Classic ones), a Base spirit among the Base spirits (the order of the menu's chips), or a
+Section among the Sections (the menu's order after the cocktails): the bar's chosen order, counted from 1.
 _Avoid_: order, index, rank, sort order
 
 **Hidden**:

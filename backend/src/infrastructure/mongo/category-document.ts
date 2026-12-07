@@ -1,5 +1,4 @@
 import { Category } from '../../domain/categories/category.ts';
-import { parseSection } from '../../domain/categories/section.ts';
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
 import { Position } from '../../domain/shared/position.ts';
 import { Slug } from '../../domain/shared/slug.ts';
@@ -15,6 +14,7 @@ export interface CategoryDocument {
   /** The Category's own id: the domain makes it, so MongoDB doesn't need to. */
   readonly _id: string;
   readonly slug: string;
+  /** The id of its Section: 'shots', 'sets' or 'spirits' for every Category stored before #60. */
   readonly section: string;
   readonly name: PlainLocalizedText;
   readonly servingSize: PlainLocalizedText | null;
@@ -41,7 +41,9 @@ export function toCategory(document: CategoryDocument): Category {
       id: document._id,
       details: {
         slug: Slug.parse(document.slug),
-        section: parseSection(document.section),
+        // not checked against the Sections as it is read (#60): one whose Section is gone still loads, and the menu
+        // leaves it out (category-lists.ts)
+        section: document.section,
         name: LocalizedText.of(document.name),
         servingSize: document.servingSize === null ? null : LocalizedText.of(document.servingSize),
         position: Position.of(document.position),

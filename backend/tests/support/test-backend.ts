@@ -72,7 +72,10 @@ export async function startTestBackend(options: TestBackendOptions = {}): Promis
   return { url, api: request(url) };
 }
 
-/** The backend as main.ts starts it: its database prepared first (the starting Base spirits, #58), then composed. */
+/**
+ * The backend as main.ts starts it: its database prepared first (the starting Base spirits, #58, and Sections, #60), then
+ * composed.
+ */
 async function composeTestApp(options: TestBackendOptions) {
   const db = options.databaseDown ? await unreachableDatabase() : (options.db ?? (await freshDatabase()));
   if (!options.databaseDown) await prepareDatabase(db);
