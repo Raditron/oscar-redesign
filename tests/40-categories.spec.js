@@ -186,7 +186,8 @@ const categoryForm = page => categoriesSection(page).getByRole('form', { name: /
 const { escapeRegExp } = H;
 /** One of the category's items in the form, by the Bulgarian name it had when the form was opened. */
 const itemGroup = ({ page, name }) => categoryForm(page).getByRole('group', { name: new RegExp(`^\\d+\\. ${escapeRegExp(name)}$`) });
-const said = page => categoriesSection(page).getByRole('status');
+// the categories' status line (the panel of Sections at the section's top has its own, #62)
+const said = page => categoriesSection(page).locator('#categories-said');
 
 /** Open the panel on `backend`, sign in and go to the Categories section, with its lists loaded. */
 async function openCategories({ page, backend }) {

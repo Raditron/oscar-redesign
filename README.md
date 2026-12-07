@@ -72,7 +72,8 @@ survive it (below); `npm run package` refuses to build the upload unless it is a
 ### The admin panel
 
 `/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
-venue (opening hours, happy hour, contacts), the menu's categories (shots, sets, spirits, with their prices), the
+venue (opening hours, happy hour, contacts), the menu's categories (with their prices; at the top, the menu's Sections
+they are in, #62: shots, sets and spirits to start, each with its name, description and look, a list or fold-outs), the
 cocktails (the signature ones with their photos, and the classic ones; at the top, the base spirits the menu's filter
 offers, #58) and the special nights (the bar's themed
 nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole

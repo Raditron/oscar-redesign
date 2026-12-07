@@ -13,6 +13,7 @@
 
    The panel is a set of sections (Events, Venue, Categories, Cocktails, Special nights), one on screen at a time,
    chosen in the nav. Cocktails keeps the base spirits too (#58), at its top: they are its cocktails' bases.
+   Categories keeps the menu's Sections (#62) the same way: the parts of the menu its categories are in.
    Each section's code sits in its own slot near the end of this file, inside its own block { … }, and uses these
    instead of making its own:
      registerSection({ id, load, clear })    load(): fetch and show what the section holds, as the admin signs in;
@@ -36,12 +37,16 @@
                                              autofocused) → the value of the button that closed it, '' for Escape
      $(selector)                             the first element that matches, as document.querySelector
      el(tag, className, ...children)         an element with its class ('' for none) and its children (nodes or text)
+     andList(names)                          names as a sentence lists them: 'A', 'A и B', 'A, B и C'
      button({ label, screenReaderText, onClick })  a quiet button: `label` on screen, `screenReaderText` added for
                                              screen readers only (which row it acts on)
      dateText(iso), weekday(iso), WEEKDAYS   '2026-11-28' → '28.11.2026', 'събота'; the weekdays, 0 = неделя
      eurosToCents(text), euros(cents)        what is typed in a euro box → whole cents, and back
      NOT_SURE_SAVED                          what to say of a save that got no answer in time
      SLUG, slugOf(name)                      the backend's rule for a slug; a name as one ('Blue’s’our' → 'bluesour')
+     slugFollows({ name, slug })             a slug box filled from a name box until the admin types one → keep(yes),
+                                             to call as the form opens: true for one being changed, false for a new one
+     options({ select, list })               a select's options, from [[value, label]] in their order
      moveButton({ direction, name, disabled, onClick })  an up or down arrow for a row of a list in the bar's order
      focusArrow({ row, by })                 after a move, the focus to the same arrow at the row's new place
      savePositions({ order, save })          each of a list saved at its place in `order`, from 1, where it changed
@@ -367,6 +372,9 @@
     return node;
   }
 
+  // names joined as a sentence lists them: 'Tarator', 'Tarator и Machree', 'Tarator, Machree и Mucho Bien'
+  const andList = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}` : names.join(''));
+
   /* ---------- a photo with its details (a Cocktail's photo, #41; a Special night's Banner, #47) ---------- */
   /** The details with a photo, as one form upload: the details as JSON text, the file, and its alt text in both languages. */
   function uploadBody({ details, file, alt }) {
@@ -456,6 +464,21 @@
   // a name as a slug: 'Negroni Bianco' → 'negroni-bianco', 'Blue’s’our' → 'bluesour', 'Crème' → 'creme'
   const slugOf = name => name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/['’`]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  /**
+   * A slug box that fills itself from a name box as the name is typed, until the admin types a slug of their own.
+   * Returns keep(yes): a form calls it as it opens, keep(true) for one being changed (its slug stays as it is: links
+   * lead to it), keep(false) for a new one.
+   */
+  function slugFollows({ name, slug }) {
+    let typed = false;
+    name.addEventListener('input', () => { if (!typed) slug.value = slugOf(name.value); });
+    slug.addEventListener('input', () => { typed = slug.value !== ''; });
+    return yes => { typed = yes; };
+  }
+
+  /* ---------- a select's options ---------- */
+  // `list` is [[value, label]], in its order
+  const options = ({ select, list }) => select.replaceChildren(...list.map(([value, label]) => Object.assign(el('option', '', label), { value })));
 
   /* ---------- lists in the bar's order: the up and down arrows, and the places they save ---------- */
   // what an arrow says to a screen reader: "По-нагоре: „Adios“"
@@ -1051,35 +1074,46 @@
   }
   // [/#39 venue]
 
-  // [#40 categories] the Categories section: shots, sets and spirits, and their items
+  // [#40 categories] the Categories section: the menu's Sections (#62), the categories in them, and their items
   {
     // (#48 moved the items in the form to the shared menuItemsEditor, with bothOrNone and missingHalf, which a Special
     // night's own groups use too: what the admin sees and sends is as before)
     // (#58 moved the order sentence to the shared orderSentence, and the move to the shared moveInOrder, which the base
     // spirits use too)
-    /* A category, as GET /admin/categories lists them (in the menu's order):
-         { id, slug, section: 'shots' | 'sets' | 'spirits', name: { bg, en }, servingSize: { bg, en } | null, position,
+    // (#62: the Sections are a list the admin keeps, at the top of this section ([#62 sections] below). «Раздел» in the
+    // form offers them, and the lists, one per Section, follow them, as last loaded; a category whose Section is gone
+    // is listed last, under «Без раздел»)
+    /* A category, as GET /admin/categories lists them (in the menu's order: by their Sections' order first):
+         { id, slug, section: a Section's id, name: { bg, en }, servingSize: { bg, en } | null, position,
            items: [{ id, name: { bg, en }, note: { bg, en } | null, price: cents | null, hidden }] }
        A save sends it whole, its items in their order included, and the backend keeps exactly that: so an item is
        added, changed, moved, hidden or removed in the form, and saved with the rest. A new item goes with id null.
        position counts from 1 within a section; moving a category saves each one whose place changed, in turn. A hidden
-       item is named in its category's row in the list, and its «Покажи» saves the category at once with it shown. */
+       item is named in its category's row in the list, and its «Покажи» saves the category at once with it shown.
+       A category whose Section is gone (saved into it at the instant it was deleted) is off the menu: it has no place
+       to move to, and its save asks for a Section, as the backend does. */
     const catForm = $('#category-form');
     const catFields = catForm.elements;
     const itemList = $('#cat-items');
     const catSaid = $('#categories-said');
-    const LISTS = { shots: $('#cat-list-shots'), sets: $('#cat-list-sets'), spirits: $('#cat-list-spirits') };
 
     let categories = [];        // as last loaded
+    let categoriesLoaded = false; // whether `categories` is the backend's yet: until then a Section's row counts none
+    let menuSections = [];      // the Sections, in their order, as last loaded ([#62 sections] below)
+    let menuSectionsLoaded = false; // whether `menuSections` is the backend's yet: until then no category is without one
+    const listBySection = new Map(); // a Section's id → its list of categories, as last drawn
     let editingCategory = null; // the category the form changes, or null for a new one
-    let slugTyped = false;      // once the admin types the slug, the English name stops filling it in
     const listLock = { busy: false }; // a move or a «Покажи» is being saved: the list's arrows and «Покажи» wait till it's reloaded
 
     const rowsWord = n => `${n} ${n === 1 ? 'ред' : 'реда'}`;
     const hiddenWord = n => `${n} ${n === 1 ? 'скрит' : 'скрити'}`;
+    const categoriesWord = n => `${n} ${n === 1 ? 'категория' : 'категории'}`;
     // what is typed in the category's own pair of boxes, by their name: typedPair('name') → { bg, en }
     const typedPair = name => ({ bg: catFields[`${name}.bg`].value, en: catFields[`${name}.en`].value });
+    // `section` is a Section's id: a new category, or one moved to another Section, goes last there (categoryBody)
     const lastPosition = section => Math.max(0, ...categories.filter(c => c.section === section).map(c => c.position));
+    // the categories in a Section, in their order, as last loaded
+    const categoriesIn = menuSection => categories.filter(c => c.section === menuSection.id);
     // a category saved whole, over the one with its id
     const saveCategory = ({ id, ...category }) => callAsAdmin({ method: 'PUT', path: `/admin/categories/${encodeURIComponent(id)}`, body: category });
 
@@ -1087,12 +1121,15 @@
     const itemsInForm = menuItemsEditor({ list: itemList, addButton: catForm.querySelector('[data-add-item]'), idPrefix: 'cat-item' });
 
     /* ---- the form ---- */
+    // a new category's slug follows its English name, until the admin types one of their own
+    const keepCategorySlug = slugFollows({ name: catFields['name.en'], slug: catFields.slug });
+
     /** Put the form in "change this category" mode with what it holds, or back to an empty new one (null). */
     function showCategoryInForm(category) {
       editingCategory = category;
       clearMessages(catForm);
       catForm.reset();
-      slugTyped = Boolean(category);
+      keepCategorySlug(Boolean(category));
       if (category) {
         catFields.section.value = category.section;
         catFields.slug.value = category.slug;
@@ -1116,11 +1153,6 @@
     }
 
     catForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showCategoryInForm(null));
-    // a new category's slug follows its English name, until the admin types one of their own
-    catFields['name.en'].addEventListener('input', () => {
-      if (!slugTyped) catFields.slug.value = slugOf(catFields['name.en'].value);
-    });
-    catFields.slug.addEventListener('input', () => { slugTyped = catFields.slug.value !== ''; });
 
     /** What to tell the admin next to each field, by the backend's name for it (details[].field). */
     function categoryFields() {
@@ -1148,6 +1180,8 @@
     function categoryFieldsToFix() {
       const empty = name => catFields[name].value.trim() === '';
       return [
+        // none chosen: its Section is gone, or none could be loaded
+        !catFields.section.value && 'section',
         !SLUG.test(catFields.slug.value.trim()) && 'slug',
         empty('name.bg') && 'name.bg',
         empty('name.en') && 'name.en',
@@ -1193,9 +1227,12 @@
         showCategoryInForm(null);
         loadCategories();
       } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
-        if (!showFieldErrors({ fields: categoryFields(), names: res.body.details.map(d => d.field) })) {
+        const names = res.body.details.map(d => d.field);
+        if (!showFieldErrors({ fields: categoryFields(), names })) {
           formErr.textContent = `Не е запазено: ${failureReason(res.status)}`;
         }
+        // the Section chosen is gone (deleted from another tab or phone): «Раздел» offers the ones still there
+        if (names.includes('section')) loadMenuSections();
       } else if (codeOf(res) === 'DUPLICATE_SLUG') {
         markInvalid({ input: catFields.slug, message: 'Друга категория вече има този адрес. Избери друг.' });
         catFields.slug.focus();
@@ -1226,14 +1263,51 @@
       $('#categories-retry').hidden = loaded;
       if (!loaded) return false;
       categories = res.body;
-      Object.entries(LISTS).forEach(([section, list]) => {
-        const inSection = categories.filter(c => c.section === section);
-        list.replaceChildren(...inSection.map((category, i) => categoryRow({ category, first: i === 0, last: i === inSection.length - 1 })));
-      });
+      categoriesLoaded = true;
+      showLists();
+      showMenuSections();
       return true;
     }
 
     $('#categories-retry button').addEventListener('click', loadCategories);
+
+    /**
+     * One list per Section, in their order, each under the Section's name, before the error line. The categories whose
+     * Section is gone (deleted at the instant one was saved) come last, under «Без раздел», only when there are any:
+     * the admin opens each to choose it a Section, or deletes it. They have no place to move to, so their arrows are off.
+     */
+    function showLists() {
+      const box = $('#category-lists');
+      box.querySelectorAll('[data-section-list]').forEach(node => node.remove());
+      listBySection.clear();
+      // a heading, a note under it if any, and the list; `placed`: false for those without a Section, arrows off
+      const listUnder = ({ id, name, inList, note, placed = true }) => {
+        const heading = Object.assign(el('h2', 'ad-h2', name), { id });
+        const list = el('ul', 'ad-cats');
+        list.setAttribute('aria-labelledby', heading.id);
+        list.append(...inList.map((category, at) => categoryRow({ category, first: !placed || at === 0, last: !placed || at === inList.length - 1 })));
+        const nodes = [heading, ...(note ? [el('p', 'ad-hint', note)] : []), list];
+        nodes.forEach(node => { node.dataset.sectionList = ''; });
+        return { list, nodes };
+      };
+      const drawn = menuSections.flatMap((menuSection, i) => {
+        const { list, nodes } = listUnder({ id: `cat-list-${i}-h`, name: menuSection.name.bg, inList: categoriesIn(menuSection) });
+        listBySection.set(menuSection.id, list);
+        return nodes;
+      });
+      const known = new Set(menuSections.map(s => s.id));
+      const withoutOne = menuSectionsLoaded ? categories.filter(c => !known.has(c.section)) : [];
+      if (withoutOne.length) {
+        drawn.push(...listUnder({
+          id: 'cat-list-none-h',
+          name: 'Без раздел',
+          inList: withoutOne,
+          note: 'Разделът им вече го няма и менюто не ги показва. Избери им раздел с «Промени» или ги изтрий.',
+          placed: false
+        }).nodes);
+      }
+      $('#categories-load-err').before(...drawn);
+    }
 
     function categoryRow({ category, first, last }) {
       // each button says which category it acts on, for a screen reader going from button to button
@@ -1244,8 +1318,8 @@
       const meta = [
         category.servingSize && category.servingSize.bg,
         rowsWord(category.items.length) + (hiddenItems.length ? `, ${hiddenWord(hiddenItems.length)}` : ''),
-        // a spirits category is an accordion of its own on the menu, reached at its slug
-        category.section === 'spirits' && `#${category.slug}`
+        // its slug: its address on the menu (/mainmenu/#gin), in a List as in an Accordion
+        `#${category.slug}`
       ].filter(Boolean).join(' · ');
       // each hidden item by name, and the one click that puts it back on the site
       const offSite = hiddenItems.length > 0 && el('span', 'ad-cat-off',
@@ -1277,7 +1351,7 @@
         said: catSaid,
         what: 'Подредбата',
         reload: loadCategories,
-        rowOf: () => [...LISTS[category.section].children].find(li => li.dataset.category === category.id)
+        rowOf: () => [...(listBySection.get(category.section) || { children: [] }).children].find(li => li.dataset.category === category.id)
       });
     }
 
@@ -1318,11 +1392,240 @@
     function clearCategories() {
       showCategoryInForm(null);
       categories = [];
-      Object.values(LISTS).forEach(list => list.replaceChildren());
+      categoriesLoaded = false;
+      showLists();
       catSaid.textContent = '';
     }
 
-    registerSection({ id: 'categories', load: loadCategories, clear: clearCategories });
+    // [#62 sections] the Sections of the menu, a list the admin keeps at the top of this section
+    /* GET /admin/sections lists them in the menu's order:
+         [{ id, slug, name: { bg, en }, description: { bg, en } | null, look: 'list' | 'accordion', position }]
+       The menu shows them after the cocktails, in this order, each under its name, with its description under that; a
+       List shows each category open, an Accordion each one as a fold-out. One form adds a Section, or changes the one
+       picked from the list: PUT /admin/sections/:id saves it whole. A new one goes last; moving one saves each whose
+       place changed, in turn, as for categories. Its slug is its address on the menu page (/mainmenu/#nuts): unique
+       among the Sections (DUPLICATE_SLUG), and never one of the page's own ids, which the backend refuses on `slug`.
+       «Раздел» in the category form and the lists below follow every change here, and every load. The backend refuses
+       to delete one that holds a category, hidden items and all (SECTION_IN_USE, a message only): the panel names
+       those categories, as far as it knows them, for the admin to move or delete first. */
+    const secForm = $('#section-form');
+    const sf = secForm.elements;
+    const secSaid = $('#sections-said');
+    const secList = $('#section-list');
+    const LOOK_WORDS = { list: 'Списък', accordion: 'Акордеон' };
+
+    let editingSection = null;   // the Section the form changes, or null for a new one
+    // a new Section's slug follows its English name, until the admin types one of their own
+    const keepSectionSlug = slugFollows({ name: sf['name.en'], slug: sf.slug });
+    const sectionsLock = { busy: false }; // a move is being saved: the arrows wait till the list is reloaded
+
+    const saveSection = ({ id, slug, name, description, look, position }) =>
+      callAsAdmin({ method: 'PUT', path: `/admin/sections/${encodeURIComponent(id)}`, body: { slug, name, description, look, position } });
+    const typedSectionPair = name => ({ bg: sf[`${name}.bg`].value.trim(), en: sf[`${name}.en`].value.trim() });
+
+    /** What to tell the admin next to each field, by the backend's name for it (details[].field). */
+    function sectionFields() {
+      // a slug the panel finds well made and the backend still refuses is one of the menu page's own
+      const slugMessage = SLUG.test(sf.slug.value.trim())
+        ? 'Този адрес е запазен за страницата на менюто. Избери друг.'
+        : 'Напиши адреса с малки латински букви, цифри и тирета, например nuts.';
+      return {
+        ...bilingualFields({ inputs: sf, name: 'name', say: 'Напиши името на двата езика.', sayEach: lang => `Напиши името ${lang}.` }),
+        // the whole description is refused only when too long: the panel sends both languages or none
+        ...bilingualFields({ inputs: sf, name: 'description', say: 'Описанието е до 300 знака на всеки език.', sayEach: lang => `Напиши описанието и ${lang}, или изтрий и двете.` }),
+        slug: { input: sf.slug, message: slugMessage },
+        look: { input: $('#sec-look'), message: 'Избери изглед.' }
+      };
+    }
+
+    /** «Раздел» in the category form offers the Sections, in their order. What it had chosen stays chosen while it is
+     *  on the list; a category being changed whose Section no longer is has none chosen, so a Save asks for one. */
+    function offerSections() {
+      const chosen = catFields.section.value || (editingCategory ? editingCategory.section : '');
+      options({ select: catFields.section, list: menuSections.map(s => [s.id, s.name.bg]) });
+      if (chosen) catFields.section.value = chosen;
+    }
+
+    /** Fetch the Sections and show them; «Раздел» and the lists of categories follow. */
+    async function loadMenuSections() {
+      secList.setAttribute('aria-busy', 'true');
+      const res = await callAsAdmin({ method: 'GET', path: '/admin/sections' });
+      secList.removeAttribute('aria-busy');
+      const loaded = res.status === 200;
+      $('#sections-load-err').textContent = loaded ? '' : `Разделите не се заредиха: ${failureReason(res.status)}`;
+      $('#sections-retry').hidden = loaded;
+      if (!loaded) return;
+      menuSections = res.body;
+      menuSectionsLoaded = true;
+      showMenuSections();
+      offerSections();
+      showLists();
+    }
+
+    $('#sections-retry button').addEventListener('click', loadMenuSections);
+
+    function showMenuSections() {
+      secList.replaceChildren(...menuSections.map((menuSection, i) => sectionRow({ menuSection, first: i === 0, last: i === menuSections.length - 1 })));
+    }
+
+    /** A row of the list: the name in both languages, its look, its address and how many categories are in it, and its buttons. */
+    function sectionRow({ menuSection, first, last }) {
+      // each button says which Section it acts on, for a screen reader going from button to button
+      const name = menuSection.name.bg;
+      const which = ` „${name}“`;
+      const en = el('span', 'ad-cat-en', menuSection.name.en);
+      en.lang = 'en';
+      const held = categoriesIn(menuSection).length;
+      const count = !categoriesLoaded ? '' : held ? categoriesWord(held) : 'Без категории: менюто не го показва.';
+      const li = el('li', '',
+        el('span', 'ad-cat-name', name, en),
+        el('span', 'ad-cat-meta', [LOOK_WORDS[menuSection.look], `#${menuSection.slug}`, count].filter(Boolean).join(' · ')),
+        el('span', 'ad-cat-acts',
+          el('span', 'ad-moves',
+            moveButton({ direction: 'up', name, disabled: first, onClick: () => moveSection({ menuSection, by: -1 }) }),
+            moveButton({ direction: 'down', name, disabled: last, onClick: () => moveSection({ menuSection, by: 1 }) })),
+          button({ label: 'Промени', screenReaderText: which, onClick: () => showSectionInForm(menuSection) }),
+          button({ label: 'Изтрий', screenReaderText: which, onClick: () => deleteSection(menuSection) })));
+      li.dataset.menuSection = menuSection.id;
+      return li;
+    }
+
+    /** Put the form in "change this Section" mode with what it holds, or back to an empty new one (null). */
+    function showSectionInForm(menuSection) {
+      editingSection = menuSection;
+      clearMessages(secForm);
+      secForm.reset();
+      keepSectionSlug(Boolean(menuSection));
+      if (menuSection) {
+        const { name, description, slug, look } = menuSection;
+        sf['name.bg'].value = name.bg;
+        sf['name.en'].value = name.en;
+        sf['description.bg'].value = description ? description.bg : '';
+        sf['description.en'].value = description ? description.en : '';
+        sf.slug.value = slug;
+        sf.look.value = look;
+      }
+      showSectionFormMode();
+      if (menuSection) sf['name.bg'].focus();
+    }
+
+    function showSectionFormMode() {
+      $('#section-form-h').textContent = editingSection ? 'Промяна на раздел' : 'Нов раздел';
+      secForm.querySelector('[type="submit"]').textContent = editingSection ? 'Запази раздела' : 'Добави раздел';
+      secForm.querySelector('[data-cancel-edit]').hidden = !editingSection;
+    }
+
+    secForm.querySelector('[data-cancel-edit]').addEventListener('click', () => showSectionInForm(null));
+
+    secForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      secSaid.textContent = '';
+      clearMessages(secForm);
+      const name = typedSectionPair('name');
+      const description = typedSectionPair('description');
+      const slug = sf.slug.value.trim();
+      // what the panel can see is wrong, in the form's order, so the admin fixes it all in one pass
+      const toFix = [
+        !name.bg && 'name.bg',
+        !name.en && 'name.en',
+        missingHalf({ pair: description, prefix: 'description' }),
+        !SLUG.test(slug) && 'slug'
+      ].filter(Boolean);
+      if (toFix.length) { showFieldErrors({ fields: sectionFields(), names: toFix }); return; }
+      // a changed one keeps its place as last loaded (it may have been moved since the form opened); a new one goes last
+      const loaded = editingSection && menuSections.find(s => s.id === editingSection.id);
+      const position = loaded ? loaded.position : Math.max(0, ...menuSections.map(s => s.position)) + 1;
+      const body = { slug, name, description: bothOrNone(description), look: sf.look.value, position };
+      const res = await busy({
+        form: secForm,
+        work: () => (editingSection
+          ? saveSection({ ...body, id: editingSection.id })
+          : callAsAdmin({ method: 'POST', path: '/admin/sections', body }))
+      });
+      const err = $('#section-form-err');
+      if (res.status === 200 || res.status === 201) {
+        secSaid.textContent = editingSection ? 'Разделът е запазен.' : 'Разделът е добавен.';
+        showSectionInForm(null);
+        loadMenuSections();
+      } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
+        if (!showFieldErrors({ fields: sectionFields(), names: res.body.details.map(d => d.field) })) err.textContent = `Не е запазено: ${failureReason(res.status)}`;
+      } else if (codeOf(res) === 'DUPLICATE_SLUG') {
+        markInvalid({ input: sf.slug, message: 'Друг раздел вече има този адрес. Избери друг.' });
+        sf.slug.focus();
+      } else if (codeOf(res) === 'SECTION_NOT_FOUND') {
+        // deleted meanwhile (another tab, another phone): what was typed stays, and can be added as a new one
+        editingSection = null;
+        showSectionFormMode();
+        err.textContent = 'Този раздел вече е изтрит. Написаното остава: можеш да го добавиш като нов.';
+        loadMenuSections();
+      } else if (res.timedOut) {
+        err.textContent = NOT_SURE_SAVED;
+        loadMenuSections();
+      } else {
+        err.textContent = `Не е запазено: ${failureReason(res.status)}`;
+      }
+    });
+
+    /** One place up (by -1) or down (by 1), each Section saved whole (moveInOrder). */
+    function moveSection({ menuSection, by }) {
+      return moveInOrder({
+        list: menuSections,
+        one: menuSection,
+        by,
+        lock: sectionsLock,
+        save: saveSection,
+        said: secSaid,
+        what: 'Подредбата на разделите',
+        reload: loadMenuSections,
+        rowOf: () => [...secList.children].find(li => li.dataset.menuSection === menuSection.id),
+        // no row with an arrow on (deleted meanwhile, or the only one left): the keyboard goes on from the answer
+        elseFocus: secSaid
+      });
+    }
+
+    /** Why a Section wasn't deleted: the categories in it, by name, as far as the panel knows them. */
+    function inUseSentence(menuSection) {
+      const names = categoriesIn(menuSection).map(c => `„${c.name.bg}“`);
+      const inIt = names.length === 0 ? 'в него има категория. Премести я в друг раздел или я изтрий'
+        : names.length === 1 ? `в него е категорията ${names[0]}. Премести я в друг раздел или я изтрий`
+          : `в него са категориите ${andList(names)}. Премести ги в друг раздел или ги изтрий`;
+      return `Разделът „${menuSection.name.bg}“ не е изтрит: ${inIt} и опитай пак.`;
+    }
+
+    async function deleteSection(menuSection) {
+      if (!(await confirmDelete(`раздела „${menuSection.name.bg}“`))) return;
+      const res = await callAsAdmin({ method: 'DELETE', path: `/admin/sections/${encodeURIComponent(menuSection.id)}` });
+      // SECTION_NOT_FOUND: it was already gone, which is what the admin wanted
+      const gone = res.status === 204 || codeOf(res) === 'SECTION_NOT_FOUND';
+      const inUse = codeOf(res) === 'SECTION_IN_USE';
+      if (gone && editingSection && editingSection.id === menuSection.id) showSectionInForm(null);
+      secSaid.textContent = gone ? 'Разделът е изтрит.'
+        : inUse ? inUseSentence(menuSection) : `Не е изтрит: ${failureReason(res.status)}`;
+      // the list is rebuilt next, taking with it the button that had the focus: the keyboard goes on from the answer
+      secSaid.focus();
+      loadMenuSections();
+      // a category this tab hasn't seen yet, perhaps: the lists below show it
+      if (inUse) loadCategories();
+    }
+
+    // Signing out: the form back to a new Section, the list, «Раздел» and the last answer gone
+    function clearMenuSections() {
+      menuSections = [];
+      menuSectionsLoaded = false;
+      showSectionInForm(null);
+      secList.replaceChildren();
+      secSaid.textContent = '';
+      offerSections();
+      showLists();
+    }
+    // [/#62 sections]
+
+    registerSection({
+      id: 'categories',
+      // the Sections first or the categories first, whichever answers: each draws what it can, and again once both are in
+      load: () => Promise.all([loadMenuSections(), loadCategories()]),
+      clear: () => { clearCategories(); clearMenuSections(); }
+    });
   }
   // [/#40 categories]
 
@@ -1355,7 +1658,6 @@
     const formErr = $('#cocktail-form-err');
     const preview = $('#ck-preview');
 
-    const options = ({ select, list }) => select.replaceChildren(...list.map(([value, label]) => Object.assign(el('option', '', label), { value })));
     options({ select: ck.accentColour, list: ACCENT_COLOURS });
 
     // The backend names a wrong field by its path in the body (details[].field); the panel uses the same names
@@ -1405,9 +1707,7 @@
     }));
 
     /* ---- the address: for a new cocktail, filled in from the name until the admin types one ---- */
-    let slugTyped = false;
-    ck.name.addEventListener('input', () => { if (!slugTyped) ck.slug.value = slugOf(ck.name.value); });
-    ck.slug.addEventListener('input', () => { slugTyped = ck.slug.value !== ''; });
+    const keepSlug = slugFollows({ name: ck.name, slug: ck.slug });
 
     /* ---- the photo: the one chosen, or the one the cocktail has, shown as the site shows it ---- */
     const showPhoto = photoThumbnail({ input: ck.file, img: preview, current: () => editing && editing.photo, withPhoto: $('#ck-alt') });
@@ -1415,7 +1715,7 @@
     /** Put the form in "change this cocktail" mode with what it holds, or back to an empty new one (null). */
     function showInForm(cocktail) {
       editing = cocktail;
-      slugTyped = Boolean(cocktail);   // an existing cocktail's address stays as it is: links lead to it
+      keepSlug(Boolean(cocktail));   // an existing cocktail's address stays as it is: links lead to it
       clearMessages(ckForm);
       ckForm.reset();
       if (cocktail) {
@@ -1726,8 +2026,7 @@
     // the cocktails on `base`, hidden ones too, as last loaded
     const cocktailsOn = base => cocktails.filter(c => c.baseSpirit === base.id);
     const saveBase = ({ id, name, position }) => callAsAdmin({ method: 'PUT', path: `/admin/base-spirits/${encodeURIComponent(id)}`, body: { name, position } });
-    // 'Tarator', 'Tarator и Machree', 'Tarator, Machree и Mucho Bien'
-    const andList = names => (names.length > 1 ? `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}` : names.join(''));
+    // (#62 moved andList to the shared helpers, for the Sections' refusal too)
     const BASE_FIELDS = bilingualFields({ inputs: bf, name: 'name', say: 'Напиши името на двата езика.', sayEach: lang => `Напиши името ${lang}.` });
 
     /** «Основа» in the cocktail form offers the bases, in their order. What it had chosen stays chosen while it is on the
@@ -1929,7 +2228,8 @@
        with id null; and its picks from the bar's menu, by id, each part in its own order: the signature cocktails, the
        classic ones, the categories, the order guests see them in. A picked cocktail may have a price for the night. What
        the bar's menu holds comes from GET /admin/cocktails and GET /admin/categories, loaded with the list, and again
-       each time the admin comes back to this section from another.
+       each time the admin comes back to this section from another; the Sections' names, which the category picker
+       groups the categories under, from GET /admin/sections, with them (#62).
        The regular menu under the night's own (#59): «Покажи и редовното меню», a box ticked or not, saved with the rest
        as showsRegularMenu (always sent: a backend from before #59 drops it unread, so there the box does nothing; the
        backend goes out first, backend/ARCHITECTURE.md). Guests then see the bar's menu under the night's, less what
@@ -1957,25 +2257,29 @@
     /* ---- the Banner: the one chosen, or the one the night has, shown whole ---- */
     const showBanner = photoThumbnail({ input: field.file, img: $('#sn-banner-thumb'), current: () => editing && editing.banner, withPhoto: $('#sn-alt') });
 
-    /* ---- the bar's menu, as last loaded: what can be picked, by kind of pick ('cocktail', 'category'), then by id ---- */
-    const NONE_LOADED = () => ({ cocktail: new Map(), category: new Map() });
+    /* ---- the bar's menu, as last loaded: what can be picked, by kind of pick ('cocktail', 'category'), then by id;
+       and the Sections, in their order, that the categories are in (#62) ---- */
+    const NONE_LOADED = () => ({ cocktail: new Map(), category: new Map(), sections: [] });
     let regular = NONE_LOADED();
-    const SECTION_WORDS = { shots: 'Шотове', sets: 'Сетове', spirits: 'Спиртни напитки' };
+    // a Section's name, by its id; '' for one gone
+    const sectionName = id => { const found = regular.sections.find(s => s.id === id); return found ? found.name.bg : ''; };
 
     /**
-     * Fetch the bar's cocktails and categories, for the pickers to offer and the picks to be named by. Resolves to the
-     * status of the answer: 200 once both came, or the status of one that didn't.
+     * Fetch the bar's cocktails, categories and Sections, for the pickers to offer and the picks to be named by.
+     * Resolves to the status of the answer: 200 once all three came, or the status of one that didn't.
      */
     async function loadRegularMenu() {
-      const [cocktails, categories] = await Promise.all([
+      const [cocktails, categories, sections] = await Promise.all([
         callAsAdmin({ method: 'GET', path: '/admin/cocktails' }),
-        callAsAdmin({ method: 'GET', path: '/admin/categories' })
+        callAsAdmin({ method: 'GET', path: '/admin/categories' }),
+        callAsAdmin({ method: 'GET', path: '/admin/sections' })
       ]);
-      const failed = [cocktails, categories].find(res => res.status !== 200);
+      const failed = [cocktails, categories, sections].find(res => res.status !== 200);
       if (failed) return failed.status;
       regular = {
         cocktail: new Map(cocktails.body.map(c => [c.id, c])),
-        category: new Map(categories.body.map(c => [c.id, c]))
+        category: new Map(categories.body.map(c => [c.id, c])),
+        sections: sections.body
       };
       return 200;
     }
@@ -2074,14 +2378,15 @@
     let picks = { signature: [], classic: [], category: [] };   // each: { kind, id, nightPrice (as typed), input }
     /**
      * What differs between the two kinds of pick, by kind: the picker that offers them (its <select>, what it says when
-     * nothing is chosen, its groups of options and each option's words); the part of the night's menu one goes in; its
-     * name; what the bar's menu says of it, beside its name; and whether it can have a price for the night.
+     * nothing is chosen, its groups of options, made each time from what is loaded, and each option's words); the part
+     * of the night's menu one goes in; its name; what the bar's menu says of it, beside its name; and whether it can
+     * have a price for the night.
      */
     const KINDS = {
       cocktail: {
         select: '#sn-pick-cocktail',
         chooseFirst: 'Избери коктейл от списъка.',
-        optionGroups: [['Авторски', c => c.signature], ['Класически', c => !c.signature]],
+        optionGroups: () => [['Авторски', c => c.signature], ['Класически', c => !c.signature]],
         option: c => (c.hidden ? `${c.name} (скрит)` : c.name),
         part: c => (c.signature ? 'signature' : 'classic'),
         name: c => c.name,
@@ -2092,12 +2397,13 @@
       category: {
         select: '#sn-pick-category',
         chooseFirst: 'Избери категория от списъка.',
-        optionGroups: Object.entries(SECTION_WORDS).map(([section, word]) => [word, c => c.section === section]),
+        // a group per Section, in their order, under its name as last loaded
+        optionGroups: () => regular.sections.map(s => [s.name.bg, c => c.section === s.id]),
         option: c => c.name.bg,
         part: () => 'category',
         name: c => c.name.bg,
-        // its section
-        meta: c => SECTION_WORDS[c.section],
+        // its Section
+        meta: c => sectionName(c.section),
         nightPrice: false
       }
     };
@@ -2177,7 +2483,7 @@
       const taken = new Set(inOrder().map(draft => `${draft.kind}:${draft.id}`));
       Object.entries(KINDS).forEach(([kind, { select, optionGroups, option }]) => {
         const free = [...regular[kind].values()].filter(thing => !taken.has(`${kind}:${thing.id}`));
-        const optgroups = optionGroups.map(([word, belongs]) => {
+        const optgroups = optionGroups().map(([word, belongs]) => {
           const box = el('optgroup', '');
           box.label = word;
           box.append(...free.filter(belongs).map(thing => Object.assign(el('option', '', option(thing)), { value: thing.id })));

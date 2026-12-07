@@ -213,7 +213,64 @@
 <!-- [#40 categories] -->
 <section class="ad-sec" id="categories" aria-labelledby="categories-h" data-section hidden>
   <h1 class="ad-h1" id="categories-h">Категории</h1>
-  <p class="ad-voice">Шотовете, сетовете и спиртните напитки в менюто: всяка категория със своите редове.</p>
+  <p class="ad-voice">Разделите на менюто и категориите в тях: всяка категория със своите редове.</p>
+
+  <!-- [#62 sections] the Sections of the menu (#60), a list the admin keeps: here, above the categories, whose form
+       offers them. The form adds one, or changes the one picked; the list moves and deletes them. Not a section of the
+       panel: the Categories section loads and clears it (admin.js). Its boxes' labels leave out the word «Раздел»: the
+       category form's box is found by that label -->
+  <div class="ad-bases" id="sections-panel">
+    <h2 class="ad-h2" id="sections-h">Раздели на менюто <span class="ad-h2-note">Менюто ги показва след коктейлите, в този ред, и скрива тези, в които няма нищо за показване.</span></h2>
+    <form class="ad-form" id="section-form" aria-labelledby="section-form-h" novalidate>
+      <h3 class="ad-h4" id="section-form-h">Нов раздел</h3>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="sec-name-bg">Име на български</label>
+          <input id="sec-name-bg" name="name.bg" autocomplete="off" required aria-describedby="sec-name-bg-err">
+          <p class="ad-err" id="sec-name-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="sec-name-en">Име на английски</label>
+          <input id="sec-name-en" name="name.en" lang="en" autocomplete="off" required aria-describedby="sec-name-en-err">
+          <p class="ad-err" id="sec-name-en-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="sec-description-bg">Описание на български</label>
+          <textarea id="sec-description-bg" name="description.bg" rows="2" maxlength="300" aria-describedby="sec-description-hint sec-description-bg-err"></textarea>
+          <p class="ad-err" id="sec-description-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="sec-description-en">Описание на английски</label>
+          <textarea id="sec-description-en" name="description.en" lang="en" rows="2" maxlength="300" aria-describedby="sec-description-hint sec-description-en-err"></textarea>
+          <p class="ad-err" id="sec-description-en-err"></p>
+        </div>
+        <p class="ad-hint ad-wide" id="sec-description-hint">Ред-два под името в менюто, до 300 знака. Празно: без описание.</p>
+        <div class="ad-field">
+          <label for="sec-slug">Адрес в менюто</label>
+          <input id="sec-slug" name="slug" lang="en" autocomplete="off" spellcheck="false" required aria-describedby="sec-slug-hint sec-slug-err">
+          <p class="ad-hint" id="sec-slug-hint">Малки латински букви, цифри и тирета, например nuts. Попълва се от английското име. Ако го смениш, старите връзки към раздела спират да работят.</p>
+          <p class="ad-err" id="sec-slug-err"></p>
+        </div>
+        <fieldset class="ad-kind" aria-describedby="sec-look-hint sec-look-err">
+          <legend>Изглед</legend>
+          <label class="ad-check"><input type="radio" id="sec-look" name="look" value="list" checked> Списък</label>
+          <label class="ad-check"><input type="radio" name="look" value="accordion"> Акордеон</label>
+          <p class="ad-hint" id="sec-look-hint">Списък: всяка категория е отворена, ред по ред. Акордеон: всяка категория е затворена и се отваря отделно.</p>
+          <p class="ad-err" id="sec-look-err"></p>
+        </fieldset>
+      </div>
+      <p class="ad-err" id="section-form-err" role="alert"></p>
+      <div class="ad-actions">
+        <button class="ad-btn" type="submit">Добави раздел</button>
+        <button class="ad-quiet" type="button" data-cancel-edit hidden>Откажи промяната</button>
+      </div>
+    </form>
+    <p class="ad-say" id="sections-said" role="status" tabindex="-1"></p>
+    <ul class="ad-cats" id="section-list" aria-labelledby="sections-h"></ul>
+    <p class="ad-err" id="sections-load-err" role="alert"></p>
+    <p class="ad-actions" id="sections-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
+  </div>
+  <!-- [/#62 sections] -->
 
   <form class="ad-form" id="category-form" aria-labelledby="category-form-h" novalidate>
     <h2 class="ad-h2" id="category-form-h">Нова категория</h2>
@@ -222,11 +279,9 @@
       <div class="ad-grid">
         <div class="ad-field">
           <label for="cat-section">Раздел</label>
-          <select id="cat-section" name="section" aria-describedby="cat-section-err">
-            <option value="shots">Шотове</option>
-            <option value="sets">Сетове</option>
-            <option value="spirits">Спиртни напитки</option>
-          </select>
+          <!-- the Sections, in their order: admin.js fills it ([#62 sections]) -->
+          <select id="cat-section" name="section" aria-describedby="cat-section-hint cat-section-err"></select>
+          <p class="ad-hint" id="cat-section-hint">Разделите се добавят и сменят най-горе.</p>
           <p class="ad-err" id="cat-section-err"></p>
         </div>
         <div class="ad-field">
@@ -272,14 +327,9 @@
   </form>
   <p class="ad-say" id="categories-said" role="status" tabindex="-1"></p>
 
-  <!-- one list per section, in the menu's order; admin.js fills them -->
+  <!-- one list per Section (#62), in their order, each under the Section's name; admin.js puts them before the error
+       line below -->
   <div class="ad-lists" id="category-lists">
-    <h2 class="ad-h2" id="cat-list-shots-h">Шотове</h2>
-    <ul class="ad-cats" id="cat-list-shots" aria-labelledby="cat-list-shots-h"></ul>
-    <h2 class="ad-h2" id="cat-list-sets-h">Сетове</h2>
-    <ul class="ad-cats" id="cat-list-sets" aria-labelledby="cat-list-sets-h"></ul>
-    <h2 class="ad-h2" id="cat-list-spirits-h">Спиртни напитки</h2>
-    <ul class="ad-cats" id="cat-list-spirits" aria-labelledby="cat-list-spirits-h"></ul>
     <p class="ad-err" id="categories-load-err" role="alert"></p>
     <p class="ad-actions" id="categories-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
   </div>

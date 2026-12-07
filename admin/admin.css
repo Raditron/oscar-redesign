@@ -204,6 +204,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ad-cat-acts{grid-column:2;grid-row:1 / span 2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 20px}
 /* on a phone the buttons take a line of their own, under the name */
 @media (max-width:599px){.ad-cats li{grid-template-columns:1fr}.ad-cat-acts{grid-column:1;grid-row:auto;justify-content:flex-start}}
+/* [#62 sections] the menu's Sections at the top: the Base spirits' panel (.ad-bases, [#58 base spirits]), its look a
+   pair of radios as a cocktail's kind (.ad-kind, [#41 cocktails]) */
+#sections-said:focus{outline:0}
+/* [/#62 sections] */
 /* [/#40 categories] */
 
 /* [#41 cocktails] */
