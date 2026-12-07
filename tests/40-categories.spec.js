@@ -1,6 +1,7 @@
-// #40 Shots, sets and spirits come from the backend. The menu page shows them from GET /public/categories: the shots
-// heading's count and price, the pours, every row with its note, "—" for a price the bar hasn't confirmed, the
-// category bar and the menu's structured data. The admin panel's Categories section edits them. Both languages.
+// #40 Shots, sets and spirits come from the backend. The menu page shows them from GET /public/categories: the pours,
+// every row with its note, "—" for a price the bar hasn't confirmed, the category bar and the menu's structured data
+// (#63 drew them as the menu's Sections, tests/60-sections-menu.spec.js). The admin panel's Categories section edits
+// them. Both languages.
 const { test, expect, closedBackendUrl, sharedBackendUrl } = require('./backend');
 const H = require('./helpers');
 
@@ -11,7 +12,7 @@ test.describe('the menu pages hold no menu rows', () => {
     test(`${MENU[lang].name}: no shot, set or drink is written into the page: every one comes from the backend`, async ({ request }) => {
       const html = await (await request.get(MENU[lang].path)).text();
       const menu = await (await request.get(`${sharedBackendUrl()}/public/categories`)).json();
-      const items = [menu.shots, menu.sets, menu.spirits].flat().flatMap(category => category.items);
+      const items = menu.sections.flatMap(section => section.categories).flatMap(category => category.items);
       expect(items.length, 'the seeded menu').toBeGreaterThan(30);
       const texts = items.flatMap(item => [item.name[lang], ...(item.note ? [item.note[lang]] : [])]);
       expect(texts.filter(text => html.includes(text)), 'names and notes written into the page').toEqual([]);
@@ -36,21 +37,21 @@ const changeItems = changes => category => ({
 const hide = item => ({ ...item, hidden: true });
 
 const IVORY = 'rgb(243, 235, 221)';
-const shotsHeading = ({ page, name }) => page.getByRole('region', { name }).getByRole('heading', { level: 2 });
+/** A Section of the menu, by its heading: its name (#63). */
+const sectionNamed = ({ page, name }) => page.getByRole('main').getByRole('region', { name, exact: true });
 /** A row of the menu: its name and what stands beside it (the price, then the note), as a guest reads it. */
 const rowOf = ({ section, name }) => section.getByText(name, { exact: true }).locator('xpath=..');
 
-test.describe('the shots heading follows the data', () => {
-  test('its count leaves out the hidden shots; one price for all reads "each", several read "from … to"; an unconfirmed one is a dash', async ({ page, privateBackend }) => {
+test.describe('the shots follow the data', () => {
+  test('a hidden shot is left out, a price is the one saved, and an unconfirmed one is a dash', async ({ page, privateBackend }) => {
     await editCategories({
       backend: privateBackend,
       changes: { shots: changeItems({ 'Adios': hide, 'B-68': item => ({ ...item, price: 450 }), 'B-52': item => ({ ...item, price: null }) }) }
     });
-    for (const [lang, heading, b68] of [['bg', '20 шота от 3 до 4,50 €.', '4,50 €'], ['en', '20 shots, €3 to €4.50.', '€4.50']]) {
+    for (const [lang, name, b68] of [['bg', 'Шотове', '4,50 €'], ['en', 'Shots', '€4.50']]) {
       await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
       await H.waitUntilFilled(page);
-      await expect(shotsHeading({ page, name: heading })).toHaveText(heading);
-      const shots = page.getByRole('region', { name: heading });
+      const shots = sectionNamed({ page, name });
       await expect(shots.getByText('Adios', { exact: true }), 'a hidden shot').toHaveCount(0);
       await expect(rowOf({ section: shots, name: 'B-68' })).toContainText(b68);
       // a price not confirmed yet: a dash where the price goes, in plain ivory, not the prices' gold
@@ -60,52 +61,25 @@ test.describe('the shots heading follows the data', () => {
     }
   });
 
-  test('one shot reads in the singular, and the pour in the kicker and the lede is the shots\' own', async ({ page, privateBackend }) => {
-    await editCategories({
-      backend: privateBackend,
-      changes: {
-        shots: category => ({
-          ...category,
-          servingSize: { bg: '30 ml', en: '30 ml' },
-          items: category.items.map(item => ({ ...item, hidden: item.name.en !== 'Hammer' }))
-        })
-      }
-    });
-    for (const [lang, heading, lede] of [
-      ['bg', '1 шот. Всеки е 3 €.', 'По 30 ml. Сетовете са отделно, най-долу.'],
-      ['en', '1 shot. Every one is €3.', '30 ml each. The sets are separate, at the bottom.']
-    ]) {
+  test('the pour under the shots\' name is the shots\' own', async ({ page, privateBackend }) => {
+    await editCategories({ backend: privateBackend, changes: { shots: category => ({ ...category, servingSize: { bg: '30 ml', en: '30 ml' } }) } });
+    for (const [lang, name, pour] of [['bg', 'Шотове', 'По 30 ml.'], ['en', 'Shots', '30 ml each.']]) {
       await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
       await H.waitUntilFilled(page);
-      const shots = page.getByRole('region', { name: heading });
-      await expect(shots.getByRole('heading', { level: 2 })).toHaveText(heading);
-      await expect(shots.getByText('30 ml', { exact: true }), 'the kicker').toBeVisible();
-      await expect(shots.getByText(lede, { exact: true })).toBeVisible();
+      const shots = sectionNamed({ page, name });
+      await expect(shots.getByText(pour, { exact: true })).toBeVisible();
       await expect(shots.getByText('25 ml', { exact: false })).toHaveCount(0);
     }
   });
 
-  test('with every shot hidden the section has no heading, kicker or lede of its own: the sets show alone, under their name', async ({ page, privateBackend }) => {
+  test('with every shot hidden the shots aren\'t on the menu, nor their chip: the sets show under their own name', async ({ page, privateBackend }) => {
     await editCategories({ backend: privateBackend, changes: { shots: category => ({ ...category, items: category.items.map(hide) }) } });
-    for (const [lang, sets, set] of [['bg', 'Сетове', 'Booster Dose · 6 шота'], ['en', 'Sets', 'Booster Dose · 6 shots']]) {
+    for (const [lang, shots, sets, set] of [['bg', 'Шотове', 'Сетове', 'Booster Dose · 6 шота'], ['en', 'Shots', 'Sets', 'Booster Dose · 6 shots']]) {
       await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
       await H.waitUntilFilled(page);
-      const shots = page.locator('#shots');
-      await expect(shots.getByRole('heading')).toHaveText([sets]);
-      await expect(shots.getByText('25 ml', { exact: false }), 'the shots\' pour').toBeHidden();
-      await expect(shots.getByText(lang === 'bg' ? 'Сетовете са отделно' : 'The sets are separate', { exact: false })).toBeHidden();
-      await expect(shots.getByText(set, { exact: true })).toBeVisible();
-    }
-  });
-
-  test('with every set hidden the lede gives the pour alone', async ({ page, privateBackend }) => {
-    await editCategories({ backend: privateBackend, changes: { sets: category => ({ ...category, items: category.items.map(hide) }) } });
-    for (const [lang, heading, lede] of [['bg', '21 шота. Всеки е 3 €.', 'По 25 ml.'], ['en', '21 shots. Every one is €3.', '25 ml each.']]) {
-      await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
-      await H.waitUntilFilled(page);
-      const shots = page.getByRole('region', { name: heading });
-      await expect(shots.getByText(lede, { exact: true })).toBeVisible();
-      await expect(shots.getByRole('heading', { level: 3 })).toHaveCount(0);
+      await expect(page.locator('#shots')).toHaveCount(0);
+      await expect(H.catbar({ page, lang }).getByRole('link', { name: shots, exact: true })).toHaveCount(0);
+      await expect(sectionNamed({ page, name: sets }).getByText(set, { exact: true })).toBeVisible();
     }
   });
 });
@@ -115,21 +89,8 @@ const newItem = ({ name, note = null, price }) => ({ id: null, name, note, price
 const both = text => ({ bg: text, en: text });
 const addCategory = ({ backend, category }) => backend.callAsAdmin({ method: 'POST', path: '/admin/categories', body: category });
 
-test.describe('the spirits heading and the sections\' groups follow the data', () => {
-  test('the pour sentence gives the pour most spirits share and tequila\'s own', async ({ page, privateBackend }) => {
-    const pour = text => category => ({ ...category, servingSize: both(text) });
-    await editCategories({
-      backend: privateBackend,
-      changes: { vodka: pour('40 ml'), gin: pour('40 ml'), whisky: pour('40 ml'), irish: pour('40 ml'), bourbon: pour('40 ml'), tequila: pour('20 ml') }
-    });
-    for (const [lang, heading] of [['bg', 'Уиски, джин, вино, бира. Мерим по 40 ml, текилата по 20.'], ['en', 'Whisky, gin, wine, beer. We pour 40 ml, tequila 20.']]) {
-      await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
-      await H.waitUntilFilled(page);
-      await expect(page.getByRole('region', { name: heading }).getByRole('heading', { level: 2 })).toHaveText(heading);
-    }
-  });
-
-  test('a second category in the shots or the sets is another group of the section, under its name, and the shots heading counts every shot', async ({ page, privateBackend }) => {
+test.describe('the sections\' categories follow the data', () => {
+  test('a second category in the shots or the sets is another category of its section, under its name', async ({ page, privateBackend }) => {
     await addCategory({
       backend: privateBackend,
       category: {
@@ -144,22 +105,24 @@ test.describe('the spirits heading and the sections\' groups follow the data', (
         items: [newItem({ name: { bg: 'Party Pack · 12 шота', en: 'Party Pack · 12 shots' }, price: 3000 })]
       }
     });
-    for (const [lang, heading, names] of [
-      ['bg', '22 шота. Всеки е 3 €.', ['Горещи шотове', 'Сетове', 'Големи сетове']],
-      ['en', '22 shots. Every one is €3.', ['Hot shots', 'Sets', 'Big sets']]
+    for (const [lang, shotsName, setsName, shotsCategories, setsCategories] of [
+      ['bg', 'Шотове', 'Сетове', ['Шотове', 'Горещи шотове'], ['Сетове', 'Големи сетове']],
+      ['en', 'Shots', 'Sets', ['Shots', 'Hot shots'], ['Sets', 'Big sets']]
     ]) {
       await H.openPage(page, MENU[lang].path, { backend: privateBackend.url });
       await H.waitUntilFilled(page);
-      const shots = page.getByRole('region', { name: heading });
-      await expect(shots.getByRole('heading', { level: 3 })).toHaveText(names);
+      const shots = sectionNamed({ page, name: shotsName });
+      const sets = sectionNamed({ page, name: setsName });
+      await expect(shots.getByRole('heading', { level: 3 })).toHaveText(shotsCategories);
+      await expect(sets.getByRole('heading', { level: 3 })).toHaveText(setsCategories);
       await expect(rowOf({ section: shots, name: 'Inferno' })).toContainText(lang === 'bg' ? 'абсент, Tabasco' : 'absinthe, Tabasco');
-      await expect(rowOf({ section: shots, name: lang === 'bg' ? 'Party Pack · 12 шота' : 'Party Pack · 12 shots' })).toContainText(lang === 'bg' ? '30 €' : '€30');
-      // still the one chip for the whole section, and none for the sets
-      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(12);
+      await expect(rowOf({ section: sets, name: lang === 'bg' ? 'Party Pack · 12 шота' : 'Party Pack · 12 shots' })).toContainText(lang === 'bg' ? '30 €' : '€30');
+      // still the one chip for each section: the cocktails', the shots', the sets' and the ten spirits'
+      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(13);
     }
   });
 
-  test('a spirits category whose slug is an id the page has already is listed, with no id or chip of its own', async ({ page, privateBackend }) => {
+  test('a spirits category whose slug is an id the page has already is listed with no id of its own; its chip leads to the spirits and opens it (#60 O16)', async ({ page, privateBackend }) => {
     await addCategory({
       backend: privateBackend,
       category: {
@@ -169,10 +132,14 @@ test.describe('the spirits heading and the sections\' groups follow the data', (
     });
     await H.openPage(page, MENU.bg.path, { backend: privateBackend.url });
     await H.waitUntilFilled(page);
-    await expect(page.locator('#spirits details').last().locator('summary')).toContainText('Ракия');
+    const rakia = page.locator('#spirits details').last();
+    await expect(rakia.locator('summary')).toContainText('Ракия');
     await expect(page.locator('[id="nx0"]'), 'the NX0 strip keeps its id').toHaveCount(1);
     await expect(page.locator('[id="nx0"]')).toHaveAccessibleName('Касовата бележка тук струва нещо.');
-    await expect(H.catbar({ page, lang: 'bg' }).getByRole('link', { name: 'Ракия' })).toHaveCount(0);
+    const chip = H.catbar({ page, lang: 'bg' }).getByRole('link', { name: 'Ракия' });
+    await expect(chip).toHaveAttribute('href', '#spirits');
+    await chip.click();
+    await expect(rakia).toHaveJSProperty('open', true);
   });
 });
 
@@ -197,15 +164,15 @@ async function openCategories({ page, backend }) {
   await expect(sectionList({ page, name: 'Спиртни напитки' }).getByRole('listitem')).toHaveCount(10);
 }
 
-/** What the public BG menu shows of the categories: the spirits accordions (their ids), the chips after the fixed two,
- *  the spirits the menu's structured data lists, and the shots section. */
+/** What the public BG menu shows of the categories: the spirits accordions (their ids), the chips after the cocktails',
+ *  the shots' and the sets' (#63), the spirits the menu's structured data lists, and the shots section. */
 async function publicMenu({ page, backend }) {
   await H.openPage(page, MENU.bg.path, { backend: backend.url });
   await H.waitUntilFilled(page);
   const data = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(JSON.parse).find(b => b['@type'] === 'Menu');
   return {
     accordions: await page.locator('#spirits details').evaluateAll(ds => ds.map(d => d.id)),
-    chips: (await H.catbar({ page, lang: 'bg' }).getByRole('link').allTextContents()).slice(2),
+    chips: (await H.catbar({ page, lang: 'bg' }).getByRole('link').allTextContents()).slice(3),
     structured: data.hasMenuSection.find(s => s.url.endsWith('#spirits')).hasMenuSection.map(s => s.name),
     shots: page.locator('#shots')
   };
@@ -230,7 +197,7 @@ test.describe('the admin panel\'s Categories section', () => {
     const names = ['Водка', 'Джин', 'Шотландско уиски', 'Текила', 'Ирландско уиски', 'Бърбън', 'Дижестив', 'Вино', 'Бира', 'Безалкохолни'];
     expect(menu.chips).toEqual(names);
     expect(menu.structured).toEqual(names);
-    await expect(menu.shots.getByRole('heading', { level: 2 })).toHaveText('20 шота. Всеки е 3 €.');
+    await expect(menu.shots.getByRole('heading', { level: 2 })).toHaveText('Шотове');
     await expect(menu.shots.getByText('Adios', { exact: true })).toHaveCount(0);
     await expect(menu.shots.getByText('B-68', { exact: true })).toBeVisible();
   });
@@ -248,7 +215,7 @@ test.describe('the admin panel\'s Categories section', () => {
     await expect(shots).not.toContainText('скрит');
 
     const menu = await publicMenu({ page, backend: privateBackend });
-    await expect(menu.shots.getByRole('heading', { level: 2 })).toHaveText('21 шота. Всеки е 3 €.');
+    await expect(menu.shots.getByRole('heading', { level: 2 })).toHaveText('Шотове');
     await expect(menu.shots.getByText('Adios', { exact: true })).toBeVisible();
   });
 
@@ -478,31 +445,31 @@ const UNAVAILABLE = {
 
 test.describe('when the categories can\'t be had', () => {
   for (const lang of ['bg', 'en']) {
-    test(`${MENU[lang].name}: with the backend down, the shots and the spirits say so and give the reservation phone; the bar keeps its two chips`, async ({ page }) => {
+    test(`${MENU[lang].name}: with the backend down, the menu's Sections say so once and give the reservation phone; the bar keeps the cocktails' chip`, async ({ page }) => {
       await H.openPage(page, MENU[lang].path, { backend: await closedBackendUrl() });
-      for (const id of ['shots', 'spirits']) {
-        const section = page.locator(`#${id}`);
-        await expect(section.getByText(UNAVAILABLE[lang]), `#${id}`).toBeVisible();
-        await expect(section.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
-      }
-      await expect(page.locator('#shots').getByRole('heading')).toHaveCount(0);
-      await expect(page.locator('#spirits details')).toHaveCount(0);
-      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(2);
+      // one box and one note for all the Sections (#60 O9)
+      const sections = page.locator('#menu-sections');
+      await expect(sections.getByText(UNAVAILABLE[lang])).toBeVisible();
+      await expect(sections.getByText(UNAVAILABLE[lang])).toHaveCount(1);
+      await expect(sections.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
+      await expect(sections.getByRole('heading')).toHaveCount(0);
+      await expect(sections.locator('details')).toHaveCount(0);
+      await expect(H.catbar({ page, lang }).getByRole('link')).toHaveCount(1);
       await H.expectNoSeriousA11yViolations(page);
     });
   }
 
-  test('while they are on their way, the two sections are busy and quiet: no rows, no note', async ({ page }) => {
+  test('while they are on their way, the Sections\' box is busy and quiet: no rows, no note', async ({ page }) => {
     let answer;
     const held = new Promise(resolve => { answer = resolve; });
     await page.route(`${sharedBackendUrl()}/public/categories`, async route => { await held; await route.continue(); });
     await H.openPage(page, MENU.bg.path);
-    for (const id of ['shots', 'spirits']) {
-      await expect(page.locator(`#${id}`)).toHaveAttribute('aria-busy', 'true');
-      await expect(page.locator(`#${id}`).getByText(UNAVAILABLE.bg)).toBeHidden();
-    }
-    await expect(page.locator('#shots').getByRole('heading')).toHaveCount(0);
-    await expect(page.locator('#spirits details')).toHaveCount(0);
+    // one box for all the Sections (#60 O9)
+    const sections = page.locator('#menu-sections');
+    await expect(sections).toHaveAttribute('aria-busy', 'true');
+    await expect(sections.getByText(UNAVAILABLE.bg)).toBeHidden();
+    await expect(sections.getByRole('heading')).toHaveCount(0);
+    await expect(sections.locator('details')).toHaveCount(0);
     answer();
     await H.waitUntilFilled(page);
     await expect(page.locator('#spirits details')).toHaveCount(10);

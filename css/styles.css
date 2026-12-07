@@ -755,11 +755,6 @@ body{margin:0;background:#000}
    a status). Never a guess */
 .mrow .pr.tbd{color:var(--ivory);font-weight:600;font-size:var(--fs-sm)}
 .mrow .sub{grid-column:1/-1;font-size:var(--fs-sm);color:var(--ivory-3);line-height:1.4;margin-top:2px}
-/* the 21 shots run in two newspaper columns from a tablet up */
-.mlist.cols{column-gap:var(--s-7)}
-@container site (min-width:760px){.mlist.cols{display:block;columns:2}.mlist.cols .mrow{break-inside:avoid}.mlist.cols .mrow:last-child{border-bottom:1px solid var(--line)}}
-/* "Sets", under the shots (the prototype sets this margin inline) */
-.sets-h{margin:var(--s-7) 0 var(--s-3)}
 /* [/#13 shots] */
 
 /* [#13 accordions] components.css: spirits / wine / beer accordions */
@@ -859,10 +854,17 @@ body{margin:0;background:#000}
 .v2-visit[data-oc-state="unavailable"] :is([data-oc-spot],.v2-hours){display:none}
 /* [/#39 venue] */
 
-/* [#40 categories] shots, sets and spirits from the backend */
-/* the shots section's heading block and kicker stay hidden until the backend's content fills them (js/main.js): their
-   displays above would otherwise outrank the hidden attribute */
-.sec-h[hidden],.kick[hidden]{display:none}
+/* [#40 categories] the menu's Sections from the backend (#63 drew them all from it, #60) */
+/* a heading block hidden while its part has nothing to show (the signature cocktails', js/main.js): its display above
+   would otherwise outrank the hidden attribute */
+.sec-h[hidden]{display:none}
+/* (#63) a List section's categories, each its heading block (its name and its pour) and its rows: set as a Special
+   night's Own groups are ([#49 special night]), with as much room between two of them */
+.mcategory + .mcategory{margin-top:var(--s-8)}
+/* (#63) two Sections of one look in a row share one section's room between them: two Lists read as one band, as the
+   shots and the sets always did, and two Accordions as one stretch of the room, as the classic cocktails follow the
+   signature ones ([#12 cocktails]) */
+.menu-sections > .band + .band,.menu-sections > .sec:not(.band) + .sec:not(.band){padding-top:0}
 /* [/#40 categories] */
 
 /* [#41 cocktails] the signature cocktails from the backend */

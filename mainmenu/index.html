@@ -42,16 +42,6 @@
       "@type": "MenuSection",
       "name": "Авторски коктейли",
       "url": "https://oscarclubsofia.com/mainmenu/#cocktails"
-    },
-    {
-      "@type": "MenuSection",
-      "name": "Шотове",
-      "url": "https://oscarclubsofia.com/mainmenu/#shots"
-    },
-    {
-      "@type": "MenuSection",
-      "name": "Спиртни напитки, вино и бира",
-      "url": "https://oscarclubsofia.com/mainmenu/#spirits"
     }
   ]
 }
@@ -116,12 +106,12 @@
 <!-- [#12 catbar] -->
 <div class="catnav">
   <div class="inner">
-    <!-- the sections' chips are fixed; one chip per spirits category follows them, from the backend (js/main.js). The
-         classic cocktails' chip stays hidden while their section is (#45) -->
+    <!-- the cocktails' chips are fixed; the classic cocktails' stays hidden while their section is (#45). The menu's
+         Sections' chips follow them, from the backend (js/main.js, [#40 categories]; #63): one for each List section,
+         one for each Category of an Accordion section -->
     <nav class="chips" aria-label="Категории">
       <a class="chip" href="#cocktails">Авторски коктейли</a>
       <a class="chip" href="#classics" hidden>Класически коктейли</a>
-      <a class="chip" href="#shots">Шотове</a>
     </nav>
   </div>
 </div>
@@ -173,43 +163,21 @@
 <div class="sec night-parts" data-oc-night-categories hidden></div>
 <!-- [/#49 special night] -->
 
-<!-- [#13 shots] -->
-<!-- The shots and the sets come from the backend (js/main.js, [#40 categories]): the kicker and the lede give the shots'
-     pour, the heading their count and price, and each category of the two sections is a list of rows under them, the
-     sets' under their own heading. Each part stays hidden until it has something to show; the note shows instead when
-     the backend can't be reached, and without JS -->
-<section class="sec band" id="shots" aria-labelledby="shots-h">
-  <div class="inner">
-    <div class="sec-h" hidden>
-      <p class="kick" hidden></p>
-      <h2 class="disp h2" id="shots-h" hidden></h2>
-      <p class="lede" hidden></p>
-    </div>
-    <div data-oc-shots></div>
-    <p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p>
-  </div>
-</section>
-<!-- [/#13 shots] -->
-
-<!-- [#13 accordions] -->
-<!-- One native <details>/<summary> per spirits category, from the backend (js/main.js, [#40 categories]): they open with
-     Enter or Space. Each one's id is its category's slug, the category bar's target (#12); js/main.js opens the one you
-     jump to. The first one starts open, as in the prototype. The heading's pour sentence comes with them -->
-<section class="sec" id="spirits" aria-labelledby="sp-h">
-  <div class="inner">
-    <div class="sec-h">
-      <p class="kick">Спиртни напитки и още</p>
-      <h2 class="disp h2" id="sp-h">Уиски, джин, вино, бира.<span hidden></span></h2>
-    </div>
-    <div class="mcats" data-oc-spirits></div>
-    <p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p>
-  </div>
-</section>
-<!-- [/#13 accordions] -->
+<!-- [#63 sections] -->
+<!-- The menu's Sections (#60), which the Admin keeps, from the backend. Their code and styles are in the
+     [#40 categories] regions of js/main.js and css/styles.css. Each Section is drawn in this box as a section of its
+     own, in the Admin's order. Its id is its slug (#shots, #spirits). Its name is its heading, with its description
+     under it. Then come its categories: open in a List, or one fold each in an Accordion. A fold is a native
+     <details>: it opens with Enter or Space, the first starts open, and the one you jump to opens. A Section with
+     nothing to show isn't drawn. When the backend can't be reached, and without JS, one note says so for all of them -->
+<div class="menu-sections" id="menu-sections">
+  <div class="inner"><p class="lede v2-unavail">Тази част от менюто не е достъпна в момента. Маса запазваш на <a class="v2-link tnum" href="tel:+359899666633">+359 899 666 633</a>.</p></div>
+</div>
+<!-- [/#63 sections] -->
 
 <!-- [#59 regular menu] -->
 <!-- A Special night that shows the regular menu (#59) puts it here, under the night's own: a heading, then a copy of the
-     four sections above, drawn as they are (js/main.js, [#59 regular menu]) -->
+     cocktails' two sections above and the menu's Sections, drawn as they are (js/main.js, [#59 regular menu]) -->
 <!-- [/#59 regular menu] -->
 
 </div>

@@ -18,8 +18,9 @@ const T = {
   }
 };
 // the category bar, in order, as the seeded backend has it. Its accordion targets (#vodka … #soft) are the spirits /
-// wine / beer <details> of #13, built from the backend's categories (#40)
-const CATEGORY_IDS = ['cocktails', 'shots', 'vodka', 'gin', 'tequila', 'whisky', 'irish', 'bourbon', 'digestif', 'wine', 'beer', 'soft'];
+// wine / beer <details> of #13, built from the backend's categories (#40). The sets are a Section of their own, with a
+// chip (#60, #63)
+const CATEGORY_IDS = ['cocktails', 'shots', 'sets', 'vodka', 'gin', 'tequila', 'whisky', 'irish', 'bourbon', 'digestif', 'wine', 'beer', 'soft'];
 const ALL_COCKTAILS = ['Tarator', 'Machree', 'Mucho Bien', 'Blue’s’our', 'Tropilita', 'Better Taste', 'Soju Spritz', 'Eden Garden', 'Spraoi', 'French 69', 'Kiss Me', 'Cherry Lady', 'Fridge Cigarette'];
 const VODKA = ['Tarator', 'Mucho Bien', 'Cherry Lady'];
 const GIN = ['Eden Garden', 'French 69'];
@@ -260,8 +261,9 @@ for (const lang of ['bg', 'en']) {
 
   test.describe(`${P.name} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
-    // the spirits' chips come from the backend (#40), which needs the script: the bar holds the two sections' own
-    test('the cocktails say they aren\'t available, and the category bar holds the chips of the two sections, which still jump', async ({ page }) => {
+    // the menu's Sections and their chips come from the backend (#40, #63), which needs the script: the bar holds the
+    // cocktails' own
+    test('the cocktails and the menu\'s Sections say they aren\'t available, and the category bar holds the cocktails\' chip, which still jumps', async ({ page }) => {
       await H.openPage(page, P.path);
       // the cocktails come from the backend (#41), which needs the script: their section says so and gives the phone
       const sig = page.locator('#cocktails');
@@ -275,16 +277,21 @@ for (const lang of ['bg', 'en']) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(L.title);
       await expect(page.getByRole('main').getByRole('region', { name: L.title }).getByRole('link', { name: '+359 899 666 633' })).toBeVisible();
       await expect(page.getByRole('banner')).not.toContainText('18:00');
-      await expect(catbar(page, lang).getByRole('link')).toHaveText([L.sigLink, L.shotsLink]);
-      await catbar(page, lang).getByRole('link', { name: L.shotsLink }).click();
-      await expect(page).toHaveURL(/#shots$/);
+      // the menu's Sections: one note for all of them (#60 O9)
+      await expect(page.locator('#menu-sections').getByText(L.unavailable)).toBeVisible();
+      await expect(catbar(page, lang).getByRole('link')).toHaveText([L.sigLink]);
+      // scrolled past the bar's place, the bars are pinned, one under the other (the cocktails, the chip's part, are the
+      // first part under the bar, so a jump to them alone doesn't take the page that far)
+      await page.evaluate(() => scrollTo(0, scrollY + document.querySelector('.catnav').getBoundingClientRect().top));
       const b = await bars(page, lang);
       expect(b.headerTop).toBeCloseTo(0, 0);
       expect(Math.abs(b.barTop - b.headerBottom)).toBeLessThan(0.75);
+      await catbar(page, lang).getByRole('link', { name: L.sigLink }).click();
+      await expect(page).toHaveURL(/#cocktails$/);
       // the section (its heading comes from the backend too) starts just under the bars, with its note on screen
-      const h = await page.locator('#shots').boundingBox();
-      expect(h.y).toBeGreaterThanOrEqual(b.barBottom - 0.5);
-      await expect(page.locator('#shots').getByText(L.unavailable)).toBeInViewport();
+      const h = await page.locator('#cocktails').boundingBox();
+      expect(h.y).toBeGreaterThanOrEqual((await bars(page, lang)).barBottom - 0.5);
+      await expect(sig.getByText(L.unavailable)).toBeInViewport();
     });
   });
 }

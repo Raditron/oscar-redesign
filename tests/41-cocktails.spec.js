@@ -176,9 +176,9 @@ test.describe('the menu', () => {
     await expect(page.getByRole('region', { name: T.bg.sig }).getByRole('heading', { name: 'Tarator' })).toBeVisible();
     const ids = await page.evaluate(() => [...document.querySelectorAll('[id]')].map(el => el.id));
     expect(ids.filter((id, i) => ids.indexOf(id) !== i), 'ids that are there twice').toEqual([]);
-    // the category bar's Shots still lands on the shots
+    // the category bar's Shots still lands on the shots (their heading's id is a count now, #60 O6: they are named by it)
     await page.getByRole('navigation', { name: 'Категории' }).getByRole('link', { name: 'Шотове' }).click();
-    await expect(page.locator('#shots')).toHaveAttribute('aria-labelledby', 'shots-h');
+    await expect(page.locator('#shots')).toHaveAccessibleName('Шотове');
   });
 });
 

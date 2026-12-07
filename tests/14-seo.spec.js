@@ -229,12 +229,13 @@ test.describe('structured data (JSON-LD)', () => {
         if (s.hasMenuSection) walk(asArray(s.hasMenuSection));
       });
       walk(sections);
-      // the sections the page has, each with the categories it shows, in the menu's order: the cocktails, then the shots
-      // and the sets (one section on the page), then the spirits, wine and beer
+      // the sections the page has, each with the categories it shows, in the menu's order: the cocktails, then the shots,
+      // the sets (a Section of their own, #60) and the spirits, wine and beer
       const inside = s => asArray(s.hasMenuSection || []).map(x => x.name);
       expect(sections.map(s => [new URL(s.url).hash, inside(s)])).toEqual([
         ['#cocktails', []],
-        ['#shots', lang === 'bg' ? ['Шотове', 'Сетове'] : ['Shots', 'Sets']],
+        ['#shots', lang === 'bg' ? ['Шотове'] : ['Shots']],
+        ['#sets', lang === 'bg' ? ['Сетове'] : ['Sets']],
         ['#spirits', lang === 'bg'
           ? ['Водка', 'Джин', 'Текила', 'Шотландско уиски', 'Ирландско уиски', 'Бърбън', 'Дижестив', 'Вино', 'Бира', 'Безалкохолни']
           : ['Vodka', 'Gin', 'Tequila', 'Scotch whisky', 'Irish whiskey', 'Bourbon', 'Digestif', 'Wine', 'Beer', 'Soft drinks']]

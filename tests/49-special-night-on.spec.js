@@ -21,12 +21,12 @@ const ADMIN = '/admin/';
 const WORDS = {
   bg: {
     menu: 'Меню', filter: 'По основа', sig: 'Авторски коктейли', classics: 'Класически коктейли',
-    shots: 'Шотове', spirits: 'Уиски, джин, вино, бира.', other: 'EN', nx0: 'Касовата бележка тук струва нещо.',
+    shots: 'Шотове', spirits: 'Спиртни напитки', other: 'EN', nx0: 'Касовата бележка тук струва нещо.',
     sigSum: '1 коктейл за 8 €.', classicsSum: '1 коктейл за 9 €.', pour: 'По 50 ml.'
   },
   en: {
     menu: 'Menu', filter: 'By base spirit', sig: 'Signature cocktails', classics: 'Classic cocktails',
-    shots: 'Shots', spirits: 'Whisky, gin, wine, beer.', other: 'BG', nx0: 'Your receipt here is worth something.',
+    shots: 'Shots', spirits: 'Spirits', other: 'BG', nx0: 'Your receipt here is worth something.',
     sigSum: '1 cocktail, €8.', classicsSum: '1 cocktail, €9.', pour: '50 ml each.'
   }
 };
@@ -232,7 +232,7 @@ test.describe('the menu page knows before it draws', () => {
         title: document.getElementById('menu-h'),
         happyHour: document.querySelector('.menu-head .v2-hh'),
         shotsChip: document.querySelector('.catnav a[href="#shots"]'),
-        spirits: document.getElementById('sp-h')
+        spirits: document.querySelector('#spirits h2')
       };
       for (const [name, el] of Object.entries(parts)) if (shown(el)) window.__regularShown.add(name);
       requestAnimationFrame(look);
@@ -262,7 +262,7 @@ test.describe('the menu page knows before it draws', () => {
     await landed;
     await page.evaluate(() => new Promise(done => setTimeout(done, 500)));
     // the regular menu's parts wait for the night, drawing nothing
-    await expect(page.locator('#shots')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#menu-sections')).toHaveAttribute('aria-busy', 'true');
     await expect(page.locator('#cocktails')).toHaveAttribute('aria-busy', 'true');
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
     await expect(page.locator('#spirits details'), 'nothing of the regular menu is drawn').toHaveCount(0);
@@ -280,7 +280,7 @@ test.describe('the menu page knows before it draws', () => {
     await H.openPage(page, H.page('en', 'menu').path, { backend: privateBackend.url });
     await landed;
     await page.evaluate(() => new Promise(done => setTimeout(done, 300)));
-    await expect(page.locator('#shots')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#menu-sections')).toHaveAttribute('aria-busy', 'true');
     expect(await shownRegularParts(page), 'nothing yet').toEqual([]);
 
     release();
@@ -295,7 +295,7 @@ test.describe('the menu page shows the regular menu when the night can’t be sh
   /** Open the menu page in `lang` on `backend`'s data and wait for the regular menu's parts to land. */
   async function openRegularMenu({ page, backend, lang = 'bg' }) {
     await H.openPage(page, H.page(lang, 'menu').path, { backend: backend.url });
-    for (const id of ['#cocktails', '#shots', '#spirits']) await H.waitUntilFilled(page.locator(id));
+    for (const id of ['#cocktails', '#menu-sections']) await H.waitUntilFilled(page.locator(id));
   }
 
   const failures = {
@@ -354,7 +354,8 @@ test.describe('the menu page never stays unseen', () => {
 
     await expect(page.locator('.v2-v1menu')).toHaveAttribute('data-oc-menu', 'regular');
     await expect(title(page)).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Категории' }).getByRole('link', { name: 'Шотове' })).toBeVisible();
+    // the cocktails' chip: the bar's one fixed word left (the Sections' chips come with the script, #63)
+    await expect(page.getByRole('navigation', { name: 'Категории' }).getByRole('link', { name: 'Авторски коктейли' })).toBeVisible();
   });
 
   test('the script never runs: the regular menu’s own words show after a while all the same, never before the page could have had its answer', async ({ page, privateBackend }) => {

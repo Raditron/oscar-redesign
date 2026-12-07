@@ -18,9 +18,12 @@ and none of the old site's files are renamed, moved or overwritten except the tw
   [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
-hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu (the
-shots, the sets and the spirits). The cocktails are the signature ones, each with its photo, and the classic ones,
-shown on the menu as a list of their own once the bar adds any. And the special night that's on, if one is (#49).
+hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu. The
+cocktails are the signature ones, each with its photo, and the classic ones, shown on the menu as a list of their own
+once the bar adds any. The rest of the menu is its Sections (#60), the shots, the sets and the spirits to start: the
+menu page draws each one after the cocktails, in the bar's order, under its name, as a List (its categories open) or
+an Accordion (a fold for each category), with its chips in the category bar. And the special night that's on, if one
+is (#49).
 
 ### The menu page during a special night
 
@@ -38,12 +41,11 @@ menu under the night's).
 **The regular menu under the night's (#59).** A night with «Покажи и редовното меню» ticked in the admin panel shows,
 under all of the above, a heading «Редовно меню» / "Regular menu" (set as the menu's title is, but not lit, as the
 night's title isn't) and then the regular menu as it is that day, drawn exactly as the menu page draws it on a
-night-less day: the signature cocktails with their base-spirit filter, the classic ones, the shots and sets, the
-spirits' accordions. It leaves out whatever the night picked, so a picked cocktail shows once, in the night's part, at
-the night's price. Its filter acts on it alone. The category bar gets one chip for it, last. A link to a cocktail the
-night didn't pick (`#blue`), or to the shots or the spirits (`#shots`, `#spirits`, as the menu's structured data names
-them) when the night has no part by that name, then lands there. The menu's title and happy hour line stay gone. With
-the switch off, the page is exactly as above.
+night-less day: the signature cocktails with their base-spirit filter, the classic ones, the menu's Sections. It leaves
+out whatever the night picked, so a picked cocktail shows once, in the night's part, at the night's price. Its filter
+acts on it alone. The category bar gets one chip for it, last. A link to a cocktail the night didn't pick (`#blue`), or
+to a Section (`#shots`, `#spirits`, as the menu's structured data names them) when the night has no part by that name,
+then lands there. The menu's title and happy hour line stay gone. With the switch off, the page is exactly as above.
 
 The page asks whether a night is on as it starts, beside its other reads, and draws nothing of the menu until it
 knows: the regular menu's own words (its title, the chips, the headings) wait in their places, unseen, so the regular

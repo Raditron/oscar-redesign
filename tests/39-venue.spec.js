@@ -496,9 +496,9 @@ async function expectVenueUnavailable({ page, P }) {
     await expect(part.getByText(said).getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', 'tel:+359899666633');
   }
   // the only way to call, write or find the bar on the page is the notes' phone (the other parts' notes have it too:
-  // on the home page the line-up's, #34, and the cocktails', #41; on the menu the cocktails', #41, the shots' and the
-  // spirits', #40)
-  const othersNotes = P.kind === 'home' ? 2 : 3;
+  // on the home page the line-up's, #34, and the cocktails', #41; on the menu the cocktails', #41, and the one of the
+  // menu's Sections, #63)
+  const othersNotes = 2;
   const reachable = await page.locator('a[href^="tel:"], a[href^="mailto:"], a[href*="instagram.com"], a[href*="ig.me"], a[href*="facebook.com"], a[href*="maps"]')
     .evaluateAll(as => as.filter(a => a.getClientRects().length && getComputedStyle(a).visibility === 'visible').map(a => a.getAttribute('href')));
   expect(reachable, 'links to the bar outside the notes').toEqual(Array(notes.length + othersNotes).fill('tel:+359899666633'));
@@ -548,9 +548,10 @@ test.describe('the HTML keeps no venue value', () => {
       const html = await (await page.request.get(P.path)).text();
       // each note: the paragraph that says the content isn't available, with the phone to call. The home page has the
       // venue settings' three (hero, events, visit), the gig list's and the cocktails' (#41); the menu, the venue
-      // settings' one and the menu's three (cocktails #41, shots and spirits #40), in the menu's own lede voice
+      // settings' one and the menu's two (cocktails #41, and one for all the menu's Sections #63), in the menu's own lede
+      // voice
       const note = /<p class="(?:v2-)?lede v2-unavail">[^<]*<a class="v2-link tnum" href="tel:\+359899666633">\+359 899 666 633<\/a>\.<\/p>/g;
-      expect(html.match(note) || [], 'the notes').toHaveLength(P.kind === 'home' ? 5 : 4);
+      expect(html.match(note) || [], 'the notes').toHaveLength(P.kind === 'home' ? 5 : 3);
       const rest = html.replace(note, '');
       for (const value of VALUES) expect(rest.match(value), `${value} in ${P.path}`).toBeNull();
     });

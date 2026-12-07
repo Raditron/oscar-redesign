@@ -1,7 +1,8 @@
 // #13 Menu, the rest: shots and shot sets, the spirits / wine / beer accordions (native disclosure) and the NX0 partner
 // sticker at the foot of the menu. Both languages, with and without JavaScript.
 // The shots, sets and drinks come from the backend (#40), which the seed fills with the menu as it was: the expected
-// drinks and prices come straight from the prototype's data (design-system/data.js), the menu's source of truth.
+// drinks and prices come straight from the prototype's data (design-system/data.js), the menu's source of truth. Each
+// of the three is a Section of the menu, under its name (#60, #63).
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -19,14 +20,16 @@ const DATA = (() => {
 
 const T = {
   bg: {
-    shotsH: '21 шота. Всеки е 3 €.', setsH: 'Сетове', shotsWord: 'шота', spH: 'Уиски, джин, вино, бира. Мерим по 50 ml, текилата по 25.',
+    shotsH: 'Шотове', shotsPour: 'По 25 ml.', setsH: 'Сетове', shotsWord: 'шота', spH: 'Спиртни напитки',
+    spSaid: 'Уиски, джин, вино, бира. Мерим по 50 ml, текилата по 25.',
     nx0H: 'Касовата бележка тук струва нещо.', get: 'Изтегли NX0', cats: 'Категории', call: 'Обади се',
-    spWords: 'Уиски, джин, вино, бира.', unavailable: 'Тази част от менюто не е достъпна в момента. Маса запазваш на +359 899 666 633.'
+    unavailable: 'Тази част от менюто не е достъпна в момента. Маса запазваш на +359 899 666 633.'
   },
   en: {
-    shotsH: '21 shots. Every one is €3.', setsH: 'Sets', shotsWord: 'shots', spH: 'Whisky, gin, wine, beer. We pour 50 ml, tequila 25.',
+    shotsH: 'Shots', shotsPour: '25 ml each.', setsH: 'Sets', shotsWord: 'shots', spH: 'Spirits',
+    spSaid: 'Whisky, gin, wine, beer. We pour 50 ml, tequila 25.',
     nx0H: 'Your receipt here is worth something.', get: 'Download NX0', cats: 'Categories', call: 'Call',
-    spWords: 'Whisky, gin, wine, beer.', unavailable: 'This part of the menu isn’t available right now. Book a table on +359 899 666 633.'
+    unavailable: 'This part of the menu isn’t available right now. Book a table on +359 899 666 633.'
   }
 };
 const CATS = DATA.menu.map(m => m.id);   // vodka gin tequila whisky irish bourbon digestif wine beer soft
@@ -69,10 +72,8 @@ const priceRows = (pw, sectionId) => pw.locator(`#${sectionId}`).evaluate(sec =>
 });
 
 /** what the data says each section lists, for one language */
-const expectedShots = lang => [
-  ...DATA.shots.map(([n]) => ({ name: n, price: 3 })),
-  ...DATA.shotSets.map(s => ({ name: `${s.name} · ${s.n} ${T[lang].shotsWord}`, price: s.price }))
-];
+const expectedShots = () => DATA.shots.map(([n]) => ({ name: n, price: 3 }));
+const expectedSets = lang => DATA.shotSets.map(s => ({ name: `${s.name} · ${s.n} ${T[lang].shotsWord}`, price: s.price }));
 const expectedSpirits = () => DATA.menu.flatMap(m => m.items.map(([n, p]) => ({ name: n, price: p })));
 
 /** Wait until the category row has stopped scrolling sideways (after a jump it glides the current chip into view;
@@ -98,24 +99,31 @@ for (const lang of ['bg', 'en']) {
     test('shots: 21 at 3 € each, then the two sets, every one from the menu and nothing else', async ({ page }) => {
       await H.openPage(page, P.path);
       await H.waitUntilFilled(page);
-      const shots = page.getByRole('region', { name: L.shotsH });
+      const shots = page.getByRole('region', { name: L.shotsH, exact: true });
       await expect(shots.getByRole('heading', { level: 2 })).toHaveText(L.shotsH);
-      await expect(shots.getByRole('heading', { level: 3 })).toHaveText(L.setsH);
-      expect(await priceRows(page, 'shots')).toEqual(expectedShots(lang));
+      // the pour, once, under the name (#60 O7)
+      await expect(shots.getByText(L.shotsPour, { exact: true })).toBeVisible();
+      expect(await priceRows(page, 'shots')).toEqual(expectedShots());
+      // the sets: a Section of their own, after the shots (#60)
+      const sets = page.getByRole('region', { name: L.setsH, exact: true });
+      await expect(sets.getByRole('heading', { level: 2 })).toHaveText(L.setsH);
+      expect(await priceRows(page, 'sets')).toEqual(expectedSets(lang));
       // what is in each shot is said under its name
       for (const [n, ing] of DATA.shots) await expect(shots.getByText(shotIng(lang, n, ing), { exact: true }).first(), n).toBeVisible();
       // the BG menu says it in Bulgarian: none of the English lines is left (the ones made only of brand names stay)
       if (lang === 'bg') {
         for (const [n, ing] of DATA.shots) if (SHOT_ING_BG[n] !== ing) await expect(shots.getByText(ing, { exact: true }), n).toHaveCount(0);
       }
-      for (const s of DATA.shotSets) await expect(shots.getByText(s.ing[lang], { exact: true })).toBeVisible();
+      for (const s of DATA.shotSets) await expect(sets.getByText(s.ing[lang], { exact: true })).toBeVisible();
     });
 
     test('spirits, wine and beer: ten accordions in the menu order, every drink and price, the first one open', async ({ page }) => {
       await H.openPage(page, P.path);
       await H.waitUntilFilled(page);
-      const sp = page.getByRole('region', { name: L.spH });
+      const sp = page.getByRole('region', { name: L.spH, exact: true });
       await expect(sp.getByRole('heading', { level: 2 })).toHaveText(L.spH);
+      // its description, under its name (#60 D1)
+      await expect(sp.getByText(L.spSaid, { exact: true })).toBeVisible();
       // the accordions, in order, each named by its category (and its serving and count)
       const summaries = await page.locator('#spirits details > summary').allTextContents();
       expect(summaries.map(s => s.replace(/\s+/g, ' ').trim())).toEqual(DATA.menu.map(m => `${label(m.id)} ${m.vol ? vol(lang, m.vol) + ' · ' : ''}${m.items.length}`));
@@ -314,34 +322,29 @@ for (const lang of ['bg', 'en']) {
       });
     }
 
-    test('the headings run in order: shots (h2) › sets (h3), spirits (h2), NX0 (h2)', async ({ page }) => {
+    test('the headings run in order: shots (h2), sets (h2), spirits (h2), NX0 (h2)', async ({ page }) => {
       await H.openPage(page, P.path);
       await H.waitUntilFilled(page);
-      const heads = await page.locator('#shots, #spirits, #nx0').getByRole('heading').evaluateAll(hs => hs.map(h => `${h.tagName} ${h.textContent.trim()}`));
-      expect(heads).toEqual([`H2 ${L.shotsH}`, `H3 ${L.setsH}`, `H2 ${L.spH}`, `H2 ${L.nx0H}`]);
+      // the sets are a Section of their own (#60), so their heading is an h2 too
+      const heads = await page.locator('#shots, #sets, #spirits, #nx0').getByRole('heading').evaluateAll(hs => hs.map(h => `${h.tagName} ${h.textContent.trim()}`));
+      expect(heads).toEqual([`H2 ${L.shotsH}`, `H2 ${L.setsH}`, `H2 ${L.spH}`, `H2 ${L.nx0H}`]);
     });
   });
 
   test.describe(`${P.name} without JavaScript`, () => {
     test.use({ javaScriptEnabled: false });
 
-    // the shots, the sets and the spirits come from the backend (#40), which needs the script
-    test('the shots and the spirits say they aren\'t available and give the reservation phone; the NX0 strip is all there', async ({ page }) => {
+    // the shots, the sets and the spirits come from the backend (#40), which needs the script; so do their names and
+    // their chips (#63)
+    test('the menu\'s Sections say once that they aren\'t available and give the reservation phone; the NX0 strip is all there', async ({ page }) => {
       await H.openPage(page, P.path);
-      for (const id of ['shots', 'spirits']) {
-        const section = page.locator(`#${id}`);
-        await expect(section.getByText(L.unavailable), `#${id}`).toBeVisible();
-        await expect(section.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', PHONE);
-        expect(await priceRows(page, id), `#${id}: rows`).toEqual([]);
-      }
-      // what is left of the headings is the words; every number in them is the data's
-      await expect(page.locator('#spirits').getByRole('heading', { level: 2 })).toHaveText(L.spWords);
-      await expect(page.locator('#shots').getByRole('heading')).toHaveCount(0);
-      await expect(page.locator('#spirits details')).toHaveCount(0);
-      // the category bar still jumps to the shots, landing on the note
-      await page.getByRole('navigation', { name: L.cats }).locator('a[href="#shots"]').click();
-      await expect(page).toHaveURL(/#shots$/);
-      await expect(page.locator('#shots').getByText(L.unavailable)).toBeInViewport();
+      // one box and one note for all of them (#60 O9)
+      const sections = page.locator('#menu-sections');
+      await expect(sections.getByText(L.unavailable)).toBeVisible();
+      await expect(sections.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', PHONE);
+      expect(await priceRows(page, 'menu-sections'), 'rows').toEqual([]);
+      await expect(sections.getByRole('heading')).toHaveCount(0);
+      await expect(sections.locator('details')).toHaveCount(0);
       // the NX0 strip is all there
       await expect(page.getByRole('region', { name: L.nx0H }).getByRole('link', { name: 'NX0', exact: true })).toBeVisible();
       await expect(page.getByRole('region', { name: L.nx0H }).getByRole('link', { name: L.get, exact: true })).toHaveAttribute('href', 'https://nx0.ai/en/downloads');
@@ -356,7 +359,8 @@ test('BG and EN list the same shots, sets and drinks, in the same order, at the 
     await H.waitUntilFilled(pw);
     const strip = rows => rows.map(r => ({ name: r.name.replace(/ · \d+ (шота|shots)$/, ''), price: r.price }));
     const out = {
-      shots: strip(await priceRows(pw, 'shots')),
+      shots: await priceRows(pw, 'shots'),
+      sets: strip(await priceRows(pw, 'sets')),
       spirits: await priceRows(pw, 'spirits'),
       cats: await pw.locator('#spirits details').evaluateAll(ds => ds.map(d => d.id)),
       nx0: await pw.locator('#nx0 a').evaluateAll(as => as.map(a => a.href))
@@ -365,7 +369,8 @@ test('BG and EN list the same shots, sets and drinks, in the same order, at the 
     return out;
   };
   const bg = await read('bg'), en = await read('en');
-  expect(bg.shots.length).toBe(23);
+  expect(bg.shots.length).toBe(21);
+  expect(bg.sets.length).toBe(2);
   expect(bg.spirits.length).toBe(expectedSpirits().length);
   expect(en).toEqual(bg);
 });

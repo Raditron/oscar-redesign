@@ -111,7 +111,7 @@ test.describe('the menu page while a night that shows the regular menu is on', (
       // the classic cocktails the night doesn't pick
       await expect(regular.getByRole('region', { name: W.regularClassics }).locator('.mrow')).toHaveText([W.daiquiri]);
       // the shots and the sets, and the spirits' accordions but the one the night picks, the first open
-      await expect(regular.locator('[data-oc-shots] .mrow').first()).toBeVisible();
+      await expect(regular.locator('section#shots .mrow').first()).toBeVisible();
       const accordions = regular.locator('details');
       await expect(accordions).toHaveCount(9);
       await expect(accordions.filter({ hasText: W.scotch })).toHaveCount(0);
@@ -252,18 +252,29 @@ test.describe('the menu page while a night that shows the regular menu is on', (
   });
 
   test('a night that picks the Shots category keeps #shots: a link to it lands on the night’s part, the regular part’s shots are #regular-shots, and no id is there twice', async ({ page, privateBackend }) => {
+    // the sets are a Section of their own (#60), so the Shots Section gets a second category: the one the regular part
+    // still has once the night picks the shots
+    await privateBackend.callAsAdmin({
+      method: 'POST', path: '/admin/categories',
+      body: {
+        slug: 'hot-shots', section: 'shots', name: { bg: 'Горещи шотове', en: 'Hot shots' }, servingSize: null, position: 2,
+        items: [{ id: null, name: { bg: 'Inferno', en: 'Inferno' }, note: null, price: 300, hidden: false }]
+      }
+    });
     const ids = await idsOf(privateBackend);
     const night = await privateBackend.addSpecialNight({ ...HALLOWEEN, showsRegularMenu: true, menu: { ownGroups: [], picks: [{ kind: 'category', id: ids['Шотове'], nightPrice: null }] } });
     await switchOn({ backend: privateBackend, night });
 
     await openMenu({ page, backend: privateBackend, lang: 'en', hash: '#shots' });
-    const shots = page.getByRole('main').getByRole('region', { name: 'Shots', exact: true });
-    await expect(shots).toHaveAttribute('id', 'shots');
+    const shots = page.locator('section#shots');
+    await expect(shots).toHaveAccessibleName('Shots');
+    await expect(regularPart({ page, lang: 'en' }).locator('#shots'), 'the night’s part').toHaveCount(0);
     await expect(shots).toBeInViewport();
-    // the regular part's shots section: the sets alone, the night having picked the shots
+    // the regular part's Shots Section: the other category alone, the night having picked the shots
     const regularShots = regularPart({ page, lang: 'en' }).locator('section#regular-shots');
-    await expect(regularShots.locator('.mrow').first()).toBeVisible();
-    await expect(regularShots.getByRole('heading', { name: 'Sets' })).toBeVisible();
+    await expect(regularShots).toHaveAccessibleName('Shots');
+    await expect(regularShots.locator('.mrow')).toHaveCount(1);
+    await expect(regularShots.locator('.mrow')).toContainText('Inferno');
     expect(await idsTwice(page)).toEqual([]);
   });
 
