@@ -122,7 +122,7 @@ test.describe('the sections\' categories follow the data', () => {
     }
   });
 
-  test('a spirits category whose slug is an id the page has already is listed with no id of its own; its chip leads to the spirits and opens it (#60 O16)', async ({ page, privateBackend }) => {
+  test('a spirits category whose slug is an id the page has already is listed with no id of its own; its chip leads to the spirits and opens it', async ({ page, privateBackend }) => {
     await addCategory({
       backend: privateBackend,
       category: {
@@ -447,7 +447,7 @@ test.describe('when the categories can\'t be had', () => {
   for (const lang of ['bg', 'en']) {
     test(`${MENU[lang].name}: with the backend down, the menu's Sections say so once and give the reservation phone; the bar keeps the cocktails' chip`, async ({ page }) => {
       await H.openPage(page, MENU[lang].path, { backend: await closedBackendUrl() });
-      // one box and one note for all the Sections (#60 O9)
+      // one box and one note for all the Sections (see #60)
       const sections = page.locator('#menu-sections');
       await expect(sections.getByText(UNAVAILABLE[lang])).toBeVisible();
       await expect(sections.getByText(UNAVAILABLE[lang])).toHaveCount(1);
@@ -464,7 +464,7 @@ test.describe('when the categories can\'t be had', () => {
     const held = new Promise(resolve => { answer = resolve; });
     await page.route(`${sharedBackendUrl()}/public/categories`, async route => { await held; await route.continue(); });
     await H.openPage(page, MENU.bg.path);
-    // one box for all the Sections (#60 O9)
+    // one box for all the Sections (see #60)
     const sections = page.locator('#menu-sections');
     await expect(sections).toHaveAttribute('aria-busy', 'true');
     await expect(sections.getByText(UNAVAILABLE.bg)).toBeHidden();

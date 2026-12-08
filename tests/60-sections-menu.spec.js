@@ -9,6 +9,8 @@
 //
 // A test that changes the Sections or their Categories does it as the admin panel does, through the admin API, on a
 // backend of its own (the privateBackend fixture, tests/backend.js).
+const fs = require('fs');
+const path = require('path');
 const { test, expect, switchOn, idsOf, sharedBackendUrl } = require('./backend');
 const H = require('./helpers');
 
@@ -45,6 +47,20 @@ const menuData = async page => {
   const menu = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(JSON.parse).find(data => data['@type'] === 'Menu');
   return [].concat(menu.hasMenuSection).map(section => [new URL(section.url).hash, [].concat(section.hasMenuSection || []).map(inside => inside.name)]);
 };
+
+/**
+ * The menu page's own ids, and the starts of those it makes up, as the backend keeps them: it refuses them as a
+ * Section's slug. Read from the backend's own list, so the page is checked against it.
+ */
+const RESERVED = (() => {
+  const source = fs.readFileSync(path.join(__dirname, '../backend/src/domain/sections/reserved-page-ids.ts'), 'utf8');
+  const listOf = name => [...source.match(new RegExp(`${name}: readonly string\\[\\] = \\[([^\\]]*)\\]`))[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  return { ids: listOf('RESERVED_PAGE_IDS'), prefixes: listOf('RESERVED_PAGE_ID_PREFIXES') };
+})();
+/** The ids on the page that are neither the page's own (RESERVED) nor one of `fromData`. */
+const strangeIds = ({ page, fromData }) => page.evaluate(({ ids, prefixes, fromData: known }) =>
+  [...document.querySelectorAll('[id]')].map(el => el.id)
+    .filter(id => !ids.includes(id) && !prefixes.some(prefix => id.startsWith(prefix)) && !known.includes(id)), { ...RESERVED, fromData });
 
 /* ---- the admin API, as the admin panel calls it ---- */
 const both = text => ({ bg: text, en: text });
@@ -236,7 +252,7 @@ test.describe('the Sections the Admin keeps', () => {
     expect(await idsTwice(folded)).toEqual([]);
   });
 
-  test('a fold whose slug its own Section holds still has its chip (#60 O16): Shots switched to an Accordion, the chip «Шотове» leads to #shots and opens the fold', async ({ page, privateBackend }) => {
+  test('a fold whose slug its own Section holds still has its chip: Shots switched to an Accordion, the chip «Шотове» leads to #shots and opens the fold', async ({ page, privateBackend }) => {
     const backend = privateBackend;
     await editSections({ backend, changes: { shots: s => ({ ...s, look: 'accordion' }) } });
     await H.openMenu({ page, backend, lang: 'bg' });
@@ -259,7 +275,7 @@ test.describe('the Sections the Admin keeps', () => {
     expect(await idsTwice(page)).toEqual([]);
   });
 
-  test('a fold further down whose slug is taken (#60 O16): Spirits gains a Category «spirits»; its chip, in the folds’ order, leads to the Section and opens that fold; the bar marks it only at its fold', async ({ page, privateBackend }) => {
+  test('a fold further down whose slug is taken: Spirits gains a Category «spirits»; its chip, in the folds’ order, leads to the Section and opens that fold; the bar marks it only at its fold', async ({ page, privateBackend }) => {
     const backend = privateBackend;
     const spirits = (await backend.callAsAdmin({ path: '/admin/sections' })).find(section => section.slug === 'spirits');
     await addCategory({
@@ -327,6 +343,39 @@ test.describe('the Sections the Admin keeps', () => {
     await H.waitUntilFilled(page);
     await expect(page).toHaveURL(/\/en\/mainmenu\/index\.html.*#hot$/);
     await expect(page.locator('#hot').getByText('Hot shots', { exact: true })).toBeInViewport();
+  });
+});
+
+test.describe('the page\'s own ids', () => {
+  test('every id on the menu, in both languages, with and without a Special night that shows the regular menu, is one the backend keeps for the page (so no Section may take it) or one from the data: a slug, or a night’s own group’s id', async ({ page, privateBackend }) => {
+    const backend = privateBackend;
+    // a List with two Categories of their own, so a Category's own id is on the page too
+    const nuts = await addSection({ backend, section: { slug: 'nuts', name: both('Nuts'), description: null, look: 'list', position: 4 } });
+    for (const [position, slug] of [[1, 'almonds'], [2, 'cashews']]) {
+      await addCategory({ backend, category: { slug, section: nuts.id, name: both(slug), servingSize: null, position, items: [newItem({ name: both(slug), price: 400 })] } });
+    }
+    const slugsOf = async ({ path: list }) => (await backend.callAsAdmin({ path: list })).map(one => one.slug);
+    const slugs = (await Promise.all(['/admin/sections', '/admin/categories', '/admin/cocktails'].map(list => slugsOf({ path: list })))).flat();
+    const everyLanguage = async ({ fromData }) => {
+      for (const lang of ['bg', 'en']) {
+        await H.openMenu({ page, backend, lang });
+        expect(await strangeIds({ page, fromData }), `${H.page(lang, 'menu').name}: ids neither the page's own nor from the data`).toEqual([]);
+      }
+    };
+    await everyLanguage({ fromData: slugs });
+
+    // a night of its own group, a picked cocktail and a picked Category, the regular menu under them
+    const ids = await idsOf(backend);
+    const night = await backend.addSpecialNight({
+      title: both('Halloween'), showsRegularMenu: true,
+      menu: {
+        ownGroups: [{ id: null, name: both('Potions'), servingSize: null, items: [newItem({ name: both('Brew'), price: 700 })] }],
+        picks: [{ kind: 'cocktail', id: ids.Tarator, nightPrice: 800 }, { kind: 'category', id: ids['Шотове'], nightPrice: null }]
+      }
+    });
+    await switchOn({ backend, night });
+    await everyLanguage({ fromData: [...slugs, ...night.menu.ownGroups.map(group => group.id)] });
+    await expect(page.getByRole('main').getByRole('region', { name: 'Regular menu', exact: true })).toBeVisible();
   });
 });
 

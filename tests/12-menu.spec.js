@@ -277,7 +277,7 @@ for (const lang of ['bg', 'en']) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(L.title);
       await expect(page.getByRole('main').getByRole('region', { name: L.title }).getByRole('link', { name: '+359 899 666 633' })).toBeVisible();
       await expect(page.getByRole('banner')).not.toContainText('18:00');
-      // the menu's Sections: one note for all of them (#60 O9)
+      // the menu's Sections: one note for all of them (see #60)
       await expect(page.locator('#menu-sections').getByText(L.unavailable)).toBeVisible();
       await expect(catbar(page, lang).getByRole('link')).toHaveText([L.sigLink]);
       // scrolled past the bar's place, the bars are pinned, one under the other (the cocktails, the chip's part, are the

@@ -742,7 +742,8 @@ body{margin:0;background:#000}
 .classics .mrow[hidden]{display:none}
 /* [/#12 cocktails] */
 
-/* [#13 shots] components.css: shots and shot sets */
+/* [#13 shots] components.css: the menu's rows, first the shots' and the shot sets', every Section's since #63
+   (#63 removed this region from the menu's HTML and js/main.js: the Sections are drawn in [#40 categories]) */
 /* the price list (components.css "menu list"): name, a dotted leader, the price right-aligned in flyer gold, what's in it
    underneath. The accordions ([#13 accordions]) use the same rows */
 .mlist{display:grid}
@@ -755,9 +756,12 @@ body{margin:0;background:#000}
    a status). Never a guess */
 .mrow .pr.tbd{color:var(--ivory);font-weight:600;font-size:var(--fs-sm)}
 .mrow .sub{grid-column:1/-1;font-size:var(--fs-sm);color:var(--ivory-3);line-height:1.4;margin-top:2px}
+/* (#63 removed the shots' two columns, .mlist.cols, and the sets' own heading, .sets-h: every Section is drawn the
+   same way now, under its own heading, [#40 categories]) */
 /* [/#13 shots] */
 
-/* [#13 accordions] components.css: spirits / wine / beer accordions */
+/* [#13 accordions] components.css: the fold-outs, first the spirits' / wine's / beer's, every Accordion section's since
+   #63 (#63 removed this region from the menu's HTML) */
 /* native <details>: opens with Enter or Space and without script. Hairlines between the rows, no box (rule 5) */
 .mcat{border-top:1px solid var(--line)}
 .mcat:last-of-type{border-bottom:1px solid var(--line)}
@@ -854,10 +858,10 @@ body{margin:0;background:#000}
 .v2-visit[data-oc-state="unavailable"] :is([data-oc-spot],.v2-hours){display:none}
 /* [/#39 venue] */
 
-/* [#40 categories] the menu's Sections from the backend (#63 drew them all from it, #60) */
-/* a heading block hidden while its part has nothing to show (the signature cocktails', js/main.js): its display above
-   would otherwise outrank the hidden attribute */
-.sec-h[hidden]{display:none}
+/* [#40 categories] the menu's Sections from the backend. [#63 sections]: #63 drew them all from the data here, in place
+   of a region of their own (#60) */
+/* (#60's final review moved the rule for a hidden heading block to [#41 cocktails], the one part that hides its
+   heading) */
 /* (#63) a List section's categories, each its heading block (its name and its pour) and its rows: set as a Special
    night's Own groups are ([#49 special night]), with as much room between two of them */
 .mcategory + .mcategory{margin-top:var(--s-8)}
@@ -868,6 +872,10 @@ body{margin:0;background:#000}
 /* [/#40 categories] */
 
 /* [#41 cocktails] the signature cocktails from the backend */
+/* the signature cocktails' heading block, hidden while it has no card to show (none from the backend, or none the
+   filter's pick leaves, [#12 cocktails]): its display above would otherwise outrank the hidden attribute (moved here
+   from [#40 categories] in #60's final review) */
+.sec-h[hidden]{display:none}
 /* The stand-in for a cocktail's photo, shown only when the photo fails to load (js/main.js puts it in the photo's place,
    with the photo's class): two soft patches of the drink's own colour, one where the drink would be in the glass and a
    fainter one on the bar below it ("drink and spill", the mock the owner chose). It takes exactly the photo's box, so

@@ -204,8 +204,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ad-cat-acts{grid-column:2;grid-row:1 / span 2;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 20px}
 /* on a phone the buttons take a line of their own, under the name */
 @media (max-width:599px){.ad-cats li{grid-template-columns:1fr}.ad-cat-acts{grid-column:1;grid-row:auto;justify-content:flex-start}}
-/* [#62 sections] the menu's Sections at the top: the Base spirits' panel (.ad-bases, [#58 base spirits]), its look a
-   pair of radios as a cocktail's kind (.ad-kind, [#41 cocktails]) */
+/* [#62 sections] the menu's Sections at the top: a list the admin keeps, as the Base spirits are (.ad-keep,
+   [#58 base spirits]), its look a pair of radios as a cocktail's kind (.ad-kind, [#41 cocktails]) */
 #sections-said:focus{outline:0}
 /* [/#62 sections] */
 /* [/#40 categories] */
@@ -249,11 +249,12 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* [/#41 cocktails] */
 
 /* [#58 base spirits] */
-/* the bases at the top of Cocktails: a heading, a small form, the list (Categories' rows), then a gap before the
-   cocktail form */
-.ad-bases{margin-top:32px;display:grid;gap:16px;max-width:720px}
-.ad-bases .ad-form{margin-top:4px}
-.ad-bases + .ad-form{margin-top:64px}
+/* a list the admin keeps at the top of a section (.ad-keep): the bases at the top of Cocktails, and since #62 the
+   menu's Sections at the top of Categories ([#62 sections]). A heading, a small form, the list (Categories' rows), then
+   a gap before the section's own form */
+.ad-keep{margin-top:32px;display:grid;gap:16px;max-width:720px}
+.ad-keep .ad-form{margin-top:4px}
+.ad-keep + .ad-form{margin-top:64px}
 #bases-said:focus{outline:0}
 /* [/#58 base spirits] */
 

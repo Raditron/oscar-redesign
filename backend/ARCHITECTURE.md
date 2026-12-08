@@ -135,10 +135,17 @@ Why in that order: the site and admin panel as they were work on the new backend
 `shots`, `sets` and `spirits`, which keep their shape (the Categories of the Section with that id; empty once it is
 gone), and never reads `sections`; the night's `menu.regular.categories` is written by the same code. The old admin
 panel sends a Category's `section` as one of the three ids, which the backend has; a wrong one is still 400 on
-`section`. The other way round fails: the new menu page on the old backend has no `sections` to draw, and the new
-admin panel can't load or save a Section (`/admin/sections` answers 404). While the old site is up, a Category in a
-Section an Admin added shows in no part of the old menu page, and the old panel doesn't list it. Once the new site is
-up, the old keys can go, in a later change.
+`section`. The other way round fails, and widely, since `/admin/sections` answers 404 there:
+
+- the new menu page has no `sections` to draw: its Sections' box says they aren't available, and a Special night that
+  shows the regular menu is drawn as the regular menu alone;
+- the new admin panel loads no Section, so it draws no list of categories, and its «Раздел» offers none: no category
+  can be added or saved;
+- its Special nights tab can't load the bar's menu it picks from, so it lists no night and says they didn't load.
+
+The backend-first order prevents all of it: the new site only ever meets a backend that has Sections. While the old
+site is up, a Category in a Section an Admin added shows in no part of the old menu page, and the old panel doesn't
+list it. Once the new site is up, #64 drops the old keys.
 
 ## The layers
 
@@ -904,13 +911,14 @@ GET /public/categories  { shots: [public Category], sets: […], spirits: […],
 - **The old keys** (`shots`, `sets`, `spirits`) are kept for the site from before #60, which stays up until the new one
   is uploaded ("Deploying #60" above): each is the Categories of the Section with that **id**, whatever its slug or
   name now, and empty once it is deleted. A Category in a Section an Admin added is in none of them. The night's
-  `menu.regular.categories` is written by the same code (`publicCategoriesJson`), so it has both too. Removing the old
-  keys is a later change, once the new site is up.
+  `menu.regular.categories` is written by the same code (`publicCategoriesJson`), so it has both too. #64 removes the
+  old keys, once the new site is up.
 - **Ids never change**, and the three every backend starts with keep the ids every Category stored before #60 names
   (`shots`, `sets`, `spirits`), which are their slugs too, so `/mainmenu/#shots` and `#spirits` keep landing. One an
   Admin adds gets a random UUID.
 - **A slug** is a SectionSlug: a Slug that is never one of the menu page's own ids or prefixes
-  (`domain/sections/reserved-page-ids.ts`, mirrored by hand in a comment in `js/main.js`), and unique among Sections
+  (`domain/sections/reserved-page-ids.ts`, mirrored by hand in a comment in `js/main.js`; the site's
+  `tests/60-sections-menu.spec.js` checks every id on the menu page against it), and unique among Sections
   (409 `DUPLICATE_SLUG`). There is no rule between a Section's slug and a Category's or a Cocktail's (see #60): the
   Section `shots` holds the Category `shots`. The page gives the Section its slug as its id, and a Category or
   Cocktail with the same one falls back to another (`OC.freeId`). A slug can be changed; old links to it then stop
@@ -919,7 +927,8 @@ GET /public/categories  { shots: [public Category], sets: […], spirits: […],
   it would take**: otherwise the backend that brings the new id won't start (and a backend already up answers 500 to
   every read that loads the Sections).
 - **A description** is a SectionDescription: both languages or neither (`null`), each at most 300 characters once the
-  spaces at either end are taken off (counted as a browser's `maxlength` counts them).
+  spaces at either end are taken off (counted as JavaScript's `.length` counts them, as the admin panel checks them
+  before it sends: it cuts nothing, and tells the admin next to the box that is too long).
 - **A look** is `list` or `accordion`.
 - **Which field a 400 names**, for the admin panel to put each message next to its input (each detail is
   `{ field, message }`; one request can have several):

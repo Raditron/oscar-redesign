@@ -126,7 +126,7 @@ describe('GET /public/categories', () => {
 describe('GET /public/categories: its Sections (#60)', () => {
   it('gives every Section in the Admin’s order, each with its id, slug, look, name, description and Categories, a Section with none too', async () => {
     const { api } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
     const cashews = { ...categoryAt(nuts.id, 'cashews', 1), name: { bg: 'Кашу', en: 'Cashews' } };
     await addCategory(api, cashews);
     await addCategory(api, SCOTCH);
@@ -157,7 +157,7 @@ describe('GET /public/categories: its Sections (#60)', () => {
 
   it('shows a rename, a new description, another look and a move at the next read', async () => {
     const { api } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
     const changed = {
       slug: 'snacks',
       name: { bg: 'Мезета', en: 'Snacks' },
@@ -165,10 +165,10 @@ describe('GET /public/categories: its Sections (#60)', () => {
       look: 'accordion',
     } as const;
 
-    await editSection(api, nuts.id, { ...changed, position: 1 });
-    await editSection(api, 'shots', { ...sectionAsSent(STARTING_SECTIONS[0]!), position: 2 });
-    await editSection(api, 'sets', { ...sectionAsSent(STARTING_SECTIONS[1]!), position: 3 });
-    await editSection(api, 'spirits', { ...sectionAsSent(STARTING_SECTIONS[2]!), position: 4 });
+    await editSection({ api, id: nuts.id, section: { ...changed, position: 1 } });
+    await editSection({ api, id: 'shots', section: { ...sectionAsSent(STARTING_SECTIONS[0]!), position: 2 } });
+    await editSection({ api, id: 'sets', section: { ...sectionAsSent(STARTING_SECTIONS[1]!), position: 3 } });
+    await editSection({ api, id: 'spirits', section: { ...sectionAsSent(STARTING_SECTIONS[2]!), position: 4 } });
 
     const { sections } = (await api.get('/public/categories')).body;
     expect(sections.map((section: { id: string }) => section.id)).toEqual([nuts.id, 'shots', 'sets', 'spirits']);
@@ -180,7 +180,8 @@ describe('GET /public/categories: its old keys, for the site from before #60', (
   it('give the Categories of the Section with that id, whatever it is named or slugged now', async () => {
     const { api } = await asAdmin();
     await addCategory(api, categoryAt('shots', 'shots', 1));
-    await editSection(api, 'shots', { ...sectionAsSent(STARTING_SECTIONS[0]!), slug: 'shot-glasses', name: { bg: 'Шотчета', en: 'Shot glasses' } });
+    const renamed = { ...sectionAsSent(STARTING_SECTIONS[0]!), slug: 'shot-glasses', name: { bg: 'Шотчета', en: 'Shot glasses' } };
+    await editSection({ api, id: 'shots', section: renamed });
 
     const { body } = await api.get('/public/categories');
 
@@ -189,7 +190,7 @@ describe('GET /public/categories: its old keys, for the site from before #60', (
 
   it('leave out a Category in a Section an Admin added', async () => {
     const { api } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
     await addCategory(api, categoryAt(nuts.id, 'cashews', 1));
 
     const { body } = await api.get('/public/categories');

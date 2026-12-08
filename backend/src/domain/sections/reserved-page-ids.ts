@@ -1,7 +1,8 @@
 // The ids the menu page gives its own parts (see #60). A Section is drawn as `<section id="<slug>">`, and its id comes
 // before every card's and category's on the page, so a Section's slug must not be one of these, nor start with one of
 // the prefixes (SectionSlug refuses them). The one list in the backend: js/main.js names the same in a comment, by
-// hand. Change both together.
+// hand. Change both together. tests/60-sections-menu.spec.js reads this file and checks that every id on the menu page
+// is on it or comes from the data.
 //
 // Before you add an id or a prefix here, check that no stored Section has a slug it would take. A stored Section is
 // checked as it is read, and a backend reads every Section as it starts: with such a Section stored, the backend that

@@ -35,7 +35,7 @@ export class SectionDescription extends LocalizedText {
    */
   static override of(texts: PlainLocalizedText): SectionDescription {
     const { bg, en } = LocalizedText.of(texts);
-    // .length counts as a browser's maxlength does, so the admin panel's limit and this one agree
+    // the admin panel counts with .length too, before it sends, so its limit and this one agree
     if (bg.length > MOST_DESCRIPTION_CHARACTERS) throw new DescriptionTooLongError({ language: 'Bulgarian', length: bg.length });
     if (en.length > MOST_DESCRIPTION_CHARACTERS) throw new DescriptionTooLongError({ language: 'English', length: en.length });
     return new SectionDescription(bg, en);

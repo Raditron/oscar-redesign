@@ -55,7 +55,7 @@ export interface PublicSectionWithCategoriesJson extends PublicSectionJson {
 /**
  * The ids of the three Sections the menu had before #60, which GET /public/categories still answers under keys of
  * their own: the site from before #60 reads them, and it stays live until the new one is uploaded by FTP (the backend
- * deploys first). Remove them in a later change, once the new site is up.
+ * deploys first). #64 removes them, once the new site is up.
  */
 const OLD_KEYS = ['shots', 'sets', 'spirits'] as const;
 
@@ -77,6 +77,7 @@ export function publicCategoriesJson(sectionsWithCategories: readonly SectionWit
     ...publicSectionJson(section),
     categories: categories.map(publicCategoryJson),
   }));
+  // The old keys stay until #64.
   const oldKey = (id: (typeof OLD_KEYS)[number]) => sections.find((section) => section.id === id)?.categories ?? [];
   return { shots: oldKey('shots'), sets: oldKey('sets'), spirits: oldKey('spirits'), sections };
 }

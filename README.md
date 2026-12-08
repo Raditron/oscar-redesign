@@ -22,8 +22,10 @@ hour and every contact, the home page's structured data with them), the cocktail
 cocktails are the signature ones, each with its photo, and the classic ones, shown on the menu as a list of their own
 once the bar adds any. The rest of the menu is its Sections (#60), the shots, the sets and the spirits to start: the
 menu page draws each one after the cocktails, in the bar's order, under its name, as a List (its categories open) or
-an Accordion (a fold for each category), with its chips in the category bar. And the special night that's on, if one
-is (#49).
+an Accordion (a fold for each category), with its chips in the category bar. Without JavaScript, or when the backend
+can't be had, the Sections are one "not available" note (the cocktails keep theirs), the category bar holds only the
+cocktails' chip, and a link to `#shots` or `#spirits` opens the page at the top (#60 accepts this: the Sections are
+all data now). And the special night that's on, if one is (#49).
 
 ### The menu page during a special night
 
@@ -53,9 +55,10 @@ menu never flashes before a night and nothing moves when it shows. With no night
 The price of that is a slow backend: the menu's body stays unseen until it answers, 10 seconds at most. When the
 backend can't say (it can't be reached, it hasn't answered within 10 seconds, no address is set: then nothing is
 asked), or the night can't be drawn, the page shows the regular menu, as it would have, with its notes. Without
-JavaScript no night can show: the page shows the regular menu's fixed words and its "not available" notes, as before;
-and should the script fail to load or stop half-way, those words show after 15 seconds all the same. A picked
-category takes its own anchor even when the regular menu has a section by that name (a picked Shots category is
+JavaScript no night can show: the page shows the regular menu's fixed words and its "not available" notes, the
+cocktails' and one for all the Sections (above); and should the script fail to load or stop half-way, those words
+show after 15 seconds all the same. A picked
+category takes its own anchor even when the regular menu has a Section by that name (a picked Shots category is
 `#shots`), and the menu's structured data (its JSON-LD) stays the regular menu's while a night is on.
 
 **Preview (#50).** An admin can see any night, on or off, as guests would see it while it is on: «Преглед» on its row
@@ -75,7 +78,7 @@ survive it (below); `npm run package` refuses to build the upload unless it is a
 
 `/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
 venue (opening hours, happy hour, contacts), the menu's categories (with their prices; at the top, the menu's Sections
-they are in, #62: shots, sets and spirits to start, each with its name, description and look, a list or fold-outs), the
+they are in, #62: shots, sets and spirits to start, each with its name, description and look, List or Accordion), the
 cocktails (the signature ones with their photos, and the classic ones; at the top, the base spirits the menu's filter
 offers, #58) and the special nights (the bar's themed
 nights, each with its banner, title, short text and menu: groups of drinks of its own, and cocktails and whole
@@ -270,12 +273,14 @@ chips, its admin panel couldn't add or save any cocktail, and the box «Пока
 "Deploying #57 (base spirits, #58, and the regular menu on a Special night, #59)" in
 [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
-#60 (the menu's sections an Admin keeps) goes out the same way: (1) push `main` (the backend adds the three
-sections, Шотове / Shots, Сетове / Sets and Спиртни напитки / Spirits, as it starts); (2) check that
+#60 (the menu's Sections an Admin keeps) goes out the same way: (1) push `main` (the backend adds the three
+Sections, Шотове / Shots, Сетове / Sets and Спиртни напитки / Spirits, as it starts); (2) check that
 `<backend>/public/categories` still answers `shots`, `sets` and `spirits` and now a `sections` list of those three,
 and if it doesn't, stop and don't upload; (3) only then package the site and send it. The site and admin panel as they
-were keep working on the new backend (a category in a section added meanwhile shows on neither until the new site is
-up); the new site on the old one would draw no sections, and its admin panel couldn't keep them. See "Deploying #60"
+were keep working on the new backend (a category in a Section added meanwhile shows on neither until the new site is
+up). The new site on the old backend would fail widely: the menu page would draw no Sections (one "not available"
+note), and the admin panel would load no Section, so it would draw no list of categories and could add or save no
+category, and its Special nights tab would list no night. The backend-first order prevents it. See "Deploying #60"
 in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database

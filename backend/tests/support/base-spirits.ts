@@ -28,7 +28,7 @@ export const STARTING_BASE_SPIRITS = [
 export const MEZCAL = { name: { bg: 'Мескал', en: 'Mezcal' }, position: 8 };
 
 /** Adds the Base spirit as an Admin would, and returns it as the backend answered. */
-export async function addBaseSpirit(api: TestApi, spirit: object = MEZCAL): Promise<AdminBaseSpirit> {
+export async function addBaseSpirit({ api, spirit = MEZCAL }: { api: TestApi; spirit?: object }): Promise<AdminBaseSpirit> {
   const response = await api
     .post('/admin/base-spirits')
     .set('Authorization', `Bearer ${await logInAsAdmin(api)}`)
@@ -38,7 +38,7 @@ export async function addBaseSpirit(api: TestApi, spirit: object = MEZCAL): Prom
 }
 
 /** Changes the Base spirit with that id as an Admin would (a rename, a move), and returns it as the backend answered. */
-export async function editBaseSpirit(api: TestApi, id: string, spirit: object): Promise<AdminBaseSpirit> {
+export async function editBaseSpirit({ api, id, spirit }: { api: TestApi; id: string; spirit: object }): Promise<AdminBaseSpirit> {
   const response = await api
     .put(`/admin/base-spirits/${id}`)
     .set('Authorization', `Bearer ${await logInAsAdmin(api)}`)

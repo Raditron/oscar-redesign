@@ -97,7 +97,7 @@ describe('seed', () => {
 
   it('fills a database that holds only base spirits, the seven every backend starts with and one an Admin added: they are not content the seed looks for (#58)', async () => {
     const { url, api } = await startTestBackend();
-    await addBaseSpirit(api, MEZCAL);
+    await addBaseSpirit({ api, spirit: MEZCAL });
 
     const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
 
@@ -107,7 +107,7 @@ describe('seed', () => {
 
   it('fills a database that holds only Sections, the three every backend starts with and one an Admin added: they are not content the seed looks for (#60)', async () => {
     const { url, api } = await startTestBackend();
-    await addSection(api, NUTS);
+    await addSection({ api, section: NUTS });
 
     const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
 

@@ -80,8 +80,8 @@
                               for none
      OC.menuSections({ sections, sectionIdFor, idFor })  menu page ([#40 categories], #63): the menu's Sections, made
                               apart from the page. `sections` is the data, as GET /public/categories answers it; it
-                              answers [{ section, chips }] in order, `section` the element made, for each one with
-                              something to show. sectionIdFor(slug) gives each Section its id, idFor(slug) each heading's
+                              answers [{ el, chips }] in order, `el` the element made, for each one with something to
+                              show. sectionIdFor(slug) gives each Section its id, idFor(slug) each heading's
                               and category's ('' for none). Section ids are given out before any category id
      OC.cocktailFilter({ section, classicsSection })  menu page ([#12 cocktails], #59): the base-spirit filter working in
                               those two sections alone (as OC.menuCocktailsIn takes them): its chips, cards and rows
@@ -1031,7 +1031,8 @@ if (location.hash.length > 1) {
 }
 // [/#39 venue]
 
-// [#40 categories] the menu's Sections and their categories, from the backend
+// [#40 categories] the menu's Sections and their categories, from the backend. [#63 sections]: #63 drew them all from
+// the data here, in place of a region of their own
 // (#49 added the Special night's gate: each part draws through OC.unlessNight, and the structured data is listed apart
 // from them, the regular menu's whether or not a night is shown; and OC.menuRows and OC.menuChip, the rows and the chip
 // a night's own groups and picked categories share)
@@ -1043,8 +1044,8 @@ if (location.hash.length > 1) {
 // shots' counted heading, kicker, lede and two columns, and the spirits' pour sentence, went with the fixed sections)
 {
   /* GET /public/categories answers { shots, sets, spirits, sections } (#60). The page reads `sections` alone (the other
-     three are for the site from before #60, until the backend drops them): every Section the Admin keeps, in the
-     Admin's order,
+     three are for the site from before #60, until #64 drops them from the backend): every Section the Admin keeps, in
+     the Admin's order,
        { id, slug, look: 'list' | 'accordion', name: { bg, en }, description: { bg, en } | null, categories }
      its categories in the bar's order, each
        { slug, name: { bg, en }, servingSize: { bg, en } | null, items: [{ name: { bg, en }, note: { bg, en } | null, price }] }
@@ -1066,16 +1067,17 @@ if (location.hash.length > 1) {
      first. A heading skips a count that is taken already (a Special night's category may hold it).
      The category bar (#12) gets, after the cocktails' chips (the HTML's), one for each List section and one for each
      category of an Accordion section. A fold with no id (its slug was taken, as by its own Section) still gets its
-     chip: it leads to the Section and opens that fold (#60 O16).
+     chip: it leads to the Section and opens that fold (see #63).
      The menu's structured data (the JSON-LD in the head) names the cocktails' section; each Section shown is added
      after it, its URL by its slug, each of its categories under it by name: the regular menu's, whether or not a Special
      night is shown in its place (#49).
      OC.menuSections({ sections, sectionIdFor, idFor }) makes the Sections that have something to show, apart from the
      page (#59: the regular menu under a Special night's own is drawn with it, [#59 regular menu]). `sections` is the
-     data; it answers [{ section, chips }] in order, `section` the element made. sectionIdFor(slug) gives each Section
+     data; it answers [{ el, chips }] in order, `el` the element made. sectionIdFor(slug) gives each Section
      its id, and idFor(slug) each heading's and category's ('' for none).
      The page's own ids, which no Section's slug may be: the backend's list, which refuses them
-     (backend/src/domain/sections/reserved-page-ids.ts), copied here by hand. Change both together:
+     (backend/src/domain/sections/reserved-page-ids.ts), copied here by hand. Change both together (a test,
+     tests/60-sections-menu.spec.js, checks every id on the page against the backend's list):
        main, top, menu-h, special-night, special-night-h, cocktails, sig-h2, classics, classics-h, nx0, v2-nx0-h,
        regular-menu, regular-menu-h, menu-sections
      and any id that starts with regular-, special-night-part- or menu-section- (the ones the page makes up as it
@@ -1168,7 +1170,7 @@ if (location.hash.length > 1) {
     };
     /* The folds, the first open, each with its id; and a chip for each. A fold's chip leads to it; when its slug was
        taken (as by its own Section: Shots switched to an Accordion), to its Section, naming the fold in data-oc-fold,
-       which the category bar opens ([#12 catbar]; #60 O16). None when the Section has no id either */
+       which the category bar opens ([#12 catbar]; see #63). None when the Section has no id either */
     const foldsOf = ({ categories, idFor, sectionId }) => {
       const folds = categories.map((category, i) => ({ category, id: idFor(category.slug), open: i === 0 }));
       const mcats = node({ tag: 'div', className: 'mcats' });
@@ -1184,8 +1186,8 @@ if (location.hash.length > 1) {
     };
 
     /* ---- a Section ---- */
-    /** One Section, made apart from the page: { section, chips }, `section` the element. `id` is its own ('' for
-     *  none), `headingId` its heading's. */
+    /** One Section, made apart from the page from its data, `section`: { el, chips }, `el` the element. `id` is its
+     *  own ('' for none), `headingId` its heading's. */
     const sectionOf = ({ section, id, headingId, idFor }) => {
       const isList = section.look !== 'accordion';
       const el = node({ tag: 'section', className: isList ? 'sec band' : 'sec' });
@@ -1203,14 +1205,14 @@ if (location.hash.length > 1) {
       el.append(inner);
       if (isList) {
         inner.append(...listOf({ categories: section.categories, idFor }));
-        return { section: el, chips: id ? [chip({ id, name: OC.t(section.name) })] : [] };
+        return { el, chips: id ? [chip({ id, name: OC.t(section.name) })] : [] };
       }
       const { body, chips } = foldsOf({ categories: section.categories, idFor, sectionId: id });
       inner.append(body);
-      return { section: el, chips };
+      return { el, chips };
     };
     let headings = 0;   // each heading's id is counted: a slug is never part of one
-    // a heading's id: menu-section-1-h, …, the next one that isn't taken (a category's slug may be any, #60 O1)
+    // a heading's id: menu-section-1-h, …, the next one that isn't taken (a category's slug may be any, see #60)
     const headingIdFor = idFor => {
       let id = '';
       while (!id) id = idFor(`menu-section-${++headings}-h`);
@@ -1234,7 +1236,7 @@ if (location.hash.length > 1) {
         return id;
       };
     };
-    // a Section's id outranks a signature card's (#60 O6): both are slugs, and the cards are drawn first
+    // a Section's id outranks a signature card's (see #60): both are slugs, and the cards are drawn first
     // ([#41 cocktails]), so a card that holds a Section's slug gives it up
     const takeIdFromCard = slug => {
       const card = document.getElementById(slug);
@@ -1245,7 +1247,7 @@ if (location.hash.length > 1) {
     OC.fill(box, '/public/categories', ({ sections }) => OC.unlessNight(() => {
       const idFor = idsGivenOut();
       const made = menuSections({ sections, sectionIdFor: slug => idFor(takeIdFromCard(slug)), idFor });
-      box.prepend(...made.map(part => part.section));   // before the note, which stays hidden
+      box.prepend(...made.map(part => part.el));   // before the note, which stays hidden
       if (chipsRow) chipsRow.append(...made.flatMap(part => part.chips));
     }));
   }
@@ -1758,7 +1760,7 @@ if (location.hash.length > 1) {
       if (id) part.id = id;
       if (headingId) part.setAttribute('aria-labelledby', headingId);
       const sectionsBox = node({ tag: 'div', className: 'menu-sections' });
-      sectionsBox.append(...drawn.map(made => made.section));
+      sectionsBox.append(...drawn.map(made => made.el));
       part.append(head, cocktails, classics, sectionsBox);
       OC.cocktailFilter({ section: cocktails, classicsSection: classics });
       return { section: part, chip: id ? OC.menuChip({ id, name: OC.t(NAME) }) : null };

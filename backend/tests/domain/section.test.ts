@@ -22,12 +22,10 @@ import { Position } from '../../src/domain/shared/position.ts';
 import { InvalidSlugError } from '../../src/domain/shared/slug.ts';
 import { expectRefusal } from '../support/expect-refusal.ts';
 
-const text = (bg: string, en: string) => LocalizedText.of({ bg, en });
-
 /** Nuts, the Section the owner asked for (#60): a List, with a description, fourth. */
 const nuts = (changes: Partial<SectionDetails> = {}): SectionDetails => ({
   slug: SectionSlug.parse('nuts'),
-  name: text('Ядки', 'Nuts'),
+  name: LocalizedText.of({ bg: 'Ядки', en: 'Nuts' }),
   description: SectionDescription.of({ bg: 'Към питието.', en: 'With your drink.' }),
   look: 'list',
   position: Position.of(4),
@@ -69,7 +67,15 @@ describe('Section', () => {
     const section = Section.create(nuts());
     const id = section.id;
 
-    section.edit(nuts({ slug: SectionSlug.parse('snacks'), name: text('Мезета', 'Snacks'), description: null, look: 'accordion', position: Position.of(1) }));
+    section.edit(
+      nuts({
+        slug: SectionSlug.parse('snacks'),
+        name: LocalizedText.of({ bg: 'Мезета', en: 'Snacks' }),
+        description: null,
+        look: 'accordion',
+        position: Position.of(1),
+      }),
+    );
 
     expect(section.id).toBe(id);
     expect(seen(section)).toEqual({ slug: 'snacks', name: { bg: 'Мезета', en: 'Snacks' }, description: null, look: 'accordion', position: 1 });
@@ -129,15 +135,19 @@ describe('SectionSlug, a Section’s id on the menu page', () => {
 });
 
 describe('inListOrder', () => {
-  const at = (id: string, position: number) => Section.restore({ id, details: nuts({ slug: SectionSlug.parse(id), name: text(id, id), position: Position.of(position) }) });
+  /** A Section with that id, as its slug and name too, at that position. */
+  const at = ({ id, position }: { id: string; position: number }) =>
+    Section.restore({ id, details: nuts({ slug: SectionSlug.parse(id), name: LocalizedText.of({ bg: id, en: id }), position: Position.of(position) }) });
   const idsOf = (sections: readonly Section[]) => sections.map((section) => section.id);
 
   it('puts the Sections by position, the lowest first', () => {
-    expect(idsOf(inListOrder([at('spirits', 3), at('shots', 1), at('sets', 2)]))).toEqual(['shots', 'sets', 'spirits']);
+    const sections = [at({ id: 'spirits', position: 3 }), at({ id: 'shots', position: 1 }), at({ id: 'sets', position: 2 })];
+
+    expect(idsOf(inListOrder(sections))).toEqual(['shots', 'sets', 'spirits']);
   });
 
   it('puts those that share a position in the order of their ids, the same on every load', () => {
-    expect(idsOf(inListOrder([at('c', 1), at('a', 1), at('b', 1)]))).toEqual(['a', 'b', 'c']);
+    expect(idsOf(inListOrder([at({ id: 'c', position: 1 }), at({ id: 'a', position: 1 }), at({ id: 'b', position: 1 })]))).toEqual(['a', 'b', 'c']);
   });
 });
 
@@ -176,9 +186,9 @@ describe('a Category and its Section', () => {
 
   it('refuses to delete a Section that holds a Category, naming the Categories it holds', () => {
     const categories = [
-      { section: 'shots', name: text('Шотове', 'Shots') },
-      { section: 'spirits', name: text('Уиски', 'Whisky') },
-      { section: 'spirits', name: text('Джин', 'Gin') },
+      { section: 'shots', name: LocalizedText.of({ bg: 'Шотове', en: 'Shots' }) },
+      { section: 'spirits', name: LocalizedText.of({ bg: 'Уиски', en: 'Whisky' }) },
+      { section: 'spirits', name: LocalizedText.of({ bg: 'Джин', en: 'Gin' }) },
     ];
 
     expectRefusal(() => refuseDeletingInUse({ id: 'spirits', categories }), SectionInUseError);
@@ -186,12 +196,12 @@ describe('a Category and its Section', () => {
   });
 
   it('lets one that holds no Category be deleted', () => {
-    refuseDeletingInUse({ id: 'sets', categories: [{ section: 'shots', name: text('Шотове', 'Shots') }] });
+    refuseDeletingInUse({ id: 'sets', categories: [{ section: 'shots', name: LocalizedText.of({ bg: 'Шотове', en: 'Shots' }) }] });
   });
 });
 
 describe('the reserved page ids', () => {
-  it('are the ids the menu page gives its own parts (see #60), the same list js/main.js names', () => {
+  it('are the ids the menu page gives its own parts, written out here from #60 (tests/60-sections-menu.spec.js checks the page against them)', () => {
     expect([...RESERVED_PAGE_IDS].sort()).toEqual(
       ['main', 'top', 'menu-h', 'special-night', 'special-night-h', 'cocktails', 'sig-h2', 'classics', 'classics-h', 'nx0', 'v2-nx0-h', 'regular-menu', 'regular-menu-h', 'menu-sections'].sort(),
     );

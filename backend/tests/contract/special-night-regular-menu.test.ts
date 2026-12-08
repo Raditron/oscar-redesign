@@ -170,7 +170,7 @@ describe('the night guests see, GET /public/special-night', () => {
   it('carries every Section in the words of GET /public/categories, one an Admin added too, less the Categories the night picks (#60)', async () => {
     const api = await createTestBackend();
     const { scotch } = await addRegularMenu(api);
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
     await addCategory(api, categoryAt(nuts.id, 'cashews', 1));
     await addCategory(api, categoryAt(nuts.id, 'almonds', 2));
     const night = await addSpecialNight(api, HALLOWEEN_WITH_THE_REGULAR_MENU);

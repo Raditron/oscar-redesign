@@ -45,7 +45,7 @@ export function asSent({ id: _id, ...section }: AdminSection) {
 }
 
 /** Adds the Section as an Admin would, and returns it as the backend answered. */
-export async function addSection(api: TestApi, section: object = NUTS): Promise<AdminSection> {
+export async function addSection({ api, section = NUTS }: { api: TestApi; section?: object }): Promise<AdminSection> {
   const response = await api
     .post('/admin/sections')
     .set('Authorization', `Bearer ${await logInAsAdmin(api)}`)
@@ -55,7 +55,7 @@ export async function addSection(api: TestApi, section: object = NUTS): Promise<
 }
 
 /** Changes the Section with that id as an Admin would (a rename, a move, …), and returns it as the backend answered. */
-export async function editSection(api: TestApi, id: string, section: object): Promise<AdminSection> {
+export async function editSection({ api, id, section }: { api: TestApi; id: string; section: object }): Promise<AdminSection> {
   const response = await api
     .put(`/admin/sections/${id}`)
     .set('Authorization', `Bearer ${await logInAsAdmin(api)}`)

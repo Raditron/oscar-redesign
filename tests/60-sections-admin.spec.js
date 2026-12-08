@@ -101,15 +101,17 @@ test.describe('the admin panel: the Sections of the menu', () => {
     await item.getByLabel('Име на български').fill('Бадеми');
     await categoryForm(page).getByRole('button', { name: 'Добави категория' }).click();
     await expect(said({ page, text: 'Категорията е добавена.' })).toBeVisible();
-    // its row shows its slug, its address on the menu, in a List as in an Accordion
-    await expect(categoryList({ page, name: 'Ядки' }).getByRole('listitem')).toHaveText([/^Ядки\s*Nuts\s*1 ред · #nuts/]);
+    // its slug is its Section's, so the menu page gives the id to the Section: its row shows no address of its own
+    await expect(categoryList({ page, name: 'Ядки' }).getByRole('listitem')).toHaveText([/^Ядки\s*Nuts\s*1 ред/]);
+    await expect(categoryList({ page, name: 'Ядки' }).getByRole('listitem')).not.toContainText('#');
     await expect(sectionRow({ page, name: 'Ядки' })).toContainText('Списък · #nuts · 1 категория');
     expect((await storedCategories(privateBackend)).find(c => c.slug === 'nuts')).toMatchObject({ section: nuts.id, position: 1 });
   });
   test('a Section renamed, described, given another look and moved: the form, «Раздел» and the lists follow at once, and all of it is there after a reload', async ({ page, privateBackend }) => {
     await openCategories({ page, backend: privateBackend });
-    // a category's row shows its slug, whatever its Section's look
-    await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).toContainText(['2 реда · #sets']);
+    // the Sets' one category has its Section's slug: its row shows no address of its own
+    await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).toContainText(['2 реда']);
+    await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).not.toContainText('#');
 
     await sectionRow({ page, name: 'Сетове' }).getByRole('button', { name: 'Промени' }).click();
     const f = sectionForm(page);
@@ -132,8 +134,8 @@ test.describe('the admin panel: the Sections of the menu', () => {
     await expect(sectionRow({ page, name: 'Комплекти' })).toContainText('Акордеон · #sets · 1 категория');
     expect(await offered(page)).toEqual(['Шотове', 'Комплекти', 'Спиртни напитки']);
     await expect(listHeadings(page)).toHaveText(['Шотове', 'Комплекти', 'Спиртни напитки']);
-    // its category is listed under its new name, its slug as it was
-    await expect(categoryList({ page, name: 'Комплекти' }).getByRole('listitem')).toContainText(['2 реда · #sets']);
+    // its category is listed under its new name
+    await expect(categoryList({ page, name: 'Комплекти' }).getByRole('listitem')).toContainText(['2 реда']);
 
     // the spirits one place up, before the sets
     await sectionRow({ page, name: 'Спиртни напитки' }).getByRole('button', { name: 'По-нагоре: „Спиртни напитки“' }).click();
@@ -149,7 +151,7 @@ test.describe('the admin panel: the Sections of the menu', () => {
 
     await page.reload();
     await expect(listOfSections(page).getByRole('listitem')).toHaveText(rowsFor(order));
-    await expect(categoryList({ page, name: 'Комплекти' }).getByRole('listitem')).toContainText(['2 реда · #sets']);
+    await expect(categoryList({ page, name: 'Комплекти' }).getByRole('listitem')).toContainText(['2 реда']);
     await expect(listHeadings(page)).toHaveText(order.map(([bg]) => bg));
     await sectionRow({ page, name: 'Комплекти' }).getByRole('button', { name: 'Промени' }).click();
     await expect(f.getByLabel('Описание на български')).toHaveValue('По шест шота, за масата.');
@@ -160,6 +162,24 @@ test.describe('the admin panel: the Sections of the menu', () => {
       [2, 'spirits', 'spirits', 'Спиртни напитки', 'Spirits', { bg: 'Уиски, джин, вино, бира. Мерим по 50 ml, текилата по 25.', en: 'Whisky, gin, wine, beer. We pour 50 ml, tequila 25.' }, 'accordion'],
       [3, 'sets', 'sets', 'Комплекти', 'Shot sets', { bg: 'По шест шота, за масата.', en: 'Six shots, for the table.' }, 'accordion']
     ]);
+  });
+
+  test('a category\'s row shows its slug, its address on the menu, only while no Section has that slug: the page gives such an id to the Section', async ({ page, privateBackend }) => {
+    await openCategories({ page, backend: privateBackend });
+    // the spirits' categories have slugs of their own, whatever their Section's look
+    await expect(categoryList({ page, name: 'Спиртни напитки' }).getByRole('listitem').first()).toContainText('· #');
+    await expect(categoryList({ page, name: 'Шотове' }).getByRole('listitem')).not.toContainText('#');
+    await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).not.toContainText('#');
+
+    // the Sets get another slug: their category's own slug is its address now, at once
+    await sectionRow({ page, name: 'Сетове' }).getByRole('button', { name: 'Промени' }).click();
+    const f = sectionForm(page);
+    await f.getByLabel('Адрес в менюто').fill('shot-sets');
+    await f.getByRole('button', { name: 'Запази раздела' }).click();
+    await expect(said({ page, text: 'Разделът е запазен.' })).toBeVisible();
+    await expect(sectionRow({ page, name: 'Сетове' })).toContainText('Списък · #shot-sets');
+    await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).toContainText(['2 реда · #sets']);
+    await expect(categoryList({ page, name: 'Шотове' }).getByRole('listitem')).not.toContainText('#');
   });
 
   test('a Section that holds categories, hidden ones too, isn\'t deleted: the panel names them; an empty one is, a starting one too', async ({ page, privateBackend }) => {
@@ -238,6 +258,30 @@ test.describe('the admin panel: the Sections of the menu', () => {
     await expect(sectionRow({ page, name: 'Коктейли' })).toContainText('Списък · #drinks');
   });
 
+  test('a description over 300 characters, pasted in, is kept whole and told next to its box; nothing is sent', async ({ page, privateBackend }) => {
+    let posted = 0;
+    await page.route(`${privateBackend.url}/admin/sections`, route => { if (route.request().method() === 'POST') posted++; return route.continue(); });
+    await openCategories({ page, backend: privateBackend });
+    const f = sectionForm(page);
+    const long = 'x'.repeat(301);
+    await f.getByLabel('Име на български').fill(NUTS.name.bg);
+    await f.getByLabel('Име на английски').fill(NUTS.name.en);
+    await f.getByLabel('Описание на български').fill(NUTS.description.bg);
+    await f.getByLabel('Описание на английски').fill(long);
+    await expect(f.getByLabel('Описание на английски'), 'nothing is cut').toHaveValue(long);
+    await f.getByRole('button', { name: 'Добави раздел' }).click();
+    await expect(f.getByLabel('Описание на английски')).toHaveAccessibleDescription(/Описанието е до 300 знака на всеки език\.$/);
+    await expect(f.getByLabel('Описание на английски')).toBeFocused();
+    await expect(f.getByLabel('Описание на български')).not.toHaveAttribute('aria-invalid', 'true');
+    expect(posted).toBe(0);
+
+    // 300 is enough
+    await f.getByLabel('Описание на английски').fill('x'.repeat(300));
+    await f.getByRole('button', { name: 'Добави раздел' }).click();
+    await expect(said({ page, text: 'Разделът е добавен.' })).toBeVisible();
+    expect((await storedSections(privateBackend)).at(-1).description.en).toHaveLength(300);
+  });
+
   test('a description the backend refuses is told next to its box: in one language only, or too long; nothing is added', async ({ page, privateBackend }) => {
     // the panel sends both languages; on the way the description becomes one the backend refuses, and its answer comes back as it is
     let description = null;
@@ -274,7 +318,7 @@ test.describe('the admin panel: the Sections of the menu', () => {
     await openCategories({ page, backend: privateBackend });
     await expect(listHeadings(page)).toHaveText([...STARTING_NAMES, 'Без раздел']);
     const orphans = categoryList({ page, name: 'Без раздел' });
-    await expect(orphans.getByRole('listitem')).toHaveText([/^Сетове\s*Sets\s*2 реда · #sets/]);
+    await expect(orphans.getByRole('listitem')).toHaveText([/^Сетове\s*Sets\s*2 реда/]);
     await expect(categoryList({ page, name: 'Сетове' }).getByRole('listitem')).toHaveCount(0);
     // it has no place to move to till it is in a Section
     await expect(orphans.getByRole('button', { name: /^По-на/ })).toHaveCount(2);

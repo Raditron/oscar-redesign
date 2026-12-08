@@ -12,10 +12,11 @@ import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
 import { Position } from '../../src/domain/shared/position.ts';
 import { Slug } from '../../src/domain/shared/slug.ts';
 
+/** The same words in both languages. */
 const text = (both: string) => LocalizedText.of({ bg: both, en: both });
 
-/** A Category with the slug given, in `section`, at `position`, with no items. */
-const category = (slug: string, section: string, position: number) =>
+/** A Category with that slug, in that Section, at that position, with no items. */
+const category = ({ slug, section, position }: { slug: string; section: string; position: number }) =>
   Category.create({ slug: Slug.parse(slug), section, name: text(slug), servingSize: null, position: Position.of(position), items: [] });
 
 /** Nuts, a Section an Admin added, fourth: after the spirits. */
@@ -29,7 +30,12 @@ const slugsOf = (categories: readonly Category[]) => categories.map((one) => one
 describe('inSections', () => {
   it('gives every Section in its order, each with its Categories by position, and a Section with none, empty', () => {
     const sections = [...theStartingList(), nuts];
-    const categories = [category('gin', 'spirits', 2), category('cashews', 'the-nuts', 1), category('vodka', 'spirits', 1), category('shots', 'shots', 1)];
+    const categories = [
+      category({ slug: 'gin', section: 'spirits', position: 2 }),
+      category({ slug: 'cashews', section: 'the-nuts', position: 1 }),
+      category({ slug: 'vodka', section: 'spirits', position: 1 }),
+      category({ slug: 'shots', section: 'shots', position: 1 }),
+    ];
 
     const grouped = inSections({ sections, categories });
 
@@ -42,7 +48,9 @@ describe('inSections', () => {
   });
 
   it('leaves out a Category in a Section that is gone', () => {
-    const grouped = inSections({ sections: theStartingList(), categories: [category('gin', 'spirits', 1), category('cashews', 'gone', 1)] });
+    const categories = [category({ slug: 'gin', section: 'spirits', position: 1 }), category({ slug: 'cashews', section: 'gone', position: 1 })];
+
+    const grouped = inSections({ sections: theStartingList(), categories });
 
     expect(grouped.flatMap(({ categories: held }) => slugsOf(held))).toEqual(['gin']);
   });
@@ -51,7 +59,13 @@ describe('inSections', () => {
 describe('inMenuOrder', () => {
   it('puts the Categories by their Sections’ order, then by position; those in a Section that is gone last', () => {
     const sections = [...theStartingList(), nuts];
-    const categories = [category('stray', 'gone', 1), category('gin', 'spirits', 2), category('cashews', 'the-nuts', 1), category('vodka', 'spirits', 1), category('sets', 'sets', 1)];
+    const categories = [
+      category({ slug: 'stray', section: 'gone', position: 1 }),
+      category({ slug: 'gin', section: 'spirits', position: 2 }),
+      category({ slug: 'cashews', section: 'the-nuts', position: 1 }),
+      category({ slug: 'vodka', section: 'spirits', position: 1 }),
+      category({ slug: 'sets', section: 'sets', position: 1 }),
+    ];
 
     expect(slugsOf(inMenuOrder({ sections, categories }))).toEqual(['sets', 'vodka', 'gin', 'cashews', 'stray']);
   });

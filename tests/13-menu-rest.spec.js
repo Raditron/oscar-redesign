@@ -101,7 +101,7 @@ for (const lang of ['bg', 'en']) {
       await H.waitUntilFilled(page);
       const shots = page.getByRole('region', { name: L.shotsH, exact: true });
       await expect(shots.getByRole('heading', { level: 2 })).toHaveText(L.shotsH);
-      // the pour, once, under the name (#60 O7)
+      // the pour, once, under the name (see #60)
       await expect(shots.getByText(L.shotsPour, { exact: true })).toBeVisible();
       expect(await priceRows(page, 'shots')).toEqual(expectedShots());
       // the sets: a Section of their own, after the shots (#60)
@@ -122,7 +122,7 @@ for (const lang of ['bg', 'en']) {
       await H.waitUntilFilled(page);
       const sp = page.getByRole('region', { name: L.spH, exact: true });
       await expect(sp.getByRole('heading', { level: 2 })).toHaveText(L.spH);
-      // its description, under its name (#60 D1)
+      // its description, under its name (see #60)
       await expect(sp.getByText(L.spSaid, { exact: true })).toBeVisible();
       // the accordions, in order, each named by its category (and its serving and count)
       const summaries = await page.locator('#spirits details > summary').allTextContents();
@@ -338,7 +338,7 @@ for (const lang of ['bg', 'en']) {
     // their chips (#63)
     test('the menu\'s Sections say once that they aren\'t available and give the reservation phone; the NX0 strip is all there', async ({ page }) => {
       await H.openPage(page, P.path);
-      // one box and one note for all of them (#60 O9)
+      // one box and one note for all of them (see #60)
       const sections = page.locator('#menu-sections');
       await expect(sections.getByText(L.unavailable)).toBeVisible();
       await expect(sections.getByRole('link', { name: '+359 899 666 633' })).toHaveAttribute('href', PHONE);

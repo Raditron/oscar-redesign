@@ -44,7 +44,7 @@ describe('POST /admin/sections', () => {
   it('lists it at its position, after the three', async () => {
     const { api } = await asAdmin();
 
-    const added = await addSection(api, NUTS);
+    const added = await addSection({ api, section: NUTS });
 
     expect(await adminSectionList(api)).toEqual([...STARTING_SECTIONS, added]);
   });
@@ -52,7 +52,7 @@ describe('POST /admin/sections', () => {
   it('gives each one a new UUID, never one of the three’s', async () => {
     const { api } = await asAdmin();
 
-    const ids = [(await addSection(api, NUTS)).id, (await addSection(api, { ...NUTS, slug: 'soft' })).id];
+    const ids = [(await addSection({ api, section: NUTS })).id, (await addSection({ api, section: { ...NUTS, slug: 'soft' } })).id];
 
     expect(new Set(ids).size).toBe(2);
     for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -61,16 +61,16 @@ describe('POST /admin/sections', () => {
   it('keeps one with no description (null), and one that looks like an accordion', async () => {
     const { api } = await asAdmin();
 
-    const added = await addSection(api, { ...NUTS, description: null, look: 'accordion' });
+    const added = await addSection({ api, section: { ...NUTS, description: null, look: 'accordion' } });
 
     expect(added).toMatchObject({ description: null, look: 'accordion' });
   });
 
-  it('may have the slug a Category has: there is no rule between the two (#60 O1)', async () => {
+  it('may have the slug a Category has: there is no rule between the two', async () => {
     const { api } = await asAdmin();
     await addCategory(api, categoryAt('spirits', 'nuts', 1));
 
-    const added = await addSection(api, NUTS);
+    const added = await addSection({ api, section: NUTS });
 
     expect(added.slug).toBe('nuts');
   });
@@ -120,7 +120,7 @@ describe('POST /admin/sections', () => {
     const { api } = await asAdmin();
     const description = { bg: 'я'.repeat(300), en: 'n'.repeat(300) };
 
-    const added = await addSection(api, { ...NUTS, description });
+    const added = await addSection({ api, section: { ...NUTS, description } });
 
     expect(added.description).toEqual(description);
   });
@@ -137,7 +137,7 @@ describe('PUT /admin/sections/:id', () => {
       position: 1,
     } as const;
 
-    const edited = await editSection(api, 'spirits', changed);
+    const edited = await editSection({ api, id: 'spirits', section: changed });
 
     expect(edited).toEqual({ id: 'spirits', ...changed });
     expect(await adminSectionList(api)).toContainEqual(edited);
@@ -148,24 +148,24 @@ describe('PUT /admin/sections/:id', () => {
     const [shots, sets] = STARTING_SECTIONS;
 
     // Sets up one place, past Shots: the two swap positions
-    await editSection(api, 'sets', { ...asSent(sets!), position: 1 });
-    await editSection(api, 'shots', { ...asSent(shots!), position: 2 });
+    await editSection({ api, id: 'sets', section: { ...asSent(sets!), position: 1 } });
+    await editSection({ api, id: 'shots', section: { ...asSent(shots!), position: 2 } });
 
     expect(await publicSectionIds(api)).toEqual(['sets', 'shots', 'spirits']);
   });
 
   it('keeps its own slug when it is saved again', async () => {
     const { api } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
 
-    const edited = await editSection(api, nuts.id, { ...asSent(nuts), name: { bg: 'Ядки и бадеми', en: 'Nuts and almonds' } });
+    const edited = await editSection({ api, id: nuts.id, section: { ...asSent(nuts), name: { bg: 'Ядки и бадеми', en: 'Nuts and almonds' } } });
 
     expect(edited).toEqual({ ...nuts, name: { bg: 'Ядки и бадеми', en: 'Nuts and almonds' } });
   });
 
   it('answers another Section’s slug with 409 DUPLICATE_SLUG, and leaves the Section as it was', async () => {
     const { api, authorization } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
 
     const response = await api.put(`/admin/sections/${nuts.id}`).set('Authorization', authorization).send({ ...asSent(nuts), slug: 'shots' });
 
@@ -195,7 +195,7 @@ describe('PUT /admin/sections/:id', () => {
 
 describe('DELETE /admin/sections/:id', () => {
   it.each([
-    ['one an Admin added', async (api: Awaited<ReturnType<typeof asAdmin>>['api']) => (await addSection(api, NUTS)).id],
+    ['one an Admin added', async (api: Awaited<ReturnType<typeof asAdmin>>['api']) => (await addSection({ api, section: NUTS })).id],
     ['one the bar started with', async () => 'sets'],
   ])('deletes %s that holds no Category, answers 204, and it is gone', async (_case, idOf) => {
     const { api, authorization } = await asAdmin();
@@ -227,7 +227,7 @@ describe('DELETE /admin/sections/:id', () => {
   it('deletes one once its Categories are moved to another', async () => {
     const { api, authorization } = await asAdmin();
     const scotch = await addCategory(api, SCOTCH);
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
     expectStatus(await api.put(`/admin/categories/${scotch.id}`).set('Authorization', authorization).send({ ...categoryAsSent(scotch), section: nuts.id }), 200);
 
     const response = await api.delete('/admin/sections/spirits').set('Authorization', authorization);
@@ -265,7 +265,7 @@ describe('without a token', () => {
 describe('a Category’s Section, one on the list', () => {
   it('may be one an Admin added: guests get the Category in it, after Спиртни напитки', async () => {
     const { api } = await asAdmin();
-    const nuts = await addSection(api, NUTS);
+    const nuts = await addSection({ api, section: NUTS });
 
     await addCategory(api, { ...categoryAt(nuts.id, 'cashews', 1), name: { bg: 'Кашу', en: 'Cashews' } });
 
@@ -306,7 +306,7 @@ describe('a Category’s Section, one on the list', () => {
     const { api } = await asAdmin();
     await addCategory(api, SCOTCH);
 
-    await editSection(api, 'spirits', { ...asSent(STARTING_SECTIONS[2]!), name: { bg: 'Спиртно', en: 'Spirits & wine' } });
+    await editSection({ api, id: 'spirits', section: { ...asSent(STARTING_SECTIONS[2]!), name: { bg: 'Спиртно', en: 'Spirits & wine' } } });
 
     const { sections } = (await api.get('/public/categories')).body;
     expect(sections[2]).toMatchObject({ id: 'spirits', name: { bg: 'Спиртно', en: 'Spirits & wine' }, categories: [{ slug: 'whisky' }] });

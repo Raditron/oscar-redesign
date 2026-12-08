@@ -62,7 +62,7 @@ describe('POST /admin/base-spirits', () => {
   it('puts it on the guests\' list at its position, after the seven', async () => {
     const { api } = await asAdmin();
 
-    const added = await addBaseSpirit(api, MEZCAL);
+    const added = await addBaseSpirit({ api, spirit: MEZCAL });
 
     expect((await api.get('/public/base-spirits')).body.at(-1)).toEqual({ id: added.id, name: MEZCAL.name });
   });
@@ -70,7 +70,7 @@ describe('POST /admin/base-spirits', () => {
   it('gives each one an id of its own, never one of the seven\'s', async () => {
     const { api } = await asAdmin();
 
-    const ids = [(await addBaseSpirit(api)).id, (await addBaseSpirit(api)).id];
+    const ids = [(await addBaseSpirit({ api })).id, (await addBaseSpirit({ api })).id];
 
     expect(new Set(ids).size).toBe(2);
     expect(ids.filter((id) => STARTING_BASE_SPIRITS.some((spirit) => spirit.id === id))).toEqual([]);
@@ -99,7 +99,7 @@ describe('PUT /admin/base-spirits/:id', () => {
   it('renames a base spirit, keeping its id, and guests get the new name', async () => {
     const { api } = await asAdmin();
 
-    const renamed = await editBaseSpirit(api, 'whiskey', { name: { bg: 'Уиски и бърбън', en: 'Whisky & bourbon' }, position: 2 });
+    const renamed = await editBaseSpirit({ api, id: 'whiskey', spirit: { name: { bg: 'Уиски и бърбън', en: 'Whisky & bourbon' }, position: 2 } });
 
     expect(renamed).toEqual({ id: 'whiskey', name: { bg: 'Уиски и бърбън', en: 'Whisky & bourbon' }, position: 2 });
     expect((await publicBaseSpiritNames(api))[1]).toBe('Whisky & bourbon');
@@ -109,8 +109,8 @@ describe('PUT /admin/base-spirits/:id', () => {
     const { api } = await asAdmin();
 
     // Soju up one place, past Cognac: the two swap positions
-    await editBaseSpirit(api, 'soju', { name: { bg: 'Соджу', en: 'Soju' }, position: 6 });
-    await editBaseSpirit(api, 'cognac', { name: { bg: 'Коняк', en: 'Cognac' }, position: 7 });
+    await editBaseSpirit({ api, id: 'soju', spirit: { name: { bg: 'Соджу', en: 'Soju' }, position: 6 } });
+    await editBaseSpirit({ api, id: 'cognac', spirit: { name: { bg: 'Коняк', en: 'Cognac' }, position: 7 } });
 
     expect(await publicBaseSpiritNames(api)).toEqual(['Vodka', 'Whiskey', 'Rum', 'Tequila', 'Gin', 'Soju', 'Cognac']);
   });
@@ -118,7 +118,7 @@ describe('PUT /admin/base-spirits/:id', () => {
   it('lists those that share a position in the order of their ids, the same on every load', async () => {
     const { api } = await asAdmin();
 
-    await editBaseSpirit(api, 'vodka', { name: { bg: 'Водка', en: 'Vodka' }, position: 5 });
+    await editBaseSpirit({ api, id: 'vodka', spirit: { name: { bg: 'Водка', en: 'Vodka' }, position: 5 } });
 
     // Gin and Vodka both 5: 'gin' before 'vodka'
     expect(await publicBaseSpiritNames(api)).toEqual(['Whiskey', 'Rum', 'Tequila', 'Gin', 'Vodka', 'Cognac', 'Soju']);
@@ -191,7 +191,7 @@ describe('DELETE /admin/base-spirits/:id', () => {
 describe('a Cocktail\'s base spirit, one on the list', () => {
   it('may be a base spirit an Admin added, and guests see the Cocktail on it', async () => {
     const { api } = await asAdmin();
-    const mezcal = await addBaseSpirit(api, MEZCAL);
+    const mezcal = await addBaseSpirit({ api, spirit: MEZCAL });
 
     const added = await addCocktail(api, { ...NEGRONI, slug: 'mezcal-negroni', baseSpirit: mezcal.id });
 
@@ -223,7 +223,7 @@ describe('a Cocktail\'s base spirit, one on the list', () => {
 
   it('is refused once deleted: a Cocktail can\'t be put on it any more', async () => {
     const { api, authorization } = await asAdmin();
-    const mezcal = await addBaseSpirit(api, MEZCAL);
+    const mezcal = await addBaseSpirit({ api, spirit: MEZCAL });
     expectStatus(await api.delete(`/admin/base-spirits/${mezcal.id}`).set('Authorization', authorization), 204);
 
     const response = await postCocktail(api, { ...NEGRONI, baseSpirit: mezcal.id });
@@ -235,7 +235,7 @@ describe('a Cocktail\'s base spirit, one on the list', () => {
     const { api } = await asAdmin();
     await addCocktail(api, { ...NEGRONI, baseSpirit: 'gin' });
 
-    await editBaseSpirit(api, 'gin', { name: { bg: 'Джин и женевер', en: 'Gin & genever' }, position: 5 });
+    await editBaseSpirit({ api, id: 'gin', spirit: { name: { bg: 'Джин и женевер', en: 'Gin & genever' }, position: 5 } });
 
     expect((await api.get('/public/cocktails')).body).toMatchObject([{ baseSpirit: 'gin' }]);
     expect((await api.get('/public/base-spirits')).body).toContainEqual({ id: 'gin', name: { bg: 'Джин и женевер', en: 'Gin & genever' } });

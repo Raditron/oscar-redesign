@@ -1318,8 +1318,9 @@
       const meta = [
         category.servingSize && category.servingSize.bg,
         rowsWord(category.items.length) + (hiddenItems.length ? `, ${hiddenWord(hiddenItems.length)}` : ''),
-        // its slug: its address on the menu (/mainmenu/#gin), in a List as in an Accordion
-        `#${category.slug}`
+        // its slug: its address on the menu (/mainmenu/#gin), in a List as in an Accordion. None when a Section has that
+        // slug: the page gives the id to the Section, and a link to it lands there
+        !menuSections.some(s => s.slug === category.slug) && `#${category.slug}`
       ].filter(Boolean).join(' · ');
       // each hidden item by name, and the one click that puts it back on the site
       const offSite = hiddenItems.length > 0 && el('span', 'ad-cat-off',
@@ -1422,6 +1423,9 @@
     const saveSection = ({ id, slug, name, description, look, position }) =>
       callAsAdmin({ method: 'PUT', path: `/admin/sections/${encodeURIComponent(id)}`, body: { slug, name, description, look, position } });
     const typedSectionPair = name => ({ bg: sf[`${name}.bg`].value.trim(), en: sf[`${name}.en`].value.trim() });
+    // the most characters a description holds in each language, as the backend counts them (once trimmed)
+    const DESCRIPTION_MOST = 300;
+    const TOO_LONG = 'Описанието е до 300 знака на всеки език.';
 
     /** What to tell the admin next to each field, by the backend's name for it (details[].field). */
     function sectionFields() {
@@ -1432,7 +1436,10 @@
       return {
         ...bilingualFields({ inputs: sf, name: 'name', say: 'Напиши името на двата езика.', sayEach: lang => `Напиши името ${lang}.` }),
         // the whole description is refused only when too long: the panel sends both languages or none
-        ...bilingualFields({ inputs: sf, name: 'description', say: 'Описанието е до 300 знака на всеки език.', sayEach: lang => `Напиши описанието и ${lang}, или изтрий и двете.` }),
+        ...bilingualFields({ inputs: sf, name: 'description', say: TOO_LONG, sayEach: lang => `Напиши описанието и ${lang}, или изтрий и двете.` }),
+        // the panel's own check: too long in one language, on that language's box (the backend says `description` alone)
+        'description.bg.long': { input: sf['description.bg'], message: TOO_LONG },
+        'description.en.long': { input: sf['description.en'], message: TOO_LONG },
         slug: { input: sf.slug, message: slugMessage },
         look: { input: $('#sec-look'), message: 'Избери изглед.' }
       };
@@ -1529,6 +1536,8 @@
         !name.bg && 'name.bg',
         !name.en && 'name.en',
         missingHalf({ pair: description, prefix: 'description' }),
+        description.bg.length > DESCRIPTION_MOST && 'description.bg.long',
+        description.en.length > DESCRIPTION_MOST && 'description.en.long',
         !SLUG.test(slug) && 'slug'
       ].filter(Boolean);
       if (toFix.length) { showFieldErrors({ fields: sectionFields(), names: toFix }); return; }
