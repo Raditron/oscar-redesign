@@ -1,14 +1,19 @@
 // Seam: the HTTP API of the fully composed backend. The admin panel reads and replaces the one VenueSettings (the
-// WeeklySchedule, the HappyHour and the Contacts) at /admin/venue-settings, with the token from a login. Times
-// cross the API as HH:MM on Sofia's wall clock; a closed day is an explicit null. Until they are first saved there
-// are no VenueSettings: the backend makes none up.
+// WeeklySchedule and the Contacts) at /admin/venue-settings, with the token from a login. Times cross the API as HH:MM
+// on Sofia's wall clock; a closed day is an explicit null. Until they are first saved there are no VenueSettings: the
+// backend makes none up.
+//
+// The happy hour is the HappyHour's since #65 (admin-happy-hour.test.ts). The answer still carries `happyHour { from, to,
+// discountPercent }`, worked out from it, for the site and the admin panel of before, which read it, and a PUT that
+// carries one ignores it (#65, H13): what these tests pin.
 import { describe, expect, it } from 'vitest';
 import { expectStatus } from '../support/expect-status.ts';
 import { expectValidationFailed } from '../support/expect-validation-failed.ts';
+import { saveHappyHour, STARTING_HAPPY_HOUR } from '../support/happy-hour.ts';
 import { asAdmin } from '../support/test-backend.ts';
 import { adminVenueSettings, saveVenueSettings, SITE_VENUE_SETTINGS, withHoursOn } from '../support/venue-settings.ts';
 
-const { weeklySchedule, happyHour, contacts } = SITE_VENUE_SETTINGS;
+const { weeklySchedule, contacts } = SITE_VENUE_SETTINGS;
 
 describe('GET /admin/venue-settings', () => {
   it('answers 404 VENUE_SETTINGS_NOT_FOUND until they are first saved', async () => {
@@ -20,7 +25,7 @@ describe('GET /admin/venue-settings', () => {
     expect(response.body).toEqual({ code: 'VENUE_SETTINGS_NOT_FOUND', message: expect.any(String) });
   });
 
-  it('gives the WeeklySchedule, the HappyHour and the Contacts as last saved', async () => {
+  it('gives the WeeklySchedule and the Contacts as last saved, and the happy hour as the old site reads it', async () => {
     const { api, authorization } = await asAdmin();
     await saveVenueSettings(api, SITE_VENUE_SETTINGS);
 
@@ -46,7 +51,6 @@ describe('PUT /admin/venue-settings', () => {
     await saveVenueSettings(api, SITE_VENUE_SETTINGS);
     const changed = {
       weeklySchedule: { ...weeklySchedule, monday: null, friday: { opensAt: '19:00', closesAt: '04:00' } },
-      happyHour: { from: '19:00', to: '21:00', discountPercent: 30 },
       contacts: {
         ...contacts,
         generalEmail: 'hello@oscarclubsofia.com',
@@ -60,7 +64,7 @@ describe('PUT /admin/venue-settings', () => {
     const response = await api.put('/admin/venue-settings').set('Authorization', authorization).send(changed);
 
     expectStatus(response, 200);
-    expect(await adminVenueSettings(api)).toEqual(changed);
+    expect(await adminVenueSettings(api)).toEqual({ ...changed, happyHour: SITE_VENUE_SETTINGS.happyHour });
   });
 
   it('keeps a closed day as null, and a close after midnight as the earlier time', async () => {
@@ -72,15 +76,6 @@ describe('PUT /admin/venue-settings', () => {
     expect(saved).toMatchObject({ weeklySchedule: { sunday: null, saturday: { opensAt: '18:00', closesAt: '03:00' } } });
   });
 
-  it('allows any discount from 1 to 100 %', async () => {
-    const { api } = await asAdmin();
-
-    const least = await saveVenueSettings(api, { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 1 } });
-    const most = await saveVenueSettings(api, { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 100 } });
-
-    expect([least, most]).toMatchObject([{ happyHour: { discountPercent: 1 } }, { happyHour: { discountPercent: 100 } }]);
-  });
-
   describe('refuses details it cannot keep with 400 VALIDATION_FAILED, naming each field', () => {
     const { monday: _monday, ...withoutMonday } = weeklySchedule;
     const { facebookUrl: _facebookUrl, ...withoutFacebook } = contacts;
@@ -90,13 +85,6 @@ describe('PUT /admin/venue-settings', () => {
       ['a closing time past 23:59', withHoursOn('saturday', { opensAt: '18:00', closesAt: '24:00' }), ['weeklySchedule.saturday.closesAt']],
       ['a time without its leading zero', withHoursOn('monday', { opensAt: '6:00', closesAt: '23:30' }), ['weeklySchedule.monday.opensAt']],
       ['a day that opens and closes at the same time', withHoursOn('monday', { opensAt: '18:00', closesAt: '18:00' }), ['weeklySchedule.monday']],
-      ['a discount of 0 %', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 0 } }, ['happyHour.discountPercent']],
-      ['a discount over 100 %', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 101 } }, ['happyHour.discountPercent']],
-      ['a discount that is not a whole number', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 12.5 } }, ['happyHour.discountPercent']],
-      ['a discount as text', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: '50%' } }, ['happyHour.discountPercent']],
-      ['a happy hour that ends before it starts', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, from: '20:00', to: '18:00' } }, ['happyHour']],
-      ['a happy hour after midnight, which the site would never show as on', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, from: '00:30', to: '02:00' } }, ['happyHour']],
-      ['a happy hour time that is not HH:MM', { ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, to: '8pm' } }, ['happyHour.to']],
       ['a reservation phone without the country code', { ...SITE_VENUE_SETTINGS, contacts: { ...contacts, reservationPhone: '0899 666 633' } }, ['contacts.reservationPhone']],
       ['an events phone that is not a number', { ...SITE_VENUE_SETTINGS, contacts: { ...contacts, eventsPhone: 'call us' } }, ['contacts.eventsPhone']],
       ['an events email without an @', { ...SITE_VENUE_SETTINGS, contacts: { ...contacts, eventsEmail: 'events.oscarclubsofia.com' } }, ['contacts.eventsEmail']],
@@ -108,7 +96,7 @@ describe('PUT /admin/venue-settings', () => {
       ['an Instagram link instead of the handle', { ...SITE_VENUE_SETTINGS, contacts: { ...contacts, instagramHandle: 'https://www.instagram.com/oscarclub_official/' } }, ['contacts.instagramHandle']],
       ['a Facebook link that runs a script', { ...SITE_VENUE_SETTINGS, contacts: { ...contacts, facebookUrl: 'javascript:alert(1)' } }, ['contacts.facebookUrl']],
       ['the Facebook link left out, rather than given', { ...SITE_VENUE_SETTINGS, contacts: withoutFacebook }, ['contacts.facebookUrl']],
-      ['nothing at all', {}, ['contacts', 'happyHour', 'weeklySchedule']],
+      ['nothing at all', {}, ['contacts', 'weeklySchedule']],
     ])('%s', async (_case, body, fields) => {
       const { api, authorization } = await asAdmin();
 
@@ -124,7 +112,7 @@ describe('PUT /admin/venue-settings', () => {
       const response = await api
         .put('/admin/venue-settings')
         .set('Authorization', authorization)
-        .send({ ...SITE_VENUE_SETTINGS, happyHour: { ...happyHour, discountPercent: 0 } });
+        .send(withHoursOn('monday', { opensAt: '18:00', closesAt: '18:00' }));
 
       expectStatus(response, 400);
       expect(await adminVenueSettings(api)).toEqual(SITE_VENUE_SETTINGS);

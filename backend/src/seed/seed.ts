@@ -18,8 +18,10 @@ import { venueSettingsStep } from './steps/venue-settings.ts';
  * Special nights (#47): the site never had one to carry over, and the bar makes its own in the admin panel. Base
  * spirits (#58): every backend adds the seven the bar starts with itself, as it starts, under the ids the cocktails
  * step names ('vodka', …), which the admin API, giving a new one a random id, couldn't. Sections (#60): the same, for
- * the three the categories step names ('shots', 'sets', 'spirits'). So none is content the seed looks for: a database
- * holding only nights, base spirits or Sections is not refused.
+ * the three the categories step names ('shots', 'sets', 'spirits'). The happy hour (#65): every backend adds the
+ * starting one itself, as it starts (18:00–20:00, 50 %, every night, as the bar had it), so the seed has none to add. So
+ * none is content the seed looks for: a database holding only nights, base spirits, Sections or a happy hour is not
+ * refused.
  */
 const SEED_STEPS: readonly SeedStep[] = [eventsStep, venueSettingsStep, categoriesStep, cocktailsStep];
 

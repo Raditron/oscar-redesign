@@ -1,16 +1,15 @@
 import type { WeeklySchedule } from '../shared/weekly-schedule.ts';
 import type { Contacts } from './contacts.ts';
-import type { HappyHour } from './happy-hour.ts';
 
 /** What an Admin says about the VenueSettings: all of it, since it is replaced whole. */
 export interface VenueSettingsDetails {
   readonly weeklySchedule: WeeklySchedule;
-  readonly happyHour: HappyHour;
   readonly contacts: Contacts;
 }
 
 /**
- * The bar's own details that the site shows: its WeeklySchedule, HappyHour and Contacts. There is exactly one.
+ * The bar's own details that the site shows: its WeeklySchedule and Contacts. There is exactly one. (Its happy hour was
+ * kept here until #65; it is an aggregate of its own now, HappyHour.)
  *
  * An aggregate, and a singleton: there is no second VenueSettings to tell it apart from, so it needs no id, and an
  * Admin's save replaces it whole. Its WeeklySchedule is also what decides the current ServiceNight, so it is what
@@ -23,12 +22,10 @@ export interface VenueSettingsDetails {
  */
 export class VenueSettings {
   private readonly _weeklySchedule: WeeklySchedule;
-  private readonly _happyHour: HappyHour;
   private readonly _contacts: Contacts;
 
   private constructor(details: VenueSettingsDetails) {
     this._weeklySchedule = details.weeklySchedule;
-    this._happyHour = details.happyHour;
     this._contacts = details.contacts;
   }
 
@@ -38,10 +35,6 @@ export class VenueSettings {
 
   get weeklySchedule(): WeeklySchedule {
     return this._weeklySchedule;
-  }
-
-  get happyHour(): HappyHour {
-    return this._happyHour;
   }
 
   get contacts(): Contacts {

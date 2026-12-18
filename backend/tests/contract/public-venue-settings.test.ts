@@ -1,6 +1,7 @@
 // Seam: the HTTP API of the fully composed backend. Guests get the bar's VenueSettings from
 // GET /public/venue-settings, without a token: the WeeklySchedule behind the hours table, the open-now line and the
-// opening-hours JSON-LD; the HappyHour; and the Contacts behind every phone, email, address, directions, Instagram and
+// opening-hours JSON-LD; the happy hour as the site before #65 reads it (one window, one percentage, worked out from the
+// HappyHour: venue-settings-old-happy-hour.test.ts); and the Contacts behind every phone, email, address, directions, Instagram and
 // Facebook link on the site. The VenueSettings are saved the way the admin panel saves them.
 import { describe, expect, it } from 'vitest';
 import { expectStatus } from '../support/expect-status.ts';
@@ -8,7 +9,7 @@ import { createTestBackend } from '../support/test-backend.ts';
 import { saveVenueSettings, SITE_VENUE_SETTINGS, withHoursOn } from '../support/venue-settings.ts';
 
 describe('GET /public/venue-settings', () => {
-  it('gives the WeeklySchedule, the HappyHour and the Contacts', async () => {
+  it('gives the WeeklySchedule, the happy hour and the Contacts', async () => {
     const api = await createTestBackend();
     await saveVenueSettings(api, SITE_VENUE_SETTINGS);
 
@@ -41,7 +42,7 @@ describe('GET /public/venue-settings', () => {
   it("shows an Admin's save on the next load", async () => {
     const api = await createTestBackend();
     await saveVenueSettings(api, SITE_VENUE_SETTINGS);
-    const changed = { ...SITE_VENUE_SETTINGS, happyHour: { from: '18:00', to: '19:00', discountPercent: 25 } };
+    const changed = withHoursOn('monday', { opensAt: '19:00', closesAt: '22:00' });
     await saveVenueSettings(api, changed);
 
     const response = await api.get('/public/venue-settings');

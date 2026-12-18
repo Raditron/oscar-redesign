@@ -2,9 +2,10 @@ import { eachWeekday, type Weekday } from '../../domain/shared/calendar-date.ts'
 import { LocalizedText, type PlainLocalizedText } from '../../domain/shared/localized-text.ts';
 import { TimeOfDay } from '../../domain/shared/time-of-day.ts';
 import { DayHours, WeeklySchedule } from '../../domain/shared/weekly-schedule.ts';
+import { HappyHourWindow } from '../../domain/happy-hour/happy-hour-window.ts';
+import type { OneWindowHappyHour } from '../../domain/happy-hour/one-window-happy-hour.ts';
 import { Contacts } from '../../domain/venue-settings/contacts.ts';
 import { EmailAddress } from '../../domain/venue-settings/email-address.ts';
-import { HappyHour } from '../../domain/venue-settings/happy-hour.ts';
 import { InstagramHandle } from '../../domain/venue-settings/instagram-handle.ts';
 import { PhoneNumber } from '../../domain/venue-settings/phone-number.ts';
 import { VenueSettings } from '../../domain/venue-settings/venue-settings.ts';
@@ -20,11 +21,14 @@ type DayHoursDocument = { readonly opensAt: string; readonly closesAt: string } 
 /**
  * How the VenueSettings are kept in the `venueSettings` collection: plain data that MongoDB can store. As with every
  * document, its shape is a storage decision and the VenueSettings' is a domain one; this file is where the two meet.
+ *
+ * What it keeps is everything of the VenueSettings, `_id` apart (toVenueSettingsFields): a save sets those fields and
+ * leaves any other alone, so the `happyHour` a backend before #65 kept here stays, as the old happy hour the site's
+ * fallback and the starting HappyHour read (VenueSettingsRepository.findOldHappyHour).
  */
 export interface VenueSettingsDocument {
   readonly _id: typeof VENUE_SETTINGS_ID;
   readonly weeklySchedule: Readonly<Record<Weekday, DayHoursDocument>>;
-  readonly happyHour: { readonly from: string; readonly to: string; readonly discountPercent: number };
   readonly contacts: {
     readonly reservationPhone: string;
     readonly generalEmail: string;
@@ -35,14 +39,17 @@ export interface VenueSettingsDocument {
     readonly instagramHandle: string;
     readonly facebookUrl: string;
   };
+  /** Only on a document a backend before #65 saved (or the seed of one): never written by this one. */
+  readonly happyHour?: { readonly from: string; readonly to: string; readonly discountPercent: number };
 }
 
-export function toVenueSettingsDocument(venueSettings: VenueSettings): VenueSettingsDocument {
-  const { weeklySchedule, happyHour, contacts } = venueSettings;
+/** The fields a save sets, which is every one of the VenueSettings. */
+export type VenueSettingsFields = Omit<VenueSettingsDocument, '_id' | 'happyHour'>;
+
+export function toVenueSettingsFields(venueSettings: VenueSettings): VenueSettingsFields {
+  const { weeklySchedule, contacts } = venueSettings;
   return {
-    _id: VENUE_SETTINGS_ID,
     weeklySchedule: eachWeekday((weekday) => dayHoursDocument(weeklySchedule.hoursOn(weekday))),
-    happyHour: { from: happyHour.from.toString(), to: happyHour.to.toString(), discountPercent: happyHour.discountPercent },
     contacts: {
       reservationPhone: contacts.reservationPhone.toString(),
       generalEmail: contacts.generalEmail.toString(),
@@ -62,11 +69,6 @@ export function toVenueSettings(document: VenueSettingsDocument): VenueSettings 
     const { weeklySchedule } = document;
     return VenueSettings.of({
       weeklySchedule: WeeklySchedule.of(eachWeekday((weekday) => dayHours(weeklySchedule[weekday]))),
-      happyHour: HappyHour.of({
-        from: TimeOfDay.parse(document.happyHour.from),
-        to: TimeOfDay.parse(document.happyHour.to),
-        discountPercent: document.happyHour.discountPercent,
-      }),
       contacts: Contacts.of({
         reservationPhone: PhoneNumber.parse(document.contacts.reservationPhone),
         generalEmail: EmailAddress.parse(document.contacts.generalEmail),
@@ -79,6 +81,16 @@ export function toVenueSettings(document: VenueSettingsDocument): VenueSettings 
       }),
     });
   });
+}
+
+/** The happy hour the document was saved with before #65, if it has one. */
+export function toOldHappyHour(document: VenueSettingsDocument): OneWindowHappyHour | undefined {
+  const { happyHour } = document;
+  if (happyHour === undefined) return undefined;
+  return restoring('venueSettings', document._id, () => ({
+    window: HappyHourWindow.of({ from: TimeOfDay.parse(happyHour.from), to: TimeOfDay.parse(happyHour.to) }),
+    discountPercent: happyHour.discountPercent,
+  }));
 }
 
 function dayHoursDocument(hours: DayHours): DayHoursDocument {

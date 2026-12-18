@@ -10,6 +10,8 @@ import { addStartingBaseSpirits } from './application/base-spirits/starting-base
 import { CategoryService } from './application/categories/category-service.ts';
 import { CocktailService } from './application/cocktails/cocktail-service.ts';
 import { EventService } from './application/events/event-service.ts';
+import { HappyHourService } from './application/happy-hour/happy-hour-service.ts';
+import { addStartingHappyHour } from './application/happy-hour/starting-happy-hour.ts';
 import { HealthService } from './application/health/health-service.ts';
 import type { Clock } from './application/ports/clock.ts';
 import { SectionService } from './application/sections/section-service.ts';
@@ -24,6 +26,7 @@ import { MongoCategoryRepository } from './infrastructure/mongo/mongo-category-r
 import { MongoCocktailRepository } from './infrastructure/mongo/mongo-cocktail-repository.ts';
 import { MongoDatabaseProbe } from './infrastructure/mongo/mongo-database-probe.ts';
 import { MongoEventRepository } from './infrastructure/mongo/mongo-event-repository.ts';
+import { MongoHappyHourRepository } from './infrastructure/mongo/mongo-happy-hour-repository.ts';
 import { MongoPhotoStore } from './infrastructure/mongo/mongo-photo-store.ts';
 import { MongoSectionRepository } from './infrastructure/mongo/mongo-section-repository.ts';
 import { MongoSpecialNightRepository } from './infrastructure/mongo/mongo-special-night-repository.ts';
@@ -35,6 +38,7 @@ import { baseSpiritsRouter } from './interface/http/base-spirits/base-spirits-ro
 import { categoriesRouter } from './interface/http/categories/categories-router.ts';
 import { cocktailsRouter } from './interface/http/cocktails/cocktails-router.ts';
 import { eventsRouter } from './interface/http/events/events-router.ts';
+import { happyHourRouter } from './interface/http/happy-hour/happy-hour-router.ts';
 import { healthRouter } from './interface/http/health/health-router.ts';
 import { createHttpApp } from './interface/http/http-app.ts';
 import type { Logger } from './interface/http/logger.ts';
@@ -63,6 +67,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const sessionTokens = new JwtSessionTokens(config.auth.jwtSecret, clock);
   const eventRepository = new MongoEventRepository(db);
   const venueSettingsRepository = new MongoVenueSettingsRepository(db);
+  const happyHourRepository = new MongoHappyHourRepository(db);
   const categoryRepository = new MongoCategoryRepository(db);
   const cocktailRepository = new MongoCocktailRepository(db);
   const baseSpiritRepository = new MongoBaseSpiritRepository(db);
@@ -82,7 +87,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
   const health = new HealthService(databaseProbe, clock);
   const adminAuth = new AdminAuthService(adminPassword, sessionTokens, new FailedLoginLimit(), clock);
   const events = new EventService(eventRepository, scheduleProvider, clock);
-  const venueSettings = new VenueSettingsService(venueSettingsRepository);
+  const venueSettings = new VenueSettingsService({ venueSettings: venueSettingsRepository, happyHours: happyHourRepository });
   const categories = new CategoryService({
     categories: categoryRepository,
     sections: sectionRepository,
@@ -93,6 +98,12 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
     photos: cocktailPhotos,
     nights: specialNightRepository,
     baseSpirits: baseSpiritRepository,
+  });
+  const happyHour = new HappyHourService({
+    happyHours: happyHourRepository,
+    venueSettings: venueSettingsRepository,
+    categories: categoryRepository,
+    cocktails: cocktailRepository,
   });
   const baseSpirits = new BaseSpiritService({ baseSpirits: baseSpiritRepository, cocktails: cocktailRepository });
   const sections = new SectionService({ sections: sectionRepository, categories: categoryRepository });
@@ -113,6 +124,7 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
       loginRouter(adminAuth),
       eventsRouter(events),
       venueSettingsRouter(venueSettings),
+      happyHourRouter(happyHour),
       categoriesRouter(categories),
       cocktailsRouter(cocktails),
       baseSpiritsRouter(baseSpirits),
@@ -128,10 +140,12 @@ export function composeApp({ config, db, clock, logger }: AppDependencies): Expr
 
 /**
  * What a backend does on its database as it starts, before it serves anyone: the starting Base spirits (#58;
- * ARCHITECTURE.md, "Base spirits: the API") and the starting Sections (#60; "Sections: the API"). Apart from
+ * ARCHITECTURE.md, "Base spirits: the API"), the starting Sections (#60; "Sections: the API") and the starting HappyHour
+ * (#65; "Happy hour: the API"). Apart from
  * composeApp, which only builds objects, so a test of a database that is down still composes a backend.
  */
 export async function prepareDatabase(db: Db): Promise<void> {
   await addStartingBaseSpirits(new MongoBaseSpiritRepository(db));
   await addStartingSections(new MongoSectionRepository(db));
+  await addStartingHappyHour({ happyHours: new MongoHappyHourRepository(db), venueSettings: new MongoVenueSettingsRepository(db) });
 }

@@ -4,9 +4,10 @@ import type { SeedStep } from '../seed-step.ts';
 const open = (opensAt: string, closesAt: string) => ({ opensAt, closesAt });
 
 /**
- * The bar's details as the site showed them before the backend kept them (#39): the hours and the happy hour (50 %
- * off, 18:00–20:00, every night) that js/main.js held, and the contacts the home pages had written in. The site now
- * reads all of them from the backend, and an Admin edits them in the panel; these are only the first ones saved.
+ * The bar's details as the site showed them before the backend kept them (#39): the hours that js/main.js held, and the
+ * contacts the home pages had written in. The site now reads them from the backend, and an Admin edits them in the
+ * panel; these are only the first ones saved. The happy hour that js/main.js held (50 % off, 18:00–20:00, every night) is
+ * not here since #65: it is its own aggregate, and every backend adds that starting one itself, as it starts.
  */
 const SITE_VENUE_SETTINGS = {
   weeklySchedule: {
@@ -18,7 +19,6 @@ const SITE_VENUE_SETTINGS = {
     saturday: open('18:00', '03:00'),
     sunday: open('18:00', '23:30'),
   },
-  happyHour: { from: '18:00', to: '20:00', discountPercent: 50 },
   contacts: {
     reservationPhone: '+359 899 666 633',
     generalEmail: 'oscarclub.sf@gmail.com',

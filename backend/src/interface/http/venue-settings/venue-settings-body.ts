@@ -5,7 +5,6 @@ import { DayHours, WeeklySchedule } from '../../../domain/shared/weekly-schedule
 import { LocalizedText } from '../../../domain/shared/localized-text.ts';
 import { addressLine, Contacts } from '../../../domain/venue-settings/contacts.ts';
 import { EmailAddress } from '../../../domain/venue-settings/email-address.ts';
-import { HappyHour } from '../../../domain/venue-settings/happy-hour.ts';
 import { InstagramHandle } from '../../../domain/venue-settings/instagram-handle.ts';
 import { PhoneNumber } from '../../../domain/venue-settings/phone-number.ts';
 import type { VenueSettingsDetails } from '../../../domain/venue-settings/venue-settings.ts';
@@ -18,10 +17,6 @@ const MESSAGES = {
   day: 'Enter the opening and closing time of the day, or null when the bar is closed.',
   opensAt: 'Enter the opening time as HH:MM, e.g. 18:00.',
   closesAt: 'Enter the closing time as HH:MM, e.g. 03:00 for three in the morning.',
-  happyHour: 'Enter the happy hour: when it starts and ends, and the discount.',
-  happyFrom: 'Enter the time the happy hour starts as HH:MM, e.g. 18:00.',
-  happyTo: 'Enter the time the happy hour ends as HH:MM, e.g. 20:00.',
-  discountPercent: 'Enter the discount as a whole percentage from 1 to 100.',
   contacts: 'Enter the contacts.',
   address: 'Enter the address in Bulgarian and in English.',
   addressBg: 'Enter the Bulgarian address: street, postcode and city, e.g. ул. „Славянска“ 15, 1000 София.',
@@ -52,25 +47,6 @@ const weeklySchedule = z
   .object(eachWeekday(() => dayHours), { error: MESSAGES.weeklySchedule })
   .transform((days) => WeeklySchedule.of(days));
 
-// The discount's range is written here too, so its problem is on its own field; HappyHour checks it again, and is
-// the one to refuse a window that ends before it starts, on the happy hour as a whole.
-const discountPercent = z
-  .number({ error: MESSAGES.discountPercent })
-  .int({ error: MESSAGES.discountPercent })
-  .min(1, { error: MESSAGES.discountPercent })
-  .max(100, { error: MESSAGES.discountPercent });
-
-const happyHour = z
-  .object(
-    {
-      from: parsedText(MESSAGES.happyFrom, TimeOfDay.parse),
-      to: parsedText(MESSAGES.happyTo, TimeOfDay.parse),
-      discountPercent,
-    },
-    { error: MESSAGES.happyHour },
-  )
-  .transform(viaDomain(HappyHour.of));
-
 // The address in both languages, each one the site can cut ("<street>, <postcode> <city>": addressLine, the
 // domain's), so a refusal stands on the language it is about
 const address = z
@@ -98,13 +74,14 @@ const contacts = z
 
 /**
  * The body of PUT /admin/venue-settings: the VenueSettings as the admin panel sends them, all of it, since a save
- * replaces them whole.
+ * replaces them whole. The `happyHour` an admin panel from before #65 still sends along is not read: the happy hour is the
+ * HappyHour aggregate's now (PUT /admin/happy-hour), and zod drops what a schema doesn't name.
  *
- * zod checks every field at once, so one 400 lists every problem, each with its field (`happyHour.discountPercent`),
+ * zod checks every field at once, so one 400 lists every problem, each with its field (`contacts.eventsEmail`),
  * and a body that passes is turned into domain values here, at the edge. A time, a phone, an email or a link is
  * parsed by its own value object, so its rule is the domain's and its message is the domain's too. A closed day is an
  * explicit null, never a missing key.
  */
 export const VenueSettingsBody = z
-  .object({ weeklySchedule, happyHour, contacts })
+  .object({ weeklySchedule, contacts })
   .transform((details): VenueSettingsDetails => details);

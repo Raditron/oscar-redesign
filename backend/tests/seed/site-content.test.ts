@@ -47,13 +47,14 @@ function emptyBackend(): { api: AdminApi; sent: Sent[] } {
 }
 
 describe("the venue settings step's content", () => {
-  it("is the site's hours, happy hour and contacts, saved once", async () => {
+  it("is the site's hours and contacts, saved once, with no happy hour: that is the HappyHour's since #65", async () => {
     const { api, sent } = emptyBackend();
 
     const result = await venueSettingsStep.load(api);
 
     expect(result).toEqual({ added: 1, skipped: 0 });
-    expect(sent).toEqual([{ method: 'PUT', path: '/admin/venue-settings', body: SITE_VENUE_SETTINGS }]);
+    const { happyHour: _happyHour, ...withoutHappyHour } = SITE_VENUE_SETTINGS;
+    expect(sent).toEqual([{ method: 'PUT', path: '/admin/venue-settings', body: withoutHappyHour }]);
   });
 
   it('has every contact the home pages link to, so none has to stay in the HTML', async () => {

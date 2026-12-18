@@ -5,16 +5,26 @@ import { describe, expect, it } from 'vitest';
 import { seed, SeedRefusedError } from '../../src/seed/seed.ts';
 import { startTestBackend } from '../support/test-backend.ts';
 import { ADMIN_PASSWORD } from '../support/valid-env.ts';
+import { adminHappyHour, STARTING_HAPPY_HOUR } from '../support/happy-hour.ts';
 import { adminVenueSettings, saveVenueSettings, SITE_VENUE_SETTINGS, withHoursOn } from '../support/venue-settings.ts';
 
 describe('seed: the VenueSettings', () => {
-  it("loads the site's hours, happy hour and contacts into an empty database, and says it added them", async () => {
+  it("loads the site's hours and contacts into an empty database, with the happy hour as it reads for the old site, and says it added them", async () => {
     const { url, api } = await startTestBackend();
 
     const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
 
     expect(await adminVenueSettings(api)).toEqual(SITE_VENUE_SETTINGS);
     expect(loaded).toContainEqual({ step: 'venue settings', added: 1, skipped: 0 });
+  });
+
+  it('leaves the happy hour to the backend, which starts with 18:00–20:00 every night at 50 %: the same the site had', async () => {
+    const { url, api } = await startTestBackend();
+
+    const loaded = await seed({ backendUrl: url, password: ADMIN_PASSWORD });
+
+    expect(await adminHappyHour(api)).toEqual(STARTING_HAPPY_HOUR);
+    expect(loaded.map(({ step }) => step)).not.toContain('happy hour');
   });
 
   it('refuses a database that already has VenueSettings, saying so, and changes nothing', async () => {

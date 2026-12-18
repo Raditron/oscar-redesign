@@ -1,12 +1,10 @@
 // Seam: the domain layer, without HTTP or a database. The VenueSettings are the bar's own details: its
-// WeeklySchedule, its HappyHour and its Contacts, of which there is exactly one set. Each part refuses what it can't
+// WeeklySchedule and its Contacts, of which there is exactly one set. Each part refuses what it can't
 // be on its own (see their own tests); these check what the whole keeps.
 import { describe, expect, it } from 'vitest';
 import { LocalizedText } from '../../src/domain/shared/localized-text.ts';
-import { TimeOfDay } from '../../src/domain/shared/time-of-day.ts';
 import { Contacts, InvalidAddressError } from '../../src/domain/venue-settings/contacts.ts';
 import { EmailAddress } from '../../src/domain/venue-settings/email-address.ts';
-import { HappyHour } from '../../src/domain/venue-settings/happy-hour.ts';
 import { InstagramHandle } from '../../src/domain/venue-settings/instagram-handle.ts';
 import { PhoneNumber } from '../../src/domain/venue-settings/phone-number.ts';
 import { VenueSettings } from '../../src/domain/venue-settings/venue-settings.ts';
@@ -29,8 +27,6 @@ const siteContacts = (address = SITE_ADDRESS) =>
     instagramHandle: InstagramHandle.parse('oscarclub_official'),
     facebookUrl: WebLink.parse('https://www.facebook.com/OscarClub.sf'),
   });
-
-const siteHappyHour = () => HappyHour.of({ from: TimeOfDay.parse('18:00'), to: TimeOfDay.parse('20:00'), discountPercent: 50 });
 
 describe('Contacts', () => {
   it('keeps the reservation phone, the general and events emails, the events phone, the address with its directions, Instagram and Facebook', () => {
@@ -65,11 +61,10 @@ describe('Contacts', () => {
 });
 
 describe('VenueSettings', () => {
-  it('keeps the WeeklySchedule, the HappyHour and the Contacts', () => {
-    const settings = VenueSettings.of({ weeklySchedule: BAR_HOURS, happyHour: siteHappyHour(), contacts: siteContacts() });
+  it('keeps the WeeklySchedule and the Contacts', () => {
+    const settings = VenueSettings.of({ weeklySchedule: BAR_HOURS, contacts: siteContacts() });
 
     expect(settings.weeklySchedule.hoursOn('saturday').times?.closesAt.toString()).toBe('03:00');
-    expect(settings.happyHour.discountPercent).toBe(50);
     expect(settings.contacts.instagramHandle.toString()).toBe('oscarclub_official');
   });
 });

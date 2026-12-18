@@ -1,7 +1,7 @@
 import { eachWeekday, type Weekday } from '../../../domain/shared/calendar-date.ts';
 import type { PlainLocalizedText } from '../../../domain/shared/localized-text.ts';
 import type { DayHours } from '../../../domain/shared/weekly-schedule.ts';
-import type { VenueSettings } from '../../../domain/venue-settings/venue-settings.ts';
+import type { VenueSettingsWithOldHappyHour } from '../../../application/venue-settings/venue-settings-service.ts';
 
 // How the VenueSettings look on the wire, the same for guests and for the admin panel: the HTTP layer decides this,
 // not the domain.
@@ -11,6 +11,11 @@ export type DayHoursJson = { readonly opensAt: string; readonly closesAt: string
 
 export interface VenueSettingsJson {
   readonly weeklySchedule: Readonly<Record<Weekday, DayHoursJson>>;
+  /**
+   * The happy hour as the site before #65 reads it, one window and one percentage, worked out from the HappyHour
+   * (HappyHour.asOneWindow): the site and the admin panel of today read `happyHour.from` unconditionally. Dropped in a
+   * follow-up, once the new site is uploaded.
+   */
   readonly happyHour: { readonly from: string; readonly to: string; readonly discountPercent: number };
   readonly contacts: {
     readonly reservationPhone: string;
@@ -24,10 +29,11 @@ export interface VenueSettingsJson {
   };
 }
 
-export function venueSettingsJson({ weeklySchedule, happyHour, contacts }: VenueSettings): VenueSettingsJson {
+export function venueSettingsJson({ venueSettings, happyHour }: VenueSettingsWithOldHappyHour): VenueSettingsJson {
+  const { weeklySchedule, contacts } = venueSettings;
   return {
     weeklySchedule: eachWeekday((weekday) => dayHoursJson(weeklySchedule.hoursOn(weekday))),
-    happyHour: { from: happyHour.from.toString(), to: happyHour.to.toString(), discountPercent: happyHour.discountPercent },
+    happyHour: { from: happyHour.window.from.toString(), to: happyHour.window.to.toString(), discountPercent: happyHour.discountPercent },
     contacts: {
       reservationPhone: contacts.reservationPhone.toString(),
       generalEmail: contacts.generalEmail.toString(),
