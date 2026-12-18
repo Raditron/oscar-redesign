@@ -586,24 +586,15 @@ const openVenueSection = async ({ page, backend }) => {
 const day = ({ section, name }) => section.getByRole('group', { name });
 const saveVenue = section => section.getByRole('button', { name: 'Запази' }).click();
 const SAVED = 'Промените са запазени. Сайтът ги показва от следващото отваряне на страница.';
-// what the panel says of a happy hour whose times the backend refuses (one that ends before it starts, or after midnight)
-const HAPPY_HOUR_TIMES = 'Happy hour започва в 12:00 или по-късно и свършва по-късно същата вечер, преди полунощ.';
 
 test.describe('the admin panel\'s Venue section', () => {
-  test('an admin changes Saturday\'s close and the happy hour, and the public hours, status and JSON-LD follow', async ({ page, privateBackend }) => {
+  test('an admin changes Saturday\'s close, and the public hours, status and JSON-LD follow', async ({ page, privateBackend }) => {
     const section = await openVenueSection({ page, backend: privateBackend });
     // what the bar keeps now
     await expect(day({ section: section, name: 'Събота' }).getByLabel('Отваря')).toHaveValue('18:00');
     await expect(day({ section: section, name: 'Събота' }).getByLabel('Затваря')).toHaveValue('03:00');
-    const happy = section.getByRole('group', { name: 'Happy hour' });
-    await expect(happy.getByLabel('От', { exact: true })).toHaveValue('18:00');
-    await expect(happy.getByLabel('До')).toHaveValue('20:00');
-    await expect(happy.getByLabel('Отстъпка, %')).toHaveValue('50');
 
     await day({ section: section, name: 'Събота' }).getByLabel('Затваря').fill('01:00');
-    await happy.getByLabel('От', { exact: true }).fill('19:00');
-    await happy.getByLabel('До').fill('21:00');
-    await happy.getByLabel('Отстъпка, %').fill('30');
     await saveVenue(section);
     await expect(section.getByRole('status')).toHaveText(SAVED);
 
@@ -619,12 +610,6 @@ test.describe('the admin panel\'s Venue section', () => {
       { '@type': 'OpeningHoursSpecification', dayOfWeek: 'Saturday', opens: '18:00', closes: '01:00' },
       { '@type': 'OpeningHoursSpecification', dayOfWeek: 'Sunday', opens: '18:00', closes: '23:30' }
     ]);
-    await H.openPage(page, '/index.html', { backend: privateBackend.url, now: '2026-11-21T20:30' });
-    await expect(H.headerStatus(page)).toHaveText('Happy hour −30% отстъпка до 21:00');
-    await H.waitUntilFilled(page);
-    for (const block of Object.values(happyBlocks({ page, P: H.page('bg', 'home') }))) {
-      expect(await textOf(block)).toBe('−30% отстъпка Happy hour всяка вечер 19:00–21:00');
-    }
   });
 
   test('a weekday marked closed shows as closed on the site, and stays marked in the panel', async ({ page, privateBackend }) => {
@@ -678,7 +663,6 @@ test.describe('the admin panel\'s Venue section', () => {
     const sent = [];
     page.on('request', req => { if (req.method() === 'PUT') sent.push(req.url()); });
     await day({ section: section, name: 'Събота' }).getByLabel('Затваря').fill('');
-    await section.getByRole('group', { name: 'Happy hour' }).getByLabel('Отстъпка, %').fill('150');
     await section.getByLabel('Адрес на български').fill('  ');
     // a closed day's empty times are no matter
     await day({ section: section, name: 'Неделя' }).getByLabel('Отваря').fill('');
@@ -687,7 +671,6 @@ test.describe('the admin panel\'s Venue section', () => {
 
     await expect(day({ section: section, name: 'Събота' }).getByLabel('Затваря')).toHaveAccessibleDescription('Напиши часа, в който затваря, например 03:00.');
     await expect(day({ section: section, name: 'Събота' }).getByLabel('Затваря')).toBeFocused();
-    await expect(section.getByLabel('Отстъпка, %')).toHaveAccessibleDescription('Напиши отстъпката като цяло число от 1 до 100.');
     await expect(section.getByLabel('Адрес на български')).toHaveAccessibleDescription(/^Улица, пощенски код и град, със запетая между тях: ул\. „Славянска“ 15, 1000 София\. Напиши адреса на български/);
     await expect(section.getByLabel('Адрес на български')).toHaveAttribute('aria-invalid', 'true');
     await expect(day({ section: section, name: 'Неделя' }).getByLabel('Отваря')).not.toHaveAttribute('aria-invalid', 'true');
@@ -716,29 +699,32 @@ test.describe('the admin panel\'s Venue section', () => {
   test('what the backend refuses stands next to its field, and nothing is saved', async ({ page, privateBackend }) => {
     const section = await openVenueSection({ page, backend: privateBackend });
     await section.getByLabel('Телефон за резервации').fill('0899 666 633');
-    await section.getByRole('group', { name: 'Happy hour' }).getByLabel('От', { exact: true }).fill('21:00');
     await day({ section: section, name: 'Неделя' }).getByLabel('Затваря').fill('18:00');
     await saveVenue(section);
 
     await expect(day({ section: section, name: 'Неделя' }).getByLabel('Отваря')).toHaveAccessibleDescription('Отваря и затваря в един и същи час. Ако денят е почивен, отбележи „Затворено“.');
     await expect(day({ section: section, name: 'Неделя' }).getByLabel('Отваря')).toBeFocused();
-    await expect(section.getByRole('group', { name: 'Happy hour' }).getByLabel('От', { exact: true })).toHaveAccessibleDescription(HAPPY_HOUR_TIMES);
     await expect(section.getByLabel('Телефон за резервации')).toHaveAccessibleDescription(/Напиши телефона с кода на държавата, например \+359 899 666 633\.$/);
     // what was typed stays; the bar's details are as they were
     await expect(section.getByLabel('Телефон за резервации')).toHaveValue('0899 666 633');
     expect((await privateBackend.callAsAdmin({ path: '/admin/venue-settings' })).contacts.reservationPhone).toBe('+359 899 666 633');
   });
 
-  test('a happy hour after midnight is refused next to its start, as the site would never show it on, and nothing is saved', async ({ page, privateBackend }) => {
+  test('the form has no happy hour fields since #67, and saves the hours and contacts without one', async ({ page, privateBackend }) => {
     const section = await openVenueSection({ page, backend: privateBackend });
-    const happy = section.getByRole('group', { name: 'Happy hour' });
-    await happy.getByLabel('От', { exact: true }).fill('00:30');
-    await happy.getByLabel('До').fill('02:00');
+    await expect(section.getByLabel('Телефон за резервации')).toHaveValue('+359 899 666 633');
+    await expect(section.getByRole('group', { name: 'Happy hour' })).toHaveCount(0);
+    await expect(section.getByLabel('Отстъпка, %')).toHaveCount(0);
+    await expect(section.getByText('happy hour', { exact: false })).toHaveCount(0);
+    const sent = [];
+    page.on('request', req => { if (req.method() === 'PUT') sent.push(req.postDataJSON()); });
+    await day({ section: section, name: 'Петък' }).getByLabel('Затваря').fill('02:00');
     await saveVenue(section);
-
-    await expect(happy.getByLabel('От', { exact: true })).toHaveAccessibleDescription(HAPPY_HOUR_TIMES);
-    await expect(happy.getByLabel('От', { exact: true })).toBeFocused();
-    expect((await privateBackend.callAsAdmin({ path: '/admin/venue-settings' })).happyHour).toEqual({ from: '18:00', to: '20:00', discountPercent: 50 });
+    await expect(section.getByRole('status')).toHaveText(SAVED);
+    expect(sent).toHaveLength(1);
+    expect(Object.keys(sent[0]).sort()).toEqual(['contacts', 'weeklySchedule']);
+    // what the happy hour holds is as it was
+    expect((await privateBackend.callAsAdmin({ path: '/admin/happy-hour' })).discountPercent).toBe(50);
   });
 
   test('with no venue settings saved yet, the form is empty and says to fill it all', async ({ page, privateBackend }) => {

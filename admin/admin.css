@@ -177,6 +177,43 @@ button,input,select,textarea{font:inherit;color:inherit}
 #venue-said{margin-top:20px}
 /* [/#39 venue] */
 
+/* [#67 happy hour] */
+/* the week: the Venue's rows, with «Има happy hour» before the two times it sets aside, and a soft warning under them
+   when the window falls where the bar is closed (it never stops a save) */
+.ad-hh-day{grid-template-columns:1fr 1fr}
+.ad-hh-warn{grid-column:1 / -1;font-size:15px;line-height:1.4;color:var(--brass-hi)}
+.ad-hh-warn:empty{display:none}
+@media (min-width:600px){
+  .ad-hh-day{grid-template-columns:9em auto 1fr 1fr}
+  .ad-hh-day .ad-day-name{grid-column:auto}
+}
+/* the drinks: one group each for the signature cocktails, the classic ones and every category, in the menu's order,
+   a hairline between them (no cards). A group is its name (a button that folds its drinks open), its percentage,
+   then the drinks' rows, each its name and its percentage */
+#hh-groups{display:grid;gap:0}
+.ad-hh-section{margin-top:20px;padding-bottom:4px}
+.ad-hh-group{border-top:1px solid var(--hair)}
+#hh-groups > .ad-hh-group:last-child,.ad-hh-section + .ad-hh-group:last-child{border-bottom:1px solid var(--hair)}
+.ad-hh-row,.ad-hh-drink{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px}
+.ad-hh-toggle{flex:1 1 12em;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;min-height:56px;padding:8px 0;border:0;background:none;color:var(--ivory);font:600 17px/1.3 var(--f-body);text-align:left;cursor:pointer}
+.ad-hh-toggle::before{content:"";flex:none;align-self:center;width:8px;height:8px;margin-right:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .2s}
+.ad-hh-toggle[aria-expanded="true"]::before{transform:rotate(45deg)}
+.ad-hh-name{overflow-wrap:anywhere}
+.ad-hh-meta{font:400 15px/1.3 var(--f-body);color:var(--ivory-2)}
+/* a fixed width, not the message's: a long message under the box wraps there */
+.ad-hh-pct{flex:0 1 14em;min-width:0;grid-template-columns:minmax(0,10em) auto;align-items:center;gap:0 8px}
+.ad-hh-pct > .ad-err{grid-column:1 / -1}
+.ad-field.ad-hh-pct input{width:100%;text-align:right}
+.ad-hh-pct input::placeholder{color:var(--ivory-3);opacity:1;font-size:14px}
+.ad-hh-unit{color:var(--ivory-2)}
+.ad-hh-drinks{display:grid;padding:0 0 12px clamp(12px,3vw,24px)}
+.ad-hh-drink{justify-content:space-between;padding:4px 0;border-top:1px solid var(--hair)}
+.ad-hh-drink:first-child{border-top:0}
+.ad-hh-drink > label{flex:1 1 12em;overflow-wrap:anywhere}
+.ad-hh-off{font-size:14px;color:var(--ivory-3)}
+#happy-hour-said{margin-top:20px}
+/* [/#67 happy hour] */
+
 /* [#40 categories] */
 /* the category form: its own fields, then its items, each a group of fields between hairlines (no boxes) */
 .ad-set,.ad-item{min-width:0;margin:0;padding:0;border:0}

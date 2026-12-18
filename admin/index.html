@@ -33,6 +33,7 @@
   <nav class="ad-nav" aria-label="Раздели" data-signed-in hidden>
     <a href="#events">Събития</a>
     <a href="#venue">Заведение</a>
+    <a href="#happy-hour" lang="en">Happy hour</a>
     <a href="#categories">Категории</a>
     <a href="#cocktails">Коктейли</a>
     <a href="#special-nights">Специални вечери</a>
@@ -111,7 +112,7 @@
 <!-- [#39 venue] -->
 <section class="ad-sec" id="venue" aria-labelledby="venue-h" data-section hidden>
   <h1 class="ad-h1" id="venue-h">Заведение</h1>
-  <p class="ad-voice">Работното време, happy hour и контактите: сайтът ги показва навсякъде оттук.</p>
+  <p class="ad-voice">Работното време и контактите: сайтът ги показва навсякъде оттук.</p>
 
   <!-- the field names are the backend's (weeklySchedule.monday.opensAt, contacts.address.bg …), so its refusals land
        on them. A save replaces all of it. The weekdays' rows are built by admin.js -->
@@ -120,27 +121,6 @@
       <legend class="ad-h2">Работно време</legend>
       <p class="ad-hint" id="venue-week-hint">Затваря след полунощ? Напиши часа, както е: 03:00. В почивен ден отбележи „Затворено“.</p>
       <div class="ad-week" id="venue-week"></div>
-    </fieldset>
-
-    <fieldset class="ad-group">
-      <legend class="ad-h2" lang="en">Happy hour</legend>
-      <div class="ad-grid ad-grid-3">
-        <div class="ad-field">
-          <label for="vh-from">От</label>
-          <input id="vh-from" name="happyHour.from" type="time" required aria-describedby="vh-from-err">
-          <p class="ad-err" id="vh-from-err"></p>
-        </div>
-        <div class="ad-field">
-          <label for="vh-to">До</label>
-          <input id="vh-to" name="happyHour.to" type="time" required aria-describedby="vh-to-err">
-          <p class="ad-err" id="vh-to-err"></p>
-        </div>
-        <div class="ad-field">
-          <label for="vh-off">Отстъпка, %</label>
-          <input id="vh-off" name="happyHour.discountPercent" inputmode="numeric" autocomplete="off" required aria-describedby="vh-off-err">
-          <p class="ad-err" id="vh-off-err"></p>
-        </div>
-      </div>
     </fieldset>
 
     <fieldset class="ad-group">
@@ -209,6 +189,66 @@
   <p class="ad-actions" id="venue-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
 </section>
 <!-- [/#39 venue] -->
+
+<!-- [#67 happy hour] -->
+<section class="ad-sec" id="happy-hour" aria-labelledby="happy-hour-h" data-section hidden>
+  <h1 class="ad-h1" id="happy-hour-h" lang="en">Happy hour</h1>
+  <p class="ad-voice">Кога има happy hour и с колко отстъпка: сайтът го показва навсякъде оттук.</p>
+
+  <!-- the field names are the backend's (week.friday.from, discountPercent, categories.<id>, drinks.<id> …), so its
+       refusals land on them. A save replaces all of it. The weekdays' rows and the drinks' groups are built by admin.js -->
+  <form class="ad-form" id="happy-hour-form" aria-labelledby="happy-hour-h" novalidate>
+    <div class="ad-field">
+      <label class="ad-check" for="hh-on"><input id="hh-on" name="on" type="checkbox" aria-describedby="hh-on-hint hh-on-err"> Happy hour е включен</label>
+      <p class="ad-hint" id="hh-on-hint">Изключен: сайтът не показва happy hour, а всичко по-долу се запазва.</p>
+      <p class="ad-err" id="hh-on-err"></p>
+    </div>
+
+    <fieldset class="ad-group" aria-describedby="hh-week-hint">
+      <legend class="ad-h2">Кога</legend>
+      <p class="ad-hint" id="hh-week-hint">Час преди 12:00 е след полунощ: 23:00–01:00 е до един през нощта.</p>
+      <div class="ad-week" id="hh-week"></div>
+    </fieldset>
+
+    <fieldset class="ad-group">
+      <legend class="ad-h2">Отстъпка</legend>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="hh-main">Основна отстъпка, %</label>
+          <input id="hh-main" name="discountPercent" inputmode="numeric" autocomplete="off" required aria-describedby="hh-main-hint hh-main-err">
+          <p class="ad-hint" id="hh-main-hint">Важи за всичко, за което по-долу няма друга отстъпка.</p>
+          <p class="ad-err" id="hh-main-err"></p>
+        </div>
+      </div>
+      <div class="ad-grid">
+        <div class="ad-field">
+          <label for="hh-note-bg">Бележка на български</label>
+          <input id="hh-note-bg" name="note.bg" autocomplete="off" aria-describedby="hh-note-hint hh-note-bg-err">
+          <p class="ad-err" id="hh-note-bg-err"></p>
+        </div>
+        <div class="ad-field">
+          <label for="hh-note-en">Бележка на английски</label>
+          <input id="hh-note-en" name="note.en" lang="en" autocomplete="off" aria-describedby="hh-note-hint hh-note-en-err">
+          <p class="ad-err" id="hh-note-en-err"></p>
+        </div>
+        <p class="ad-hint ad-wide" id="hh-note-hint">По желание: кратък ред под happy hour на сайта, като „Само на бара“. На двата езика, до 200 знака.</p>
+      </div>
+    </fieldset>
+
+    <fieldset class="ad-group" aria-describedby="hh-drinks-hint">
+      <legend class="ad-h2">Отстъпка по напитки</legend>
+      <p class="ad-hint" id="hh-drinks-hint">Празно = като горе. 0 = не участва.</p>
+      <div id="hh-groups"></div>
+    </fieldset>
+
+    <p class="ad-err" id="happy-hour-form-err" role="alert"></p>
+    <div class="ad-actions"><button class="ad-btn" type="submit">Запази</button></div>
+  </form>
+  <p class="ad-say" id="happy-hour-said" role="status"></p>
+  <p class="ad-err" id="happy-hour-load-err" role="alert"></p>
+  <p class="ad-actions" id="happy-hour-retry" hidden><button class="ad-quiet" type="button">Опитай пак</button></p>
+</section>
+<!-- [/#67 happy hour] -->
 
 <!-- [#40 categories] -->
 <section class="ad-sec" id="categories" aria-labelledby="categories-h" data-section hidden>

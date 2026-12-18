@@ -76,8 +76,10 @@ survive it (below); `npm run package` refuses to build the upload unless it is a
 
 ### The admin panel
 
-`/admin/` is where the bar's staff edit all of the content, in five sections: the events (the Saturday gig list), the
-venue (opening hours, happy hour, contacts), the menu's categories (with their prices; at the top, the menu's Sections
+`/admin/` is where the bar's staff edit all of the content, in six sections: the events (the Saturday gig list), the
+venue (opening hours, contacts), the happy hour (#67: the switch, each weekday's own times, the main percentage, a note, and a
+percentage per category and per drink; a window may run past midnight, and a soft warning stands by a night the bar is
+closed), the menu's categories (with their prices; at the top, the menu's Sections
 they are in, #62: shots, sets and spirits to start, each with its name, description and look, List or Accordion), the
 cocktails (the signature ones with their photos, and the classic ones; at the top, the base spirits the menu's filter
 offers, #58) and the special nights (the bar's themed
@@ -301,7 +303,7 @@ A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over onc
 Send `dist/oscarclubsofia.com.zip` and `dist/README-handoff.html` beside it to the bar. The note (source:
 `docs/handoff.html`) says, in Bulgarian and English: what to upload (the zip's contents into the site's main folder,
 overwriting), that `js/config.js` already holds the backend's address and must not be changed, what must not be deleted on the server, three
-checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
+checks after the upload, the admin panel's address and its six sections, where the cocktail photos and the special
 nights' banners are kept (in the backend's database, backed up with it), the open items (NX0 partnership terms,
 founder's name, rating snapshot), and what the bar types in the panel itself (the hours, the happy hour in its own
 «Happy hour» tab, Averna's euro price, the classic cocktails).
