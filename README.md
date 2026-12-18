@@ -283,6 +283,16 @@ note), and the admin panel would load no Section, so it would draw no list of ca
 category, and its Special nights tab would list no night. The backend-first order prevents it. See "Deploying #60"
 in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
+#65 (the happy hour, fully the Admin's, #66) goes out the same way: (1) push `main` (the backend stores the starting
+happy hour as it starts, built from the one the venue settings were saved with: every night that window, that
+percentage); (2) check that `<backend>/public/happy-hour` answers `on: true`, the seven weekdays each with the old window
+and the old percentage, and that `<backend>/public/venue-settings` still answers `happyHour { from, to, discountPercent }`,
+and if either fails, stop and don't upload; (3) only then package the site and send it. The site and admin panel as they
+were keep working on the new backend: the old site keeps reading its one window and one percentage, worked out from the
+new happy hour, and the old panel can still save the hours and contacts. **Until the upload, an edit in the old panel's
+happy hour fields does nothing:** the happy hour is set in its own «Happy hour» tab, which the hand-off note says. See
+"Deploying #65" in [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
+
 Whoever hosts the backend: the cocktail photos and the special nights' banners are kept in its MongoDB database
 (the `photos` collection), so backing up the database backs them up too, and the backend needs no disk of its own.
 A backend that kept them in a `PHOTOS_DIR` folder before #51 moves them over once with
@@ -293,8 +303,8 @@ Send `dist/oscarclubsofia.com.zip` and `dist/README-handoff.html` beside it to t
 overwriting), that `js/config.js` already holds the backend's address and must not be changed, what must not be deleted on the server, three
 checks after the upload, the admin panel's address and its five sections, where the cocktail photos and the special
 nights' banners are kept (in the backend's database, backed up with it), the open items (NX0 partnership terms,
-founder's name, rating snapshot, any drinks left out of the happy hour), and what the bar types in the panel itself (the hours, the happy hour, Averna's euro price, the
-classic cocktails).
+founder's name, rating snapshot), and what the bar types in the panel itself (the hours, the happy hour in its own
+«Happy hour» tab, Averna's euro price, the classic cocktails).
 
 ## Content still to confirm with the bar
 
@@ -302,13 +312,17 @@ Left off the site until the bar confirms them, never guessed (no "Питай б�
 
 - the NX0 partnership terms (the download link, https://nx0.ai/en/downloads, is on both menu pages);
 - the founder's name: hidden from the story until the owner confirms it;
-- the Google and Tripadvisor ratings are a November 2026 snapshot;
-- whether any drinks are left out of the happy hour.
+- the Google and Tripadvisor ratings are a November 2026 snapshot.
+
+Which drinks are left out of the happy hour is no longer an open question: the owner sets it himself, in the «Happy hour»
+tab (#65): a percentage per category and per drink, 0 for left out.
 
 The bar types these in the admin panel itself, so they wait for no one:
 
-- the opening hours and the happy hour (Заведение). The seed loads November 2026's: every night from 18:00 to 23:30,
-  to 02:00 on Thursdays and to 03:00 on Fridays and Saturdays, and a happy hour of 50% off, 18:00–20:00. The happy hour
+- the opening hours (Заведение) and the happy hour (its own «Happy hour» tab, #65: a switch, each weekday's times, past
+  midnight too, a main percentage, a note, and a percentage per category and per drink, 0 for left out). The seed loads
+  November 2026's hours: every night from 18:00 to 23:30, to 02:00 on Thursdays and to 03:00 on Fridays and Saturdays,
+  and the backend starts with a happy hour of 50% off, 18:00–20:00, every night. The happy hour
   shows in the hero slate and under the week on both home pages, under the title on both menu pages, and in every
   open-now line while it is on;
 - Averna's price in euro (the old site lists it in leva) (Категории). The seed leaves it without a price, so both

@@ -147,6 +147,37 @@ The backend-first order prevents all of it: the new site only ever meets a backe
 site is up, a Category in a Section an Admin added shows in no part of the old menu page, and the old panel doesn't
 list it. Once the new site is up, #64 drops the old keys.
 
+### Deploying #65 (the happy hour, fully the Admin's, #66): the backend first
+
+The happy hour is its own aggregate (#66): `GET /public/happy-hour` and `GET`, `PUT /admin/happy-hour` are new, and the
+VenueSettings no longer hold it. The new admin panel (its «Happy hour» tab, #67) and the new site (#68) read them; a
+backend from before #66 has none. So #65 goes out in this order, as #57 and #60 did:
+
+1. **Push `main`.** Northflank builds and starts the backend. As it starts, it stores the starting happy hour in the
+   database, which has none yet, built from the happy hour the stored venue settings were saved with: on, every weekday
+   that window, that percentage, no note, no overrides ("Happy hour: the API" below). The venue settings document keeps
+   its old `happyHour` as it is. Nothing else is migrated.
+2. **Check it.** `GET <address>/public/happy-hour` answers `on: true`, the seven weekdays each with the old window
+   (18:00–20:00, unless it was changed), `discountPercent` (50, unless it was changed), `note: null` and no overrides; and
+   `GET <address>/public/venue-settings` still answers `happyHour { from, to, discountPercent }` as before. If either
+   fails, stop: don't upload the site.
+3. **Then package the site and upload it by FTP** (the repo's README, "Hand-off").
+
+Why in that order: the site and admin panel as they were work on the new backend. The old site reads
+`happyHour { from, to, discountPercent }` from `/public/venue-settings`, which keeps it, worked out from the new happy hour
+(the first weekday that has a window, and the main percentage; while it is off or has no window, the last values the
+venue settings were saved with); the old admin panel still PUTs the venue settings with a `happyHour`, which the backend
+accepts and ignores. The other way round fails: the new site and panel on the old backend would find no `/public/happy-hour`
+(404), so the site would show no happy hour and the panel's tab could neither load nor save.
+
+**What the old site shows in between** (until the FTP upload): the happy hour as before, one window every evening, from
+the first weekday with a window. The owner can already set the new happy hour (if the new panel is up), but the old site
+draws only that one window and the main percentage, never the days, the per-day times, the note, a left-out category or a
+percentage per drink, and it ignores the switch (while it is off, the old site keeps showing the last window). **An edit in
+the old panel's happy hour fields does nothing** (the backend ignores it): the hand-off note says to use the new tab.
+The new site draws all of it. A follow-up, after the upload (like #64), drops `happyHour` from the venue settings' answers
+and body, and the old `happyHour` from the stored document.
+
 ## The layers
 
 ```
@@ -228,7 +259,7 @@ The folders today:
 src/
   main.ts                      the process: the real env config, real database (prepared first), system clock, listen
   composition-root.ts          composeApp(): builds every object, by hand; prepareDatabase(): what the database needs
-                               before a backend serves it (the starting Base spirits, #58, and Sections, #60)
+                               before a backend serves it (the starting Base spirits, #58, Sections, #60, and HappyHour, #65)
   config.ts                    environment variables → a checked Config
   domain/
     shared/bar-time-zone.ts    BAR_TIME_ZONE: the bar keeps Sofia time
@@ -254,8 +285,10 @@ src/
                               error of its own (DuplicateMenuItemError, DuplicateOwnGroupError)
     shared/photo.ts           Photo: a kept file's name, its size and its alt text (a Cocktail's photo, a Special
                               night's Banner), and isPhotoFileName(), the rule for that name
-    venue-settings/           VenueSettings (the one there is), HappyHour, Contacts, the value objects they hold
-                              (PhoneNumber, EmailAddress, InstagramHandle, WebLink) and its repository interface
+    venue-settings/           VenueSettings (the one there is), Contacts, the value objects they hold (PhoneNumber,
+                              EmailAddress, InstagramHandle, WebLink) and its repository interface
+    happy-hour/               HappyHour (the one there is, #65), HappyHourWindow, HappyHourNote, OneWindowHappyHour (the
+                              old happy hour, which the starting one is built from), its repository interface
     categories/               Category with its MenuItems inside, category-lists.ts (the admin list's order, and the
                               Categories in their Sections, #60), its repository interface
     cocktails/                Cocktail (Signature or Classic), its parts (Volume, AccentColour), cocktail-lists.ts,
@@ -293,6 +326,8 @@ src/
     events/event-errors.ts     what they refuse: an unknown id
     venue-settings/, categories/, cocktails/, base-spirits/, sections/, special-nights/
                                each: its service (the use cases) and its errors (an unknown id, no VenueSettings saved yet)
+    happy-hour/happy-hour-service.ts   the use cases for the HappyHour: read, replace, less what the menu no longer has
+    happy-hour/starting-happy-hour.ts  addStartingHappyHour: the starting one stored when none is kept (#65)
     base-spirits/starting-base-spirits.ts  addStartingBaseSpirits: the starting list added to a database that has none
                                (#58), as a backend starts
     sections/starting-sections.ts  addStartingSections: the same for the three starting Sections (#60)
@@ -310,14 +345,17 @@ src/
     mongo/mongo-event-repository.ts             EventRepository on MongoDB's `events` collection
     mongo/event-document.ts                     an Event's document, and the mapper both ways
     mongo/mongo-venue-settings-repository.ts, mongo-category-repository.ts, mongo-cocktail-repository.ts,
-    mongo/mongo-base-spirit-repository.ts, mongo-section-repository.ts, mongo-special-night-repository.ts
-                                                the other six repositories, each with its document mapper
+    mongo/mongo-base-spirit-repository.ts, mongo-section-repository.ts, mongo-special-night-repository.ts,
+    mongo/mongo-happy-hour-repository.ts
+                                                the other seven repositories, each with its document mapper
                                                 (venue-settings-document.ts, category-document.ts, cocktail-document.ts,
-                                                base-spirit-document.ts, section-document.ts,
+                                                base-spirit-document.ts, section-document.ts, happy-hour-document.ts,
                                                 special-night-document.ts); the Special nights' keeps the On pointer
                                                 (#49) too, the one document of `specialNightOn`; the Base spirits' (#58,
                                                 `baseSpirits`) and the Sections' (#60, `sections`) add one only when its
-                                                id isn't there (addIfAbsent), for backends starting at once
+                                                id isn't there (addIfAbsent), for backends starting at once, as the HappyHour's (#65, `happyHour`, one
+                                                document) does; the VenueSettings' save sets its fields and leaves a
+                                                `happyHour` stored before #65
     mongo/duplicate-key.ts                      DUPLICATE_KEY: MongoDB's code for a key that is taken, which those two
                                                 and the photo move (migrations/) ask
     mongo/photo-document.ts                     a Photo inside a document, and the mapper both ways (a Cocktail's, a
@@ -352,7 +390,7 @@ src/
     events/event-json.ts       the answers: an Event as guests and as the admin panel get it
     body-fields.ts             what request bodies are built from, viaDomain(): a domain refusal as a field's problem,
                                and eachIdOnce(): a list's id given twice, refused by the domain's rule, on that id
-    venue-settings/, categories/, cocktails/, base-spirits/, sections/, special-nights/
+    venue-settings/, categories/, cocktails/, base-spirits/, sections/, special-nights/, happy-hour/
                                each: its body (zod → domain values), its JSON answers and its router
     photos/photo-upload.ts     readPhotoUpload(), readDetailsUpload(): the form uploads with a photo, read by multer;
                                readJsonOrUpload(): a body that comes as JSON or, with a photo, as a form upload
@@ -370,7 +408,8 @@ src/
     admin-api.ts               the admin API as the seed calls it, over HTTP
     steps/events.ts            the two Events the site used to list
     steps/venue-settings.ts, steps/categories.ts, steps/cocktails.ts
-                               the rest of the site's content: the VenueSettings, the menu's Categories, the cocktails
+                               the rest of the site's content: the VenueSettings (hours and contacts; the happy hour is the
+                               starting one every backend stores, #65), the menu's Categories, the cocktails
     photos/                    the 13 cocktails' photos, which the cocktails step uploads
   scripts/
     hash-password.ts           npm run hash-password: the admin password → its bcrypt hash
@@ -387,7 +426,8 @@ tests/
   scripts/                     the scripts, run as processes
   migrations/                  the photo migration, on a composed backend's database; the starting Base spirits a
                                database from before #58 gets as a backend starts on it, and the starting Sections one
-                               from before #60 gets
+                               from before #60 gets, and the starting HappyHour one from before #65 gets, built from its
+                               venue settings
   seed/                        the seed, called as a program calls it
   architecture/                the imports between the layers
   support/                     the test harness
@@ -663,7 +703,7 @@ Two things differ from Events, on purpose:
   closed list's word) is checked by a zod transform that calls the value object's own `parse` (`viaDomain` in
   `interface/http/body-fields.ts`), and the domain's refusal, with its own message, lands on that field. So the rule
   is written once. What zod alone says is what the domain can't say for a field: which keys are required, and a
-  number's range where the problem must name its own field (`happyHour.discountPercent`).
+  number's range where the problem must name its own field (the happy hour's `discountPercent`).
 - **Uniqueness is a rule about many.** No two Categories share a Slug, and no two Cocktails. The service asks its
   repository who has the slug and hands the answer to `refuseSlugHeldByAnother` (`domain/shared/duplicate-slug-error.ts`),
   which refuses with `DuplicateSlugError`, answered 409 `DUPLICATE_SLUG`. A Category or a Cocktail keeps its own slug
@@ -681,7 +721,10 @@ none as a missing key, null where there is no value.
 | ----- | ------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------- |
 | #36   | `GET /public/venue-settings`   | none               | 200 VenueSettings; 404 `VENUE_SETTINGS_NOT_FOUND` until first saved                            |
 | #36   | `GET /admin/venue-settings`    | none               | the same                                                                                       |
-| #36   | `PUT /admin/venue-settings`    | VenueSettings      | 200 as saved (the first save creates them, every later one replaces them whole); 400           |
+| #36   | `PUT /admin/venue-settings`    | VenueSettings      | 200 as saved (the first save creates them, every later one replaces them whole); 400. A `happyHour` in it is ignored (#65) |
+| #65   | `GET /public/happy-hour`       | none               | 200 HappyHour (the starting one until one is saved; "Happy hour: the API" below)               |
+| #65   | `GET /admin/happy-hour`        | none               | the same                                                                                       |
+| #65   | `PUT /admin/happy-hour`        | HappyHour          | 200 as saved, less the overrides of what is gone; 400 `VALIDATION_FAILED`                      |
 | #37   | `GET /public/categories`       | none               | 200 `{ shots, sets, spirits, sections }` (#60): `sections` every Section in order, each with its public Categories; the old keys each a list of public Categories, always all three ("Sections: the API" below) |
 | #37   | `GET /admin/categories`        | none               | 200 `[admin Category]`, every one, hidden items included                                       |
 | #37   | `POST /admin/categories`       | Category           | 201 the admin Category; 400 (on `section` too, #60, for one the list doesn't have); 409 `DUPLICATE_SLUG` |
@@ -706,7 +749,7 @@ asks for only what it shows.
 
 ```
 VenueSettings  { weeklySchedule: { monday … sunday: { opensAt: "18:00", closesAt: "03:00" } | null },
-                 happyHour: { from: "18:00", to: "20:00", discountPercent: 50 },
+                 happyHour: { from: "18:00", to: "20:00", discountPercent: 50 },   // read only: worked out from the HappyHour (#65)
                  contacts: { reservationPhone: "+359 899 666 633", generalEmail: "oscarclub.sf@gmail.com",
                              eventsEmail: "events@oscarclubsofia.com", eventsPhone: "+359 883 30 50 55",
                              address: { bg, en }, mapsUrl: "https://www.google.com/maps/dir/?api=1&destination=…",
@@ -750,7 +793,7 @@ are the file's, for the `<img>`, so the page keeps the photo's space before the 
   `description` and `accentColour` are required, so any Signature cocktail can be featured. A Classic needs none
   (#45): left out or null, they are kept as null.
 - **Validation** is 400 `VALIDATION_FAILED` with a `details` entry per problem, each with a message for the Admin,
-  named by the field's path (`happyHour.discountPercent`, `weeklySchedule.saturday.closesAt`, `items.1.price`). A
+  named by the field's path (`discountPercent`, `weeklySchedule.saturday.closesAt`, `items.1.price`). A
   test asks only for a detail on the field it broke or on a field inside it, so a rule across fields (a day that
   opens and closes at the same time, a happy hour that doesn't start before it ends) may be reported on the object
   that holds them or on one of its fields.
@@ -761,7 +804,7 @@ The value objects' doc comments say each rule in full. The tests pin only what #
 or what keeps the site working:
 
 - **#29's model:** a Slug is lower-case Latin letters and digits with single hyphens between them, and unique among
-  its kind (409); a Position is a whole number from 1; a HappyHour discount is a whole 1–100; LocalizedText is never
+  its kind (409); a Position is a whole number from 1; a HappyHour's main discount is a whole 1–100, and an override 0–100; LocalizedText is never
   blank in either language (so neither is a serving size, a slogan or a description); a Cocktail's name isn't
   blank, its volume is whole millilitres above 0, its accent colour comes from `ACCENT_COLOURS`, and its base spirit
   is one of the Base spirits the Admin keeps (#58: "Base spirits: the API" below).
@@ -774,9 +817,7 @@ or what keeps the site working:
 - **A web link (the Maps link, the Facebook page) starts with `http://` or `https://`:** the site writes it into an
   `<a href>`, where a `javascript:` link would run on the bar's own page and a link without its scheme would lead to
   a page of the site that doesn't exist. Where it leads is the Admin's business.
-- **A happy hour starts at noon or later, and before it ends, on the same evening:** `OC.status` in js/main.js
-  compares the minutes since that evening's midnight, and counts a time after midnight as the night before's, so a
-  window across midnight, or one after it, would never show on the open-now line.
+- **A happy hour's night starts before it ends, read as a night's hours** (#65, replacing the old "noon or later, the same evening" rule): a time from 12:00 on is that evening, a time before 12:00 is after midnight ("Happy hour: the API" above).
 - **An address is written "<street>, <postcode> <city>", in each language:** the site cuts it at its last ", " and
   reads a postcode that starts with a figure, then the city, for the footer, the visit section and the JSON-LD; the
   admin panel checks it the same way. One it couldn't cut is 400 on that language's field (`contacts.address.en`).
@@ -875,6 +916,73 @@ gone. What that costs, accepted: an Admin who deletes every base gets the seven 
 restart). Two backends starting at once on an empty collection (Northflank starting a new one while the old one still
 runs) both add them: each is added only when its id isn't there (`addIfAbsent`, an upsert), so they end up there once.
 The seed leaves them out ("The seed" below).
+
+## Happy hour: the API (#65)
+
+The happy hour is the bar's own to set (#65). Until then it was three fields inside the VenueSettings (a start, an end,
+one percentage, every evening, no switch). It is now an aggregate of its own, built through every layer as the others
+are: `HappyHour` (`domain/happy-hour/`), its repository on MongoDB's `happyHour` collection (one document, replaced
+whole by every save), `HappyHourService` and `happyHourRouter`. It is a singleton like the VenueSettings: no id, no
+list.
+
+| Route                     | Request body | Answer                                                                                      |
+| ------------------------- | ------------ | ------------------------------------------------------------------------------------------- |
+| `GET /public/happy-hour`  | none         | 200 HappyHour (the starting one until one is saved)                                         |
+| `GET /admin/happy-hour`   | none         | the same                                                                                    |
+| `PUT /admin/happy-hour`   | HappyHour    | 200 as saved, whole, less the overrides of what is gone (below); 400 `VALIDATION_FAILED`    |
+
+```
+HappyHour { on: true,
+            week: { monday: null, tuesday: null, wednesday: { from: "18:00", to: "20:00" },
+                    …all seven keys, null for a night with none },
+            discountPercent: 50,                                  // the main one, 1…100
+            note: { bg, en } | null,                              // both languages or none, each at most 200 characters
+            categories: { "signature": 30, "<categoryId>": 0 },   // 0…100 each, 0 = left out
+            drinks: { "<cocktailId or menuItemId>": 40 } }        // 0…100 each, 0 = left out
+```
+
+- **A night's window (the "noon" rule, replaced).** A window is written on the weekday of its evening and read the way a
+  night's hours are: a time from 12:00 on is that evening, a time before 12:00 is after midnight. It must start before it
+  ends on that reading. So 18:00–20:00, 23:00–01:00 and 00:30–01:30 (that night's small hours) are windows, and
+  10:00–12:00, 20:00–18:00 and 18:00–18:00 are refused. Before #65 a happy hour had to start at noon or later and end the
+  same evening, because `OC.status` could not read one across midnight; the new site reads it as a night's hours.
+- **Not tied to the opening hours.** A window may be on a closed night or reach past closing; the site shows only the
+  part inside that night's hours. Changing the hours never breaks a saved happy hour.
+- **The percentage rule lives in the domain:** `happyHour.percentFor({ category, drink })` is the drink's override, else
+  its category's, else the main percentage. 0 means "not in the happy hour". A category's key is `signature` or `classic`
+  for a Cocktail, a Category's id for a MenuItem.
+- **Ids that no longer exist are dropped, on save and on read** (the service knows the menu; the domain doesn't):
+  `HappyHour.withoutUnknown` removes the overrides of a Category, a Cocktail or a MenuItem that is gone. Deleting a drink
+  or a category never touches the happy hour. A hidden drink is not deleted, so its override stays.
+- **Which field a 400 names:** `on`, `week` and `week.<weekday>` (missing, or a window that doesn't start before it ends),
+  `week.<weekday>.from` / `.to` (not HH:MM), `discountPercent` (not a whole number from 1 to 100), `note` (not `{ bg, en }`
+  or null; longer than 200 characters in either language), `note.bg` / `note.en` (that language missing or blank: a note
+  in one language only), `categories`, `drinks`, `categories.<key>` and `drinks.<id>` (not a whole number from 0 to 100).
+  An id nobody has is not refused: it is dropped.
+- **A special night's own items and prices are never discounted**, and its overrides are not asked for: the HappyHour
+  names only the regular menu's drinks.
+
+**The starting happy hour.** Every backend, as it starts (`prepareDatabase`), stores one when none is kept
+(`addStartingHappyHour`): built from the stored VenueSettings document's old `happyHour` (on, **every** weekday that
+window, that percentage, no note, no overrides), else 18:00–20:00 every day at 50 %. So the live site reads as it did on
+the first deploy. As for Base spirits it is "when none": one an Admin saved, switched off included, is never replaced, and
+two backends starting at once keep the first (`addIfAbsent`). `GET`s answer the same starting one if the database somehow
+has none. The seed leaves it out ("The seed" below): every backend has added it before the seed runs, and it is the same
+18:00–20:00 every night at 50 % the seed's venue settings used to carry.
+
+**Compatibility with the site as it is live (H13).** The live site (old JS) reads `happyHour { from, to, discountPercent }`
+from `GET /public/venue-settings` and crashes without it, and the old admin panel sends it in `PUT /admin/venue-settings`.
+Until the new site is uploaded, both keep working:
+
+- `GET /public/venue-settings`, `GET` and `PUT /admin/venue-settings` still answer `happyHour: { from, to, discountPercent }`,
+  worked out from the HappyHour (`HappyHour.asOneWindow`): the first weekday, Monday first, that has a window, and the main
+  percentage. While the happy hour is off, or no weekday has a window, it keeps the last saved values: those the VenueSettings
+  were last saved with before #65 (the stored document keeps its old `happyHour`: a save sets the other fields and leaves
+  it, `findOldHappyHour`), else 18:00–20:00, 50 %.
+- `PUT /admin/venue-settings` takes `happyHour` as optional and **ignores** it (zod drops it, unread, even a bad one), so
+  the old panel can still save hours and contacts. An edit in the old panel's happy hour fields does nothing; the hand-off
+  note says to use the new «Happy hour» tab.
+- Dropping both is a follow-up after the FTP upload, like #64.
 
 ## Sections: the API (#60)
 
@@ -1486,7 +1594,11 @@ line; a program (the browser suite) imports and calls it.
   itself, as it starts ("Base spirits: the API" above), under the ids the cocktails step names (`vodka`, …), which the
   admin API, giving a new one a random id, couldn't; and an Admin's own are not the site's content to carry over. So
   a database that holds only Base spirits, the seven or more, is seeded as an empty one. The same goes for Sections
-  (#60): every backend adds the three itself, under the ids the categories step names (`shots`, `sets`, `spirits`).
+  (#60): every backend adds the three itself, under the ids the categories step names (`shots`, `sets`, `spirits`). And for
+  the happy hour (#65): every backend stores the starting one itself, as it starts, built from the venue settings stored
+  before it (18:00–20:00 every night at 50 % in an empty database, as the seed's venue settings used to carry), so the
+  venue settings step sends no `happyHour` and the seed has no happy hour step. A database that holds only a happy hour is
+  seeded as an empty one.
 - **The password** is read from standard input, hidden at a terminal (`scripts/read-password.ts`, shared with
   `hash-password`), sent once to `POST /auth/login`, and neither kept nor printed.
 
@@ -1537,7 +1649,11 @@ stored-documents and migration tests.
   (Categories, a Special night that picks one and shows the regular menu, no Section): the three are added, and the
   Categories and the night read as before, the old keys of `GET /public/categories` included; a Category whose
   Section is gone is left off the menu; and a stored Section that breaks a rule (a slug the page now reserves, a
-  description too long) keeps a backend from starting, and answers 500 on one already up.
+  description too long) keeps a backend from starting, and answers 500 on one already up. The starting HappyHour (#65)
+  the same way, on a database as it was before #65 (venue settings stored with the happy hour inside them, no
+  `happyHour` collection): the backend builds it from them (on, every weekday that window and percentage), answers
+  `/public/venue-settings` as it did, never replaces one an Admin saved, keeps the old window as the old site's fallback
+  across a save of the hours, and starts as 18:00–20:00, 50 % with no venue settings at all.
   `tests/config/startup.test.ts` checks that `main.ts` itself adds both.
 - **`tests/seed/`: the seed as a program calls it**, against a backend listening on a local port
   (`startTestBackend()`). `site-content.test.ts` hands each step an admin API that answers as an empty backend

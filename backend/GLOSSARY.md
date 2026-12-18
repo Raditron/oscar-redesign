@@ -21,9 +21,25 @@ midnight.
 _Avoid_: shift, slot
 
 **HappyHour**:
-The daily window, from one time to another, when drinks are discounted, with the discount as a percentage from 1
-to 100.
+When and how much the bar discounts its drinks: an on/off switch for the whole of it, a HappyHourWindow for each
+weekday's night (or none), one main percentage from 1 to 100, an optional short note in both languages, and Discount
+overrides for categories and single drinks. There is exactly one, kept apart from the VenueSettings, and it is replaced
+whole by every save. It answers the percentage for a drink (drink's override, else its category's, else the main one).
 _Avoid_: promo, offer, discount (on its own)
+
+**HappyHourWindow**:
+The hours of one night's happy hour: a start and an end, written on the weekday of its evening. It is read the way a
+night's hours are: a time from 12:00 on is that evening, a time before 12:00 is after midnight, and it must start before
+it ends on that reading, so 23:00–01:00 and 00:30–01:30 are windows and 10:00–12:00 is not. It need not sit inside the
+bar's hours: the site shows only the part that does.
+_Avoid_: happy hour (for one night's hours; that is the whole HappyHour), slot, period
+
+**Discount override**:
+A whole percentage from 0 to 100 that a HappyHour holds for one category (`signature`, `classic`, or a Category's id) or
+for one drink (a Cocktail's id or a MenuItem's id), instead of the percentage above it: a drink falls back to its
+category's, a category to the main one. 0 is not "no discount to show" but "left out": the drink or category is not in
+the happy hour. One whose category or drink has been deleted is dropped.
+_Avoid_: exception, special price, rule
 
 ## Values
 
@@ -222,7 +238,8 @@ _Avoid_: cover, ticket price, door fee
 ## Venue
 
 **VenueSettings**:
-The bar's own details that the site shows: its WeeklySchedule, HappyHour and Contacts. There is exactly one.
+The bar's own details that the site shows: its WeeklySchedule and Contacts. There is exactly one. (Its happy hour is
+the HappyHour's since #65.)
 _Avoid_: settings (on its own), config, bar info
 
 **Contacts**:
