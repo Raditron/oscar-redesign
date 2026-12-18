@@ -20,15 +20,16 @@ describe('GET /public/cocktails', () => {
     expect(response.body).toEqual([]);
   });
 
-  it('gives each Cocktail what guests see, its photo included: no id, position or hidden flag', async () => {
+  it('gives each Cocktail what guests see, its photo and id included: no position or hidden flag', async () => {
     const api = await createTestBackend();
-    await addFeaturedCocktail(api, TARATOR);
+    const added = await addFeaturedCocktail(api, TARATOR);
 
     const response = await api.get('/public/cocktails');
 
     expectStatus(response, 200);
     expect(response.body).toEqual([
       {
+        id: added.id,
         slug: 'tarator',
         name: 'Tarator',
         signature: true,
@@ -53,15 +54,26 @@ describe('GET /public/cocktails', () => {
     ]);
   });
 
+  it('gives each Cocktail the id the admin panel knows it by: the happy hour keys its discounts by it (#65)', async () => {
+    const api = await createTestBackend();
+    const added = await addCocktail(api, TARATOR);
+
+    const response = await api.get('/public/cocktails');
+
+    expectStatus(response, 200);
+    expect(response.body.map((cocktail: { id: string }) => cocktail.id)).toEqual([added.id]);
+  });
+
   it('gives a Classic cocktail as one, with no photo, slogan, description or accent colour', async () => {
     const api = await createTestBackend();
-    await addCocktail(api, NEGRONI);
+    const added = await addCocktail(api, NEGRONI);
 
     const response = await api.get('/public/cocktails');
 
     expectStatus(response, 200);
     expect(response.body).toEqual([
       {
+        id: added.id,
         slug: 'negroni',
         name: 'Negroni',
         signature: false,

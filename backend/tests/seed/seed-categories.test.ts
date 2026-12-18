@@ -37,7 +37,8 @@ describe('seed: the Categories', () => {
     expect(sets[0].items.map((item: { price: number }) => item.price)).toEqual([1800, 2000]);
     expect(spirits).toHaveLength(10);
     const digestif = spirits.find((category: { slug: string }) => category.slug === 'digestif');
-    expect(digestif.items).toEqual([{ name: { bg: 'Averna', en: 'Averna' }, note: null, price: null }]);
+    const averna = (await adminCategoryList(api)).find((category) => category.slug === 'digestif')!.items[0]!;
+    expect(digestif.items).toEqual([{ id: averna.id, name: { bg: 'Averna', en: 'Averna' }, note: null, price: null }]);
   });
 
   it('refuses a database that already has Categories, saying so, and changes nothing', async () => {

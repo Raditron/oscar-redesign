@@ -36,22 +36,34 @@ describe('GET /public/categories', () => {
     const api = await createTestBackend();
     const coke = newItem('Coca-Cola · 330 ml', 300);
     const redBull = { ...newItem('Red Bull · 250 ml', 400), note: { bg: 'енергийна напитка', en: 'energy drink' } };
-    await addCategory(api, { ...categoryAt('spirits', 'soft', 10), name: { bg: 'Безалкохолни', en: 'Soft drinks' }, items: [coke, redBull] });
+    const added = await addCategory(api, { ...categoryAt('spirits', 'soft', 10), name: { bg: 'Безалкохолни', en: 'Soft drinks' }, items: [coke, redBull] });
 
     const response = await api.get('/public/categories');
 
     expectStatus(response, 200);
     expect(response.body.spirits).toEqual([
       {
+        id: added.id,
         slug: 'soft',
         name: { bg: 'Безалкохолни', en: 'Soft drinks' },
         servingSize: null,
         items: [
-          { name: coke.name, note: null, price: 300 },
-          { name: redBull.name, note: { bg: 'енергийна напитка', en: 'energy drink' }, price: 400 },
+          { id: added.items[0]!.id, name: coke.name, note: null, price: 300 },
+          { id: added.items[1]!.id, name: redBull.name, note: { bg: 'енергийна напитка', en: 'energy drink' }, price: 400 },
         ],
       },
     ]);
+  });
+
+  it('gives each Category and each item the id the admin panel knows it by: the happy hour keys its discounts by them (#65)', async () => {
+    const api = await createTestBackend();
+    const added = await addCategory(api, SCOTCH);
+
+    const response = await api.get('/public/categories');
+
+    expectStatus(response, 200);
+    expect(response.body.spirits[0].id).toBe(added.id);
+    expect(response.body.spirits[0].items.map((item: { id: string }) => item.id)).toEqual(added.items.map((item) => item.id));
   });
 
   it('gives a serving size as each language writes it, and null where there is none', async () => {
@@ -119,7 +131,8 @@ describe('GET /public/categories', () => {
     const response = await api.get('/public/categories');
 
     expectStatus(response, 200);
-    expect(response.body.spirits[0].items).toEqual([{ name: { bg: 'Jura 10', en: 'Jura 10' }, note: null, price: 900 }]);
+    const jura = added.items.find((item) => item.name.en === 'Jura 10')!;
+    expect(response.body.spirits[0].items).toEqual([{ id: jura.id, name: { bg: 'Jura 10', en: 'Jura 10' }, note: null, price: 900 }]);
   });
 });
 
@@ -128,7 +141,7 @@ describe('GET /public/categories: its Sections (#60)', () => {
     const { api } = await asAdmin();
     const nuts = await addSection({ api, section: NUTS });
     const cashews = { ...categoryAt(nuts.id, 'cashews', 1), name: { bg: 'Кашу', en: 'Cashews' } };
-    await addCategory(api, cashews);
+    const addedCashews = await addCategory(api, cashews);
     await addCategory(api, SCOTCH);
 
     const response = await api.get('/public/categories');
@@ -139,7 +152,15 @@ describe('GET /public/categories: its Sections (#60)', () => {
       publicSection(shots!),
       publicSection(sets!),
       publicSection(spirits!, [expect.objectContaining({ slug: 'whisky' })]),
-      publicSection(nuts, [{ slug: 'cashews', name: { bg: 'Кашу', en: 'Cashews' }, servingSize: null, items: [{ name: { bg: 'cashews', en: 'cashews' }, note: null, price: 500 }] }]),
+      publicSection(nuts, [
+        {
+          id: addedCashews.id,
+          slug: 'cashews',
+          name: { bg: 'Кашу', en: 'Cashews' },
+          servingSize: null,
+          items: [{ id: addedCashews.items[0]!.id, name: { bg: 'cashews', en: 'cashews' }, note: null, price: 500 }],
+        },
+      ]),
     ]);
   });
 

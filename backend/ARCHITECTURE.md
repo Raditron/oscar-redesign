@@ -760,7 +760,10 @@ Category (sent)     { slug, section: the id of a Section on the list (#60; "shot
                       items: [{ id: string | null, name: { bg, en }, note: { bg, en } | null,
                                 price: cents | null, hidden: boolean }] }
 admin Category      the same, plus the Category's `id`, and every item's `id` (never null)
-public Category     { slug, name, servingSize, items: [{ name, note, price }] }: visible items only, in order
+public Category     { id, slug, name, servingSize, items: [{ id, name, note, price }] }: visible items only, in order.
+                      The ids are there because the happy hour's discount overrides are keyed by them (#65): the
+                      site matches a Category or item to its override by `id`. The public item is the same as the
+                      admin's but for `hidden`; the public Category has no `position` or `section`.
 
 Cocktail (sent)     { slug, name: "Tarator", signature: boolean, slogan: { bg, en } | null,
                       description: { bg, en } | null, ingredients: { bg, en }, baseSpirit, volumeMl: 280, price: cents,
@@ -770,7 +773,8 @@ Cocktail (sent)     { slug, name: "Tarator", signature: boolean, slogan: { bg, e
 Cocktail with photo a form upload: `details` (the Cocktail as JSON text), `file` (the photo), `alt.bg`, `alt.en`
 admin Cocktail      the Cocktail, plus `id` and `photo` (a Signature cocktail's; null for a Classic):
                       { path: "photos/3f2a9c….webp", width: 1120, height: 1132, alt: { bg, en } } | null
-public Cocktail     the same without `id`, `hidden` and `position` (the list's order is the position)
+public Cocktail     the same without `hidden` and `position` (the list's order is the position), but with its `id`:
+                      the happy hour's discount overrides are keyed by it (#65), so the site can match them
 ```
 
 A photo's `path` is from the backend's own root: the site puts the backend's address in front (`OC.backend`). It is
@@ -1111,7 +1115,9 @@ guest Special night (#49)  { title, shortText, banner (as above),
                                      categories: [public Category],
                                      regular: null | { cocktails: [public Cocktail],
                                                        categories: { shots, sets, spirits, sections } } } }
-                             the Guest menu (below): only what guests see, each part in the Admin's order;
+                             the Guest menu (below): only what guests see, each part in the Admin's order; each
+                             public Cocktail, Category and MenuItem in it carries its `id` (#65), as on the regular
+                             menu, since it is written by the same code;
                              `regular` (#59) null while the night doesn't show the regular menu, else that menu as
                              GET /public/cocktails and GET /public/categories answer it now, less what the night picks
 ```
