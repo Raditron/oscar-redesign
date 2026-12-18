@@ -356,7 +356,7 @@ test.describe('adding, changing and deleting categories', () => {
     await expect(said(page)).toHaveText('Промените са запазени.');
     await expect(categoryRow({ page, section: 'Спиртни напитки', name: 'Джин' })).toContainText('50 ml · 2 реда · #gin');
 
-    await H.openPage(page, MENU.bg.path, { backend: privateBackend.url });
+    await H.openPage(page, MENU.bg.path, { backend: privateBackend.url, now: H.OUTSIDE_HAPPY_HOUR });
     await H.waitUntilFilled(page);
     await page.locator('#gin > summary').click();
     await expect(page.locator('#gin > summary')).toContainText('50 ml · 2');

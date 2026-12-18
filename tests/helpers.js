@@ -176,12 +176,21 @@ async function openCocktails({ page: pw, backend, bases }) {
 const giveSession = ({ page: pw, token }) => pw.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [ADMIN_TOKEN_KEY, token]);
 
 /**
- * Open the menu page in `lang` on `backend`'s data (tests/backend.js), every part landed: with `query` and at `hash` if
- * given, and with `token` as the admin panel's Session in the tab (giveSession) if given.
+ * Sofia time for a test that reads the menu's prices: a Monday night, bar open, after any happy hour window (the
+ * seeded one is 18:00-20:00 every night). A page on the real clock shows the live happy-hour prices (an old price
+ * struck through, the new beside it, #68) while the window is on, so a test of the prices themselves opens the menu
+ * `now: OUTSIDE_HAPPY_HOUR`, and passes whatever time of day the suite runs.
  */
-async function openMenu({ page: pw, backend, lang, query, hash = '', token }) {
+const OUTSIDE_HAPPY_HOUR = '2026-11-16T22:00';
+
+/**
+ * Open the menu page in `lang` on `backend`'s data (tests/backend.js), every part landed: with `query` and at `hash` if
+ * given, at Sofia time `now` if given (see openPage), and with `token` as the admin panel's Session in the tab
+ * (giveSession) if given.
+ */
+async function openMenu({ page: pw, backend, lang, query, hash = '', token, now }) {
   if (token !== undefined) await giveSession({ page: pw, token });
-  await openPage(pw, page(lang, 'menu').path + hash, { backend: backend.url, query });
+  await openPage(pw, page(lang, 'menu').path + hash, { backend: backend.url, query, now });
   await waitUntilFilled(pw);
 }
 
@@ -322,6 +331,6 @@ module.exports = {
   SITE, PAGES, VIEWPORTS, CHROME, page,
   openPage, pointAtBackend, waitUntilFilled, signIn, ADMIN_TOKEN_KEY, nightsSection, nightRow, nightsSaid, openNights, answerChangedTo, openCocktails,
   cocktailsSection, cocktailForm, cocktailList, cocktailRow, cocktailsSaid, spiritFilter,
-  giveSession, openMenu, catbar, readAloud, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
+  giveSession, OUTSIDE_HAPPY_HOUR, openMenu, catbar, readAloud, escapeRegExp, headerStatus, watchNetwork, expectCleanNetwork, scrollThrough,
   expectLocalReferencesResolve, expectNoSeriousA11yViolations, tabThrough, WEBKIT_TAB
 };

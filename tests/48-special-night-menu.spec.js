@@ -245,7 +245,7 @@ test.describe('the guest site', () => {
         ...HALLOWEEN,
         menu: { ownGroups: [{ id: null, name: { bg: 'Отвари', en: 'Potions' }, servingSize: null, items: [brew] }], picks: [{ kind: 'cocktail', id: tarator.id, nightPrice: 100 }] }
       });
-      await H.openPage(page, menu.path, { backend: privateBackend.url });
+      await H.openPage(page, menu.path, { backend: privateBackend.url, now: H.OUTSIDE_HAPPY_HOUR });
       await H.waitUntilFilled(page);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(lang === 'bg' ? 'Меню' : 'Menu');
       for (const text of ['Отвари', 'Potions', 'Вещерска отвара', 'Witch’s brew']) await expect(page.getByText(text)).toHaveCount(0);

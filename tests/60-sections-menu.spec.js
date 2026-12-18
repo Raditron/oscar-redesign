@@ -163,7 +163,7 @@ test.describe('the Sections the Admin keeps', () => {
 
     for (const lang of ['bg', 'en']) {
       const L = T[lang];
-      await H.openMenu({ page, backend, lang });
+      await H.openMenu({ page, backend, lang, now: H.OUTSIDE_HAPPY_HOUR });
       const section = sectionNamed({ page, name: NUTS[lang] });
       await expect(section).toHaveAttribute('id', 'nuts');
       await expect(section.getByRole('heading')).toHaveText([NUTS[lang]]);
@@ -208,7 +208,7 @@ test.describe('the Sections the Admin keeps', () => {
     const spiritChips = T.bg.spiritChips.filter(name => name !== 'Безалкохолни');
 
     // a List: each Category open, under its name, its pour under that (none without one), its slug its anchor
-    await H.openMenu({ page, backend, lang: 'bg' });
+    await H.openMenu({ page, backend, lang: 'bg', now: H.OUTSIDE_HAPPY_HOUR });
     const section = sectionNamed({ page, name: FREE });
     await expect(section.getByRole('heading', { level: 3 })).toHaveText(['Безалкохолни', 'Фрешове']);
     await expect(section.getByText('По 250 ml.', { exact: true })).toBeVisible();

@@ -97,7 +97,7 @@ for (const lang of ['bg', 'en']) {
 
   test.describe(`${P.name}`, () => {
     test('shots: 21 at 3 € each, then the two sets, every one from the menu and nothing else', async ({ page }) => {
-      await H.openPage(page, P.path);
+      await H.openPage(page, P.path, { now: H.OUTSIDE_HAPPY_HOUR });
       await H.waitUntilFilled(page);
       const shots = page.getByRole('region', { name: L.shotsH, exact: true });
       await expect(shots.getByRole('heading', { level: 2 })).toHaveText(L.shotsH);
@@ -118,7 +118,7 @@ for (const lang of ['bg', 'en']) {
     });
 
     test('spirits, wine and beer: ten accordions in the menu order, every drink and price, the first one open', async ({ page }) => {
-      await H.openPage(page, P.path);
+      await H.openPage(page, P.path, { now: H.OUTSIDE_HAPPY_HOUR });
       await H.waitUntilFilled(page);
       const sp = page.getByRole('region', { name: L.spH, exact: true });
       await expect(sp.getByRole('heading', { level: 2 })).toHaveText(L.spH);
@@ -358,7 +358,7 @@ for (const lang of ['bg', 'en']) {
 test('BG and EN list the same shots, sets and drinks, in the same order, at the same prices', async ({ browser }) => {
   const read = async lang => {
     const pw = await browser.newPage();
-    await H.openPage(pw, H.page(lang, 'menu').path);
+    await H.openPage(pw, H.page(lang, 'menu').path, { now: H.OUTSIDE_HAPPY_HOUR });
     await H.waitUntilFilled(pw);
     const strip = rows => rows.map(r => ({ name: r.name.replace(/ · \d+ (шота|shots)$/, ''), price: r.price }));
     const out = {
