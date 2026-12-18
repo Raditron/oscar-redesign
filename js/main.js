@@ -36,6 +36,14 @@
                               past midnight is 1440 + it), cut to the night's open hours (H3), or null: the happy hour is
                               off, the bar is closed that night, or the window falls outside its hours. A window is read
                               as a night's hours are: from 12:00 on is that evening, before 12:00 after midnight
+     OC.happyPercent({ category, drink })  the percentage off a drink (#65, H4): its own override, else its
+                              category's, else the main one; 0 = not in the happy hour. `category` is 'signature' or
+                              'classic' for a cocktail, a Category's id for a menu item; `drink` the id of either
+     OC.happyOn(now?)         true while tonight's window is on and the bar is open (the live prices' moment)
+     OC.happyShown()          true while the happy hour is on and an open night has a window (the tags' and prices' condition)
+     OC.happyPrice(cents, p)  price × (100 − p) / 100, rounded half up to the cent
+     OC.happyApply()          menu page (#68, H7, H8): puts the tags and the live prices where the menu's drawing left
+                              slots for them, or takes them away; every minute and when the hours land
      OC.happyLine()           the happy hour's line (H9) for the current language, { off: '−40%', when: 'ср–пт
                               18:00–20:00 · сб 22:00–00:00', note }, or null: off, or no open night has a window
      OC.renderStatus(el)      fill one status element (see "status" below); OC.renderAllStatus() fills them all
@@ -216,6 +224,52 @@ OC.happyLine = () => {
     ? `${OC.t({ bg: 'всяка вечер', en: 'every night' })} ${[...groups.keys()][0]}`
     : [...groups].map(([range, places]) => `${daysText(places)} ${range}`).join(' · ');
   return { off: `−${hh.main}%`, when, note: hh.note ? OC.t(hh.note) : '' };
+};
+
+/* ---------- the percentage off a drink, and the moments it is on (#65, H4, H7, H8) ---------- */
+const overrideOf = (map, key) => (key && Object.prototype.hasOwnProperty.call(map, key) && Number.isInteger(map[key]) ? map[key] : undefined);
+OC.happyPercent = ({ category, drink = '' }) => {
+  const hh = OC.happyHour;
+  if (!hh) return 0;
+  const own = overrideOf(hh.drinks, drink);
+  if (own !== undefined) return own;
+  const ofCategory = overrideOf(hh.categories, category);
+  return ofCategory !== undefined ? ofCategory : hh.main;
+};
+// tags and prices: only while the happy hour is on and an open night has a window (until the hours are in, any night)
+OC.happyShown = () => {
+  const hh = OC.happyHour;
+  if (!hh || !hh.on) return false;
+  return OC.hours ? OC.happyLine() !== null : hh.week.some(Boolean);
+};
+// tonight's window is on right now, and the bar is open (a night closing soon is open)
+OC.happyOn = (now = OC.sofiaNow()) => {
+  const status = OC.status(now);
+  if (!status || status.state === 'closed') return false;
+  const night = OC.nightOf(now), win = OC.happyWindow(night), m = night === now.d ? now.m : now.m + 1440;
+  return !!win && m >= win.from && m < win.to;
+};
+// whole cents, rounded half up
+OC.happyPrice = (cents, percent) => Math.floor((cents * (100 - percent) + 50) / 100);
+/* The slots the menu's drawing leaves for what OC.happyApply puts in ([#68 menu happy hour]): a tag, hidden and empty
+   until it has something to say, and a price that knows what it is for. Only the page's own menu has them, never a
+   Special night's, nor the regular menu under it (H6) */
+OC.happySlot = ({ category, drink = '' }) => {
+  const el = document.createElement('span');
+  el.className = 'hh-tag';
+  el.hidden = true;
+  el.dataset.ocHhSlot = '';
+  el.dataset.ocHhCat = category;
+  if (drink) el.dataset.ocHhDrink = drink;
+  return el;
+};
+OC.happyPriceOf = ({ el, category, drink, cents }) => {
+  if (cents === null) return el;
+  el.dataset.ocHhPrice = '';
+  el.dataset.ocHhCat = category;
+  el.dataset.ocHhDrink = drink;
+  el.dataset.ocCents = String(cents);
+  return el;
 };
 
 /* ---------- open-now status: lifted from the prototype (design-system/site.js, OC.status) ----------
@@ -1002,7 +1056,10 @@ if (location.hash.length > 1) {
       return { on: h.on === true, week, main, note, categories: h.categories || {}, drinks: h.drinks || {} };
     } catch (_) { return null; }
   };
-  const happyRead = OC.load(HAPPY_PATH).then(happyHourOf, () => null);
+  // taken at once: the menu's tags (#68) need it, and not the hours
+  const happyRead = OC.load(HAPPY_PATH).then(happyHourOf, () => null).then(happyHour => (OC.happyHour = happyHour));
+  // the menu draws once it is in, or in 3 seconds: a slow one gives its tags later, in place
+  OC.happyWait = () => Promise.race([happyRead, new Promise(done => setTimeout(done, 3000))]);
 
   /* The hours and the happy hour, for the open-now lines (above) and the week ([#11 hours]): weeklySchedule { monday:
      { opensAt, closesAt } or null on a closed day, … } becomes OC.hours (a closed day has no row), and the happy hour
@@ -1181,18 +1238,27 @@ if (location.hash.length > 1) {
       .filter(section => section.categories.length > 0);
 
     // one row: the name, a dotted leader (CSS), the price (an unconfirmed one plain ivory, not gold), the note under it
-    const row = ({ name, note, price }) => {
+    // `happy` ({ category }: its key, a Category's id), for the page's own menu alone: the row leaves a slot for its tag
+    // and marks its price (#68, H7, H8)
+    const row = ({ id, name, note, price }, happy) => {
       const r = node({ tag: 'div', className: 'mrow' });
-      r.append(node({ tag: 'span', className: 'nm', text: OC.t(name) }), ' ',
-        node({ tag: 'span', className: price === null ? 'pr tbd' : 'pr tnum', text: OC.euros(price) }));
+      const nm = node({ tag: 'span', className: 'nm', text: OC.t(name) });
+      const pr = node({ tag: 'span', className: price === null ? 'pr tbd' : 'pr tnum', text: OC.euros(price) });
+      if (happy && id) {
+        nm.append(OC.happySlot({ category: happy.category, drink: id }));
+        OC.happyPriceOf({ el: pr, category: happy.category, drink: id, cents: price });
+      }
+      r.append(nm, ' ', pr);
       if (note) r.append(' ', node({ tag: 'span', className: 'sub', text: OC.t(note) }));
       return r;
     };
-    const rowList = ({ items, className }) => {
+    const rowList = ({ items, className, happy }) => {
       const list = node({ tag: 'div', className });
-      list.append(...items.map(row));
+      list.append(...items.map(item => row(item, happy)));
       return list;
     };
+    // a category's tag slot, for the page's own menu: none when the backend sent no id
+    const slotFor = ({ category, happy }) => (happy && category.id ? [OC.happySlot({ category: category.id })] : []);
     // a chip of the category bar, `name` leading to #id
     const chip = ({ id, name }) => {
       const a = node({ tag: 'a', className: 'chip', text: name });
@@ -1226,16 +1292,16 @@ if (location.hash.length > 1) {
 
     /* ---- a List: each category open, its id its slug ('' for none). With more than one, each is under its name and
        pour; a lone one's name is the Section's, and its pour goes under the Section's description (sectionOf) ---- */
-    const listOf = ({ categories, idFor }) => categories.map(category => {
+    const listOf = ({ categories, idFor, happy }) => categories.map(category => {
       const el = node({ tag: 'div', className: 'mcategory' });
       const id = idFor(category.slug);
       if (id) el.id = id;
       if (categories.length > 1) {
         const top = node({ tag: 'div', className: 'sec-h' });
-        top.append(node({ tag: 'h3', className: 'disp h3', text: OC.t(category.name) }), ...pourOf(category.servingSize));
+        top.append(node({ tag: 'h3', className: 'disp h3', text: OC.t(category.name) }), ...slotFor({ category, happy }), ...pourOf(category.servingSize));
         el.append(top);
       }
-      el.append(rowList({ items: category.items, className: 'mlist' }));
+      el.append(rowList({ items: category.items, className: 'mlist', happy: happy && { category: category.id } }));
       return el;
     });
 
@@ -1243,7 +1309,7 @@ if (location.hash.length > 1) {
     const CHEVRON = '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
     // its summary: the name, then the pour and how many there are ("50 ml · 7"), or the count alone. A fold with no id
     // (its slug was taken) is named by its slug in data-oc-fold, for its chip
-    const accordion = ({ category, id, open }) => {
+    const accordion = ({ category, id, open, happy }) => {
       const details = node({ tag: 'details', className: 'mcat' });
       if (id) details.id = id;
       else details.dataset.ocFold = category.slug;
@@ -1252,18 +1318,22 @@ if (location.hash.length > 1) {
       const meta = [category.servingSize && OC.t(category.servingSize), category.items.length].filter(Boolean).join(' · ');
       const chevron = node({ tag: 'span', className: 'chev' });
       chevron.innerHTML = CHEVRON;
-      summary.append(node({ tag: 'span', className: 't', text: OC.t(category.name) }), ' ',
-        node({ tag: 'span', className: 'meta tnum', text: meta }), ' ', chevron);
-      details.append(summary, rowList({ items: category.items, className: 'mlist' }));
+      const name = node({ tag: 'span', className: 't', text: OC.t(category.name) });
+      const slot = slotFor({ category, happy });
+      // with a tag the name and the tag are one column of the summary (#68)
+      const title = slot.length ? node({ tag: 'span', className: 'mcat-name' }) : null;
+      if (title) title.append(name, ' ', ...slot);
+      summary.append(title || name, ' ', node({ tag: 'span', className: 'meta tnum', text: meta }), ' ', chevron);
+      details.append(summary, rowList({ items: category.items, className: 'mlist', happy: happy && { category: category.id } }));
       return details;
     };
     /* The folds, the first open, each with its id; and a chip for each. A fold's chip leads to it; when its slug was
        taken (as by its own Section: Shots switched to an Accordion), to its Section, naming the fold in data-oc-fold,
        which the category bar opens ([#12 catbar]; see #63). None when the Section has no id either */
-    const foldsOf = ({ categories, idFor, sectionId }) => {
+    const foldsOf = ({ categories, idFor, sectionId, happy }) => {
       const folds = categories.map((category, i) => ({ category, id: idFor(category.slug), open: i === 0 }));
       const mcats = node({ tag: 'div', className: 'mcats' });
-      mcats.append(...folds.map(accordion));
+      mcats.append(...folds.map(fold => accordion({ ...fold, happy })));
       const chipOf = ({ category, id }) => {
         if (id) return chip({ id, name: OC.t(category.name) });
         if (!sectionId) return null;
@@ -1277,7 +1347,7 @@ if (location.hash.length > 1) {
     /* ---- a Section ---- */
     /** One Section, made apart from the page from its data, `section`: { el, chips }, `el` the element. `id` is its
      *  own ('' for none), `headingId` its heading's. */
-    const sectionOf = ({ section, id, headingId, idFor }) => {
+    const sectionOf = ({ section, id, headingId, idFor, happy }) => {
       const isList = section.look !== 'accordion';
       const el = node({ tag: 'section', className: isList ? 'sec band' : 'sec' });
       if (id) el.id = id;
@@ -1286,6 +1356,8 @@ if (location.hash.length > 1) {
       el.setAttribute('aria-labelledby', headingId);
       const head = node({ tag: 'div', className: 'sec-h' });
       head.append(heading);
+      // a List's lone category has its tag here, beside the Section's heading (#68, H8)
+      if (isList && section.categories.length === 1) head.append(...slotFor({ category: section.categories[0], happy }));
       if (section.description) head.append(node({ tag: 'p', className: 'lede', text: OC.t(section.description) }));
       // a List's lone category: its name isn't said again, and its pour is a line under the description
       if (isList && section.categories.length === 1) head.append(...pourOf(section.categories[0].servingSize));
@@ -1293,10 +1365,10 @@ if (location.hash.length > 1) {
       inner.append(head);
       el.append(inner);
       if (isList) {
-        inner.append(...listOf({ categories: section.categories, idFor }));
+        inner.append(...listOf({ categories: section.categories, idFor, happy }));
         return { el, chips: id ? [chip({ id, name: OC.t(section.name) })] : [] };
       }
-      const { body, chips } = foldsOf({ categories: section.categories, idFor, sectionId: id });
+      const { body, chips } = foldsOf({ categories: section.categories, idFor, sectionId: id, happy });
       inner.append(body);
       return { el, chips };
     };
@@ -1307,13 +1379,14 @@ if (location.hash.length > 1) {
       while (!id) id = idFor(`menu-section-${++headings}-h`);
       return id;
     };
-    const menuSections = ({ sections, sectionIdFor, idFor }) => {
+    const menuSections = ({ sections, sectionIdFor, idFor, happy = false }) => {
       const shown = toShow(sections);
       // the Section ids and their headings' are given out before any category id
       const ids = shown.map(section => ({ id: sectionIdFor(section.slug), headingId: headingIdFor(idFor) }));
-      return shown.map((section, i) => sectionOf({ section, ...ids[i], idFor }));
+      return shown.map((section, i) => sectionOf({ section, ...ids[i], idFor, happy }));
     };
-    OC.menuSections = menuSections;
+    // the regular menu under a Special night's own is drawn with this: no happy hour on it (H6)
+    OC.menuSections = args => menuSections({ ...args, happy: false });
 
     /* ---- the page's own ---- */
     // the ids as they are given out: `wanted`, or '' when the page has it or a part made before it took it
@@ -1333,12 +1406,14 @@ if (location.hash.length > 1) {
       return slug;
     };
     const chipsRow = document.querySelector('.catnav nav');
-    OC.fill(box, '/public/categories', ({ sections }) => OC.unlessNight(() => {
+    // drawn once the happy hour is in (#68), so its tags come in the same step as the menu
+    OC.fill(box, '/public/categories', ({ sections }) => OC.happyWait().then(() => OC.unlessNight(() => {
       const idFor = idsGivenOut();
-      const made = menuSections({ sections, sectionIdFor: slug => idFor(takeIdFromCard(slug)), idFor });
+      const made = menuSections({ sections, sectionIdFor: slug => idFor(takeIdFromCard(slug)), idFor, happy: true });
       box.prepend(...made.map(part => part.el));   // before the note, which stays hidden
       if (chipsRow) chipsRow.append(...made.flatMap(part => part.chips));
-    }));
+      OC.happyApply();
+    })));
   }
 }
 // [/#40 categories]
@@ -1431,14 +1506,21 @@ if (location.hash.length > 1) {
     };
     // its id (`id`, or none for '') is its slug, the address of its card (the home page's index links to it), unless
     // the page already has an element by that id (a category of the same name): never the same id twice
-    const card = ({ cocktail, id }) => {
+    const card = ({ cocktail, id, happy }) => {
       const article = inDrinkColour({ el: node({ tag: 'article', className: 'cc' }), cocktail });
       if (id) article.id = id;
       article.dataset.base = cocktail.baseSpirit;
       const alt = OC.t(cocktail.photo.alt);
       const meta = node({ tag: 'p', className: 'cc-meta' });
-      meta.append(node({ tag: 'span', className: 'tnum', text: volumeOf(cocktail) }),
-        node({ tag: 'b', className: 'price tnum', text: OC.euros(cocktail.price) }));
+      const price = node({ tag: 'b', className: 'price tnum', text: OC.euros(cocktail.price) });
+      meta.append(node({ tag: 'span', className: 'tnum', text: volumeOf(cocktail) }));
+      // the page's own menu: a slot for its tag, and its price marked (#68, H7, H8)
+      if (happy && cocktail.id) {
+        const category = cocktail.signature ? 'signature' : 'classic';
+        meta.append(OC.happySlot({ category, drink: cocktail.id }));
+        OC.happyPriceOf({ el: price, category, drink: cocktail.id, cents: cocktail.price });
+      }
+      meta.append(price);
       const body = node({ tag: 'div', className: 'cc-body' });
       body.append(node({ tag: 'h3', className: 'cc-name', text: cocktail.name }),
         node({ tag: 'p', className: 'cc-ing', text: OC.t(cocktail.ingredients) }), meta);
@@ -1449,12 +1531,16 @@ if (location.hash.length > 1) {
     };
     /* ---- the classic cocktails (#45): a row each, as the menu's rows are ("Negroni · 120 ml", its price on the right,
        its ingredients under it), each with its base spirit for the filter ---- */
-    const classicRow = cocktail => {
+    const classicRow = (cocktail, happy) => {
       const row = node({ tag: 'div', className: 'mrow' });
       row.dataset.base = cocktail.baseSpirit;
-      row.append(node({ tag: 'span', className: 'nm', text: `${cocktail.name} · ${volumeOf(cocktail)}` }), ' ',
-        node({ tag: 'span', className: 'pr tnum', text: OC.euros(cocktail.price) }), ' ',
-        node({ tag: 'span', className: 'sub', text: OC.t(cocktail.ingredients) }));
+      const nm = node({ tag: 'span', className: 'nm', text: `${cocktail.name} · ${volumeOf(cocktail)}` });
+      const pr = node({ tag: 'span', className: 'pr tnum', text: OC.euros(cocktail.price) });
+      if (happy && cocktail.id) {
+        nm.append(OC.happySlot({ category: 'classic', drink: cocktail.id }));
+        OC.happyPriceOf({ el: pr, category: 'classic', drink: cocktail.id, cents: cocktail.price });
+      }
+      row.append(nm, ' ', pr, ' ', node({ tag: 'span', className: 'sub', text: OC.t(cocktail.ingredients) }));
       return row;
     };
     /* ---- the filter's chips (#58): «Всички», in the HTML, then one made here for each base spirit the Admin keeps that
@@ -1483,7 +1569,7 @@ if (location.hash.length > 1) {
          showWithFilter({ cocktails, bases })   every cocktail of a menu, as GET /public/cocktails answers them, with the
                                                 filter's chips for the bases (none without), as the regular menu is;
                                                 true when there was a cocktail to draw */
-    const cocktailsIn = ({ section, classicsSection, idFor = OC.freeId }) => {
+    const cocktailsIn = ({ section, classicsSection, idFor = OC.freeId, happy = false }) => {
       const cardsBox = section.querySelector('[data-oc-grid]');
       const heading = section.querySelector('.sec-h h2');
       const classicsList = classicsSection && classicsSection.querySelector('[data-oc-classics]');
@@ -1498,11 +1584,13 @@ if (location.hash.length > 1) {
          its chip with it, unless the filter stays in it. Every card and row is made before any goes in, so one that can't
          be made leaves the page as it was */
       const show = ({ signatureCocktails, classicCocktails, filter }) => {
-        const cards = signatureCocktails.map(cocktail => card({ cocktail, id: idFor(cocktail.slug) }));
-        const rows = classicsList ? classicCocktails.map(classicRow) : [];
+        const cards = signatureCocktails.map(cocktail => card({ cocktail, id: idFor(cocktail.slug), happy }));
+        const rows = classicsList ? classicCocktails.map(cocktail => classicRow(cocktail, happy)) : [];
         // appended, never put in place of what is there: the grid holds nothing else of its own
         cardsBox.append(...cards);
         if (cards.length) heading.querySelector('[data-oc-sig-sum]').textContent = summary(signatureCocktails);
+        // the page's own menu: the two headings' tags, after the headings (never in them: a heading names its section) (#68)
+        if (happy && cards.length) heading.after(OC.happySlot({ category: 'signature' }));
         heading.querySelector('[data-oc-filter-words]').hidden = !filter;
         heading.hidden = !cards.length;
         // with only classic ones, the signature cocktails' part is left with nothing, as a pick would leave it
@@ -1512,6 +1600,7 @@ if (location.hash.length > 1) {
         if (rows.length) {
           classicsList.append(...rows);
           classicsSection.querySelector('h2').textContent = summary(classicCocktails);
+          if (happy) classicsSection.querySelector('h2').after(OC.happySlot({ category: 'classic' }));
           classicsSection.hidden = false;
           if (classicsChip) classicsChip.hidden = false;
         }
@@ -1537,13 +1626,18 @@ if (location.hash.length > 1) {
 
     const section = grid.closest('section');
     const classicsList = document.querySelector('[data-oc-classics]');
-    const own = cocktailsIn({ section, classicsSection: classicsList && classicsList.closest('section') });
-    OC.showMenuCocktails = own.show;
+    const classicsOf = classicsList && classicsList.closest('section');
+    const own = cocktailsIn({ section, classicsSection: classicsOf, happy: true });
+    // a Special night's picked cocktails are drawn in the same two sections, with no happy hour on them (H6)
+    OC.showMenuCocktails = cocktailsIn({ section, classicsSection: classicsOf }).show;
     // the base spirits the Admin keeps (#58), for the filter's chips: asked for beside the cocktails, not after them.
     // Without them (the read failed or took too long) there is no filter, and every cocktail shows
     const basesRead = OC.load('/public/base-spirits').catch(() => []);
     OC.baseSpirits = () => basesRead;
-    OC.fill(section, '/public/cocktails', all => OC.unlessNight(() => basesRead.then(bases => own.showWithFilter({ cocktails: all, bases }))));
+    OC.fill(section, '/public/cocktails', all => OC.happyWait().then(() => OC.unlessNight(() => basesRead.then(bases => {
+      own.showWithFilter({ cocktails: all, bases });
+      OC.happyApply();
+    }))));
   }
 
   /* ---- home: the story's count ---- */
@@ -1628,6 +1722,65 @@ if (location.hash.length > 1) {
   }
 }
 // [/#41 cocktails]
+
+// [#68 menu happy hour] the happy hour on the menu page: category and drink tags, and the live prices
+{
+  /* The menu's own drawing ([#40 categories], [#41 cocktails]) leaves slots: a hidden, empty tag beside each category's
+     heading and each drink's name (OC.happySlot), and marks each price (OC.happyPriceOf). OC.happyApply fills them from
+     OC.happyHour, in the step after the drawing, when the hours land, and every minute:
+       a category's tag   "−40%" (that category's percentage: its own override, else the main one); none at 0
+       a drink's tag      only where the drink's percentage differs from its category's: "−30%", or "no happy hour" /
+                          «без happy hour» at 0
+       a price            while tonight's window is on and the bar is open (OC.happyOn): the old price struck through and
+                          the new one beside it; "—" and 0 stay as they are
+     All of it only while the happy hour is on and an open night has a window (OC.happyShown). A Special night's page and
+     the regular menu under it have no slots (H6), so nothing is put there. What a screen reader hears: "−30% off in the
+     happy hour" (a tag), "Was …", "Now …" (a price). */
+  if (menuBody) {
+    const english = text => { const el = document.createElement('span'); el.lang = 'en'; el.textContent = text; return el; };
+    const hidden = (...parts) => { const el = OC.node({ tag: 'span', className: 'vh' }); el.append(...parts); return el; };
+    // what a tag says: 'none' for a drink left out, else a percentage
+    const tagParts = want => (want === 'none'
+      ? (OC.lang === 'bg' ? ['без ', english('happy hour')] : ['no happy hour'])
+      : [`−${want}%`, OC.lang === 'bg' ? hidden(' отстъпка в ', english('happy hour')) : hidden(' off in the happy hour')]);
+    const was = OC.t({ bg: 'Преди ', en: 'Was ' }), now = OC.t({ bg: 'Сега ', en: 'Now ' });
+
+    const apply = () => {
+      const shown = OC.happyShown(), live = shown && OC.happyOn();
+      menuBody.querySelectorAll('[data-oc-hh-slot]').forEach(el => {
+        const category = el.dataset.ocHhCat, drink = el.dataset.ocHhDrink || '';
+        const ofCategory = shown ? OC.happyPercent({ category }) : 0;
+        let want = '';
+        if (shown && !drink) want = ofCategory > 0 ? String(ofCategory) : '';
+        else if (shown) {
+          const own = OC.happyPercent({ category, drink });
+          want = own === ofCategory ? '' : own > 0 ? String(own) : 'none';
+        }
+        if (el.dataset.ocHh === want) return;   // as it was: nothing is touched
+        el.dataset.ocHh = want;
+        el.hidden = !want;
+        el.replaceChildren(...(want ? tagParts(want) : []));
+      });
+      menuBody.querySelectorAll('[data-oc-hh-price]').forEach(el => {
+        const cents = +el.dataset.ocCents;
+        const percent = live ? OC.happyPercent({ category: el.dataset.ocHhCat, drink: el.dataset.ocHhDrink }) : 0;
+        const cut = percent > 0 && cents > 0 ? OC.happyPrice(cents, percent) : cents;
+        const want = cut < cents ? String(cut) : '';
+        if (el.dataset.ocHh === want) return;
+        el.dataset.ocHh = want;
+        if (!want) { el.textContent = OC.euros(cents); return; }
+        const old = OC.node({ tag: 's', className: 'hh-was' }), fresh = OC.node({ tag: 'span', className: 'hh-now' });
+        old.append(hidden(was), OC.euros(cents));
+        fresh.append(hidden(now), OC.euros(cut));
+        el.replaceChildren(old, ' ', fresh);
+      });
+    };
+    OC.happyApply = apply;
+    addEventListener('oc:hours', apply);
+    if (OC.clock === 'live') setInterval(apply, 60 * 1000);
+  } else OC.happyApply = () => {};
+}
+// [/#68 menu happy hour]
 
 // [#49 special night] the Special night that's on, in place of the regular menu (the menu page only)
 // (#59 added the regular menu under the night's own, when the night shows it: made by [#59 regular menu]'s maker, with

@@ -239,7 +239,7 @@ test.describe('the Sections the Admin keeps', () => {
     await H.waitUntilFilled(page);
     const folds = section.locator('details');
     expect(await folds.evaluateAll(all => all.map(d => [d.id, d.open]))).toEqual([['soft', true], ['juices', false]]);
-    await expect(folds.locator('summary')).toHaveText([/^Безалкохолни\s*3\s*$/, /^Фрешове\s*250 ml · 1\s*$/]);
+    await expect(folds.locator('summary')).toHaveText([/^Безалкохолни\s*−50% отстъпка в happy hour\s*3\s*$/, /^Фрешове\s*−50% отстъпка в happy hour\s*250 ml · 1\s*$/]);   // with the seeded happy hour's tags (#68)
     await expect(section.getByRole('heading', { level: 3 })).toHaveCount(0);
     expect(await background(section)).toBe('rgba(0, 0, 0, 0)');
     expect(await topOf(section)).toBeLessThan(await topOf(sectionNamed({ page, name: T.bg.shots })));

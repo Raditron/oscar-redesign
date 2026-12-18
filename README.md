@@ -40,9 +40,17 @@ before 12:00 is after midnight, so 23:00–01:00 is one window, and it is on at 
 night, as the open-now line reads it). While tonight's window is on, the open-now lines say "Happy hour −40% · until
 01:00", and the week hatches each night with its own window. With the happy hour switched off, or with no window on any
 open night, the line, the hatch and the room the line held are gone (the line keeps its room only until the page's
-data has landed, so nothing moves while it loads). It is never shown on a special night's menu page, nor on the regular
-menu under it. The per-category and per-drink tags and the live prices on the menu are not built yet: the public menu
-reads carry no ids for the overrides to be matched with (see #68).
+data has landed, so nothing moves while it loads). On the menu page a small tag
+("−40%", ivory, no pill) sits under each category's heading (the Signature and Classic cocktails', each Category's, a
+Section's own heading when it holds one Category) and on an Accordion's summary, at all times while the happy hour is on,
+so guests can plan; none for a category left out (0). A drink has a tag only where its percentage differs from its
+category's ("−30%", or «без happy hour» / "no happy hour" for a drink left out). The percentage is the drink's own
+override, else its category's, else the main one (the same rule as the backend's). While tonight's window is on and the
+bar is open (Sofia time), each covered price shows the old price struck through and the new one beside it,
+`price × (100 − p) / 100` rounded half up to the cent; "—" and 0 stay; it switches at the window's start and end with
+no reload (the page re-reads the clock every minute). The tags and prices are drawn in the same step as the menu itself,
+which waits for the happy hour (3 seconds at most). None of it is on a special night's menu page, nor on the regular
+menu under it, which are drawn without it.
 
 ### The menu page during a special night
 

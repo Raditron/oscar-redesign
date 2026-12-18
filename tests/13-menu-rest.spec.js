@@ -126,7 +126,9 @@ for (const lang of ['bg', 'en']) {
       await expect(sp.getByText(L.spSaid, { exact: true })).toBeVisible();
       // the accordions, in order, each named by its category (and its serving and count)
       const summaries = await page.locator('#spirits details > summary').allTextContents();
-      expect(summaries.map(s => s.replace(/\s+/g, ' ').trim())).toEqual(DATA.menu.map(m => `${label(m.id)} ${m.vol ? vol(lang, m.vol) + ' · ' : ''}${m.items.length}`));
+      // (the seeded happy hour, 50% for all, is on: each summary carries its tag, #68; its words are tests/66-happy-hour-site.spec.js's)
+      const tag = lang === 'bg' ? /−50% отстъпка в happy hour /g : /−50% off in the happy hour /g;
+      expect(summaries.map(s => s.replace(/\s+/g, ' ').trim().replace(tag, ''))).toEqual(DATA.menu.map(m => `${label(m.id)} ${m.vol ? vol(lang, m.vol) + ' · ' : ''}${m.items.length}`));
       expect(await page.locator('#spirits details').evaluateAll(ds => ds.map(d => d.id))).toEqual(CATS);
       // every drink and price (closed ones included: they are in the page, just folded)
       expect(await priceRows(page, 'spirits')).toEqual(expectedSpirits());
@@ -212,7 +214,8 @@ for (const lang of ['bg', 'en']) {
       await H.openPage(page, P.path);
       const nx0 = page.getByRole('region', { name: L.nx0H });
       await expect(nx0.getByRole('heading', { level: 2 })).toHaveText(L.nx0H);
-      // it sits at the foot of the menu: after the accordions, before the footer
+      // it sits at the foot of the menu: after the accordions (drawn from the backend, so wait for them), before the footer
+      await H.waitUntilFilled(page);
       const order = await page.evaluate(() => {
         const y = el => el.getBoundingClientRect().top;
         return [y(document.getElementById('spirits')), y(document.getElementById('nx0')), y(document.querySelector('footer'))];

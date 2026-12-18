@@ -3,10 +3,8 @@
 // the days and times as the data has them, in both languages; the open-now line follows tonight's window, past midnight
 // too; the week hatches each night with its own window; off, or with no window on an open night, all of it is gone with
 // its room. Every test that changes the happy hour does so on a backend of its own (the privateBackend fixture).
-//
-// NOT here, and not built: the menu's tags and live prices (H7, H8). The public reads that draw the menu
-// (GET /public/cocktails, /public/categories) carry no id for a cocktail, a category or a menu item, and the happy hour's
-// overrides are keyed by those ids, so the page can't tell which drink an override is for. See the .fixme at the end.
+// The menu page's tags and live prices (H7, H8) are tested at the end: the percentage rule, the rounding, the tags,
+// the prices inside and outside the window, off, a Special night, and how they land.
 const { test, expect, closedBackendUrl } = require('./backend');
 const H = require('./helpers');
 
@@ -354,10 +352,223 @@ test('the open-now line follows the window as the clock passes it, with no reloa
   }
 });
 
-/* ---------- the menu: tags and live prices (H7, H8): blocked ---------- */
-// Blocked until the public reads carry the ids the overrides are keyed by: a cocktail's id (GET /public/cocktails), a
-// category's id and each menu item's id (GET /public/categories). The backend's PublicCocktailJson, PublicCategoryJson
-// and PublicMenuItemJson have none (only the admin's do), so the page can't tell which drink or category an override
-// is for. Acceptance (#68): Shots 0, one cocktail 60, main 40 → Shots no tag, the cocktail "−60%", the other categories
-// "−40%"; inside the window old and new prices to the cent, outside only the tags; nothing of it under a Special night.
-test.fixme('the menu shows each category\'s and drink\'s tag, and while the happy hour is on the old and new prices', async () => {});
+/* ---------- the menu: tags and live prices (H7, H8) ---------- */
+// The menu page, with the bar's happy hour as the owner might set it: 40% for all, Shots left out (0), Tarator at 60,
+// the Scotch whisky Jura 10 at 20, a Negroni (a classic cocktail) left out. Tags show at all times; the prices drop only
+// while tonight's window is on (the seeded window: every night 18:00–20:00; the bar is open from 18:00).
+const { plainNight, switchOn, NEGRONI } = require('./backend');
+
+const L = {
+  en: { path: '/en/mainmenu/index.html', off: p => `−${p}% off in the happy hour`, none: 'no happy hour', euros: c => `€${c / 100}`.replace(/(\.\d)$/, '$10') },
+  bg: { path: '/mainmenu/index.html', off: p => `−${p}% отстъпка в happy hour`, none: 'без happy hour', euros: c => `${String(c / 100).replace('.', ',').replace(/,(\d)$/, ',$10')} €` }
+};
+/** Any tag: "−40% off in the happy hour", "no happy hour". */
+const TAG = /^(−\d+% (off in the happy hour|отстъпка в happy hour)|no happy hour|без happy hour)$/;
+const tagsIn = scope => scope.getByText(TAG);
+const OUTSIDE = '2026-11-16T22:00', INSIDE = '2026-11-16T19:00';   // a Monday: the seeded bar opens 18:00, the window ends 20:00
+
+/** The happy hour above, on `backend`; resolves to the ids it names. */
+async function setUpTheMenu(backend) {
+  await backend.callAsAdmin({ method: 'POST', path: '/admin/cocktails', body: { ...NEGRONI, hidden: false } });
+  const cocktails = await backend.callAsAdmin({ path: '/admin/cocktails' });
+  const categories = await backend.callAsAdmin({ path: '/admin/categories' });
+  const cocktail = name => cocktails.find(c => c.name === name).id;
+  const category = slug => categories.find(c => c.slug === slug);
+  const jura = category('whisky').items.find(i => i.name.en === 'Jura 10').id;
+  await setHappyHour({ backend, change: h => {
+    h.discountPercent = 40;
+    h.categories = { [category('shots').id]: 0 };
+    h.drinks = { [cocktail('Tarator')]: 60, [jura]: 20, [cocktail('Negroni')]: 0 };
+  } });
+}
+const cardOf = (page, name) => page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+const rowOf = (scope, name) => scope.locator('.mrow').filter({ hasText: name });
+
+for (const lang of ['en', 'bg']) {
+  const T = L[lang];
+  test.describe(`menu ${lang.toUpperCase()}: the happy hour's tags and prices`, () => {
+    test('outside the window: tags where the percentage says, no price changed', async ({ page, privateBackend }) => {
+      await setUpTheMenu(privateBackend);
+      await H.openPage(page, T.path, { backend: privateBackend.url, now: OUTSIDE });
+      await H.waitUntilFilled(page);
+      // the signature cocktails' heading, then Tarator's own 60 (the others have their category's, no tag of their own)
+      await expect(tagsIn(page.locator('#cocktails'))).toHaveText([T.off(40), T.off(60)]);
+      // the classic ones: the heading's, and the Negroni's, which is left out
+      await expect(tagsIn(page.locator('#classics'))).toHaveText([T.off(40), T.none]);
+      // Shots are left out: no tag anywhere in them. Sets' one Category: its tag beside the Section's heading
+      await expect(tagsIn(page.locator('#shots'))).toHaveCount(0);
+      await expect(tagsIn(page.locator('#sets'))).toHaveText([T.off(40)]);
+      // Spirits: each fold's summary has its tag; Jura 10's own 20 is in its fold, after the Scotch whisky's summary tag
+      await expect(tagsIn(page.locator('#spirits'))).toHaveText([...Array(4).fill(T.off(40)), T.off(20), ...Array(6).fill(T.off(40))]);
+      // a tag never changes what a heading says
+      await expect(page.locator('#sets').getByRole('heading')).toHaveText(lang === 'en' ? 'Sets' : 'Сетове');
+      // no price is changed
+      await expect(page.getByRole('main').locator('s')).toHaveCount(0);
+      await expect(cardOf(page, 'Tarator')).toContainText(T.euros(1000));
+      await expect(rowOf(page.locator('#spirits'), 'Jura 10')).toContainText(T.euros(900));
+    });
+
+    test('inside the window: the old price struck through and the new one beside it, to the cent; 0, "—" and the left out stay', async ({ page, privateBackend }) => {
+      await setUpTheMenu(privateBackend);
+      await H.openPage(page, T.path, { backend: privateBackend.url, now: INSIDE });
+      await H.waitUntilFilled(page);
+      const was = c => (lang === 'en' ? `Was ${T.euros(c)}` : `Преди ${T.euros(c)}`);
+      const now = c => (lang === 'en' ? `Now ${T.euros(c)}` : `Сега ${T.euros(c)}`);
+      // Tarator 10 € at 60% → 4 €; another signature cocktail at the main 40%
+      await expect(cardOf(page, 'Tarator').locator('s')).toHaveText(was(1000));
+      await expect(cardOf(page, 'Tarator')).toContainText(`${was(1000)} ${now(400)}`);
+      // Jura 10, 9 € at 20% → 7,20 €; Loch Lomond, 7 € at the main 40% → 4,20 €; Espolòn, 3 € at 40% → 1,80 €
+      await expect(rowOf(page.locator('#spirits'), 'Jura 10')).toContainText(`${was(900)} ${now(720)}`);
+      await expect(rowOf(page.locator('#spirits'), 'Loch Lomond').first()).toContainText(`${was(700)} ${now(420)}`);
+      // left out: Shots (0), the Negroni (0): the price is as it was
+      await expect(page.locator('#shots').locator('s')).toHaveCount(0);
+      await expect(page.locator('#classics').locator('s')).toHaveCount(0);
+      await expect(page.locator('#shots .mrow').first()).toContainText(T.euros(300));
+      // an unconfirmed price stays a dash
+      const averna = rowOf(page.locator('#spirits'), 'Averna');
+      await expect(averna.locator('s')).toHaveCount(0);
+      await expect(averna).toContainText('—');
+      // the tags are there all the same
+      await expect(tagsIn(page.locator('#cocktails'))).toHaveText([T.off(40), T.off(60)]);
+      await H.expectNoSeriousA11yViolations(page);
+    });
+
+    test('the window\'s edges: on at 18:00 and 19:59, off at 17:59 and 20:00', async ({ page, privateBackend }) => {
+      await setUpTheMenu(privateBackend);
+      for (const [at, live] of [['2026-11-16T17:59', false], ['2026-11-16T18:00', true], ['2026-11-16T19:59', true], ['2026-11-16T20:00', false]]) {
+        await H.openPage(page, T.path, { backend: privateBackend.url, now: at });
+        await H.waitUntilFilled(page);
+        // (the bar opens at 18:00: at 17:59 it is closed, so no live price either)
+        if (live) await expect(page.getByRole('main').locator('s').first(), at).toBeAttached();
+        else await expect(page.getByRole('main').locator('s'), at).toHaveCount(0);
+      }
+    });
+  });
+}
+
+test.describe('the menu: when the happy hour doesn\'t apply', () => {
+  test('off, or no open night with a window: no tag and no live price, inside the window or out', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    await setHappyHour({ backend: privateBackend, change: h => { h.on = false; } });
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: INSIDE });
+    await H.waitUntilFilled(page);
+    await expect(tagsIn(page.getByRole('main'))).toHaveCount(0);
+    await expect(page.getByRole('main').locator('s')).toHaveCount(0);
+    await setHappyHour({ backend: privateBackend, change: h => { h.on = true; h.week = week({}); } });
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: INSIDE });
+    await H.waitUntilFilled(page);
+    await expect(tagsIn(page.getByRole('main'))).toHaveCount(0);
+    await expect(page.getByRole('main').locator('s')).toHaveCount(0);
+  });
+
+  test('on a night with a window only: the other nights show tags, and a price drops only in that night\'s window', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    await setHappyHour({ backend: privateBackend, change: h => { h.week = week({ friday: { from: '23:00', to: '01:00' } }); } });
+    // Monday 19:00: not Monday's window (there is none): the tags, the old prices
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: INSIDE });
+    await H.waitUntilFilled(page);
+    await expect(tagsIn(page.locator('#cocktails'))).toHaveText([L.en.off(40), L.en.off(60)]);
+    await expect(page.getByRole('main').locator('s')).toHaveCount(0);
+    // Saturday 00:30 is still Friday's night: Tarator drops
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: '2026-11-21T00:30' });
+    await H.waitUntilFilled(page);
+    await expect(cardOf(page, 'Tarator')).toContainText('Was €10 Now €4');
+  });
+
+  test('the Special night\'s page, and the regular menu under it: no tag and no price changed, inside the window too', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    const night = await privateBackend.addSpecialNight({ ...plainNight('Halloween'), showsRegularMenu: true });
+    await switchOn({ backend: privateBackend, night });
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: INSIDE });
+    await H.waitUntilFilled(page);
+    await expect(page.getByRole('heading', { name: 'Regular menu', exact: true })).toBeVisible();   // the regular menu is there, under the night's
+    await expect(page.getByRole('article').first()).toBeVisible();
+    await expect(tagsIn(page.getByRole('main'))).toHaveCount(0);
+    await expect(page.getByRole('main').locator('s')).toHaveCount(0);
+    await expect(page.getByRole('main').getByText(/−\d+%/).filter({ visible: true })).toHaveCount(0);
+  });
+});
+
+test.describe('the menu: how the tags and prices land', () => {
+  test('with the menu, in one step: the first frame that has a section already has its tag', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    await page.addInitScript(() => {
+      window.__sawSections = [];
+      new MutationObserver(() => {
+        const sets = document.getElementById('sets'), cocktails = document.getElementById('classics');
+        for (const [name, el] of [['sets', sets], ['classics', cocktails]]) {
+          if (el && !el.hidden && !window.__sawSections.some(s => s.name === name)) window.__sawSections.push({ name, tagged: /−\d+%|happy hour/.test(el.textContent.replace('Happy hour', '')) });
+        }
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    });
+    await H.openPage(page, L.en.path, { backend: privateBackend.url, now: OUTSIDE });
+    await H.waitUntilFilled(page);
+    const saw = await page.evaluate(() => window.__sawSections);
+    expect(saw.map(s => s.name).sort()).toEqual(['classics', 'sets']);
+    for (const s of saw) expect(s.tagged, `${s.name} was tagged as it first showed`).toBe(true);
+  });
+
+  test('the prices switch at the window\'s start and end with no reload, on the minute', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    // the live clock (no ?now), Sofia time 17:59:30 on a Monday (UTC+2 in November): the bar is closed, then opens, in the window
+    await page.clock.install({ time: new Date('2026-11-16T15:59:30Z') });
+    await H.openPage(page, L.en.path, { backend: privateBackend.url });
+    await H.waitUntilFilled(page);
+    const struck = page.getByRole('main').locator('s');
+    await expect(struck).toHaveCount(0);
+    await page.clock.runFor(60 * 1000);   // 18:00:30
+    await expect(struck.first()).toBeVisible();
+    await expect(cardOf(page, 'Tarator')).toContainText('Was €10 Now €4');
+    await page.clock.runFor(120 * 60 * 1000);   // 20:00:30
+    await expect(struck).toHaveCount(0);
+    await expect(cardOf(page, 'Tarator')).toContainText('€10');
+    await expect(cardOf(page, 'Tarator').locator('s')).toHaveCount(0);
+  });
+
+  test('phone width: tags and struck prices fit, and the axe scan passes', async ({ page, privateBackend }) => {
+    await setUpTheMenu(privateBackend);
+    await page.setViewportSize(H.VIEWPORTS.phone);
+    for (const T of [L.bg, L.en]) {
+      await H.openPage(page, T.path, { backend: privateBackend.url, now: INSIDE });
+      await H.waitUntilFilled(page);
+      await expect(page.getByRole('main').locator('s').first()).toBeAttached();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), T.path).toBeLessThanOrEqual(H.VIEWPORTS.phone.width);
+      for (const el of await tagsIn(page.getByRole('main')).all()) {
+        const box = await el.boundingBox();
+        if (box) expect(box.x + box.width, T.path).toBeLessThanOrEqual(H.VIEWPORTS.phone.width);
+      }
+      await H.expectNoSeriousA11yViolations(page);
+    }
+  });
+
+  test('without JavaScript the menu has no tag and no price changed', async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const pw = await ctx.newPage();
+    await H.openPage(pw, L.en.path);
+    await expect(tagsIn(pw.getByRole('main'))).toHaveCount(0);
+    await ctx.close();
+  });
+});
+
+/* ---------- the rule, and the rounding ---------- */
+test('the percentage rule is the backend\'s: a drink\'s, else its category\'s, else the main; 0 is an override', async ({ page }) => {
+  await H.openPage(page, L.en.path);
+  await H.waitUntilFilled(page);
+  const got = await page.evaluate(() => {
+    OC.happyHour = { on: true, week: [], main: 40, note: null, categories: { signature: 30, classic: 0, c1: 10 }, drinks: { d1: 60, d0: 0, dClassicOn: 25 } };
+    const p = OC.happyPercent;
+    return [
+      p({ category: 'signature', drink: 'x' }), p({ category: 'signature', drink: 'd1' }), p({ category: 'classic', drink: 'x' }),
+      p({ category: 'classic', drink: 'dClassicOn' }), p({ category: 'c1', drink: 'd0' }), p({ category: 'c1' }), p({ category: 'unknown', drink: 'unknown' }),
+      p({ category: 'toString', drink: 'constructor' })
+    ];
+  });
+  expect(got).toEqual([30, 60, 0, 25, 0, 10, 40, 40]);
+});
+
+test('a price is the old one × (100 − p) / 100, rounded half up to the cent', async ({ page }) => {
+  await H.openPage(page, L.en.path);
+  const got = await page.evaluate(() => [[1000, 60], [101, 50], [5, 50], [999, 33], [900, 20], [450, 100], [1, 99], [250, 10]].map(([c, p]) => OC.happyPrice(c, p)));
+  // 400; 50.5 → 51; 2.5 → 3; 669.33 → 669; 720; 0 (at 100%); 0.01 → 0; 225
+  expect(got).toEqual([400, 51, 3, 669, 720, 0, 0, 225]);
+});

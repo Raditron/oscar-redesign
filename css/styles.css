@@ -830,6 +830,21 @@ body{margin:0;background:#000}
 .v2-hh-lg .v2-hh-txt{font-size:15px}
 /* [/#24 happy hour] */
 
+/* [#68 menu happy hour] the tags and live prices the menu page shows while the happy hour is on (js/main.js, [#68 menu
+   happy hour]). A tag is small type in ivory: no pill, no box, no glow, no gold. A category's sits right under its
+   heading (never inside it: a heading names its section), a drink's beside its name; an Accordion's on its summary.
+   A tag with nothing to say is hidden and keeps no room. A live price: the old one struck through and quiet, the new one
+   beside it as the price is set everywhere else */
+.hh-tag{font:600 var(--fs-sm)/1.2 var(--font-label);letter-spacing:.02em;color:var(--ivory-2);white-space:nowrap;text-shadow:none}
+.hh-tag[hidden]{display:none}
+.sec-h>.hh-tag,.mcat-name>.hh-tag{font-size:var(--fs-body);color:var(--ivory)}
+.mrow .nm .hh-tag,.cc-meta .hh-tag{font-weight:500;font-size:var(--fs-sm);color:var(--ivory-2)}
+/* the Accordion's summary: its name and its tag are one column of the summary's grid */
+.mcat-name{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s-3);min-width:0}
+.hh-was{color:var(--ivory-3);font-weight:400;text-decoration:line-through;white-space:nowrap;margin-right:.35em}
+.hh-now{white-space:nowrap}
+/* [/#68 menu happy hour] */
+
 /* [#39 venue] the venue settings from the backend: hours, happy hour, contacts */
 /* A part of the page shown from them is a box, [data-oc-venue] (js/main.js, [#39 venue]). Each spot in it that shows a
    value ([data-oc-spot]: a link, a line, a row) keeps its place, empty, until the box is filled, so nothing moves when
