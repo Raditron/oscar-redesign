@@ -69,32 +69,36 @@ const HALLOWEEN_BEFORE_60 = {
   banner: { file: 'banner.webp', width: 1920, height: 640, alt: { bg: 'Тикви на бара', en: 'Pumpkins on the bar' } },
 };
 
-/** The Categories as guests got them before #60, written out by hand: the same after it. */
+/** The Categories as guests got them before #60, written out by hand: the same after it, but for the ids #65 added. */
 const SHOTS_FOR_GUESTS = {
+  id: 'the-shots',
   slug: 'shots',
   name: { bg: 'Шотове', en: 'Shots' },
   servingSize: { bg: '25 ml', en: '25 ml' },
-  items: [{ name: { bg: 'B-52', en: 'B-52' }, note: null, price: 300 }],
+  items: [{ id: 'b52', name: { bg: 'B-52', en: 'B-52' }, note: null, price: 300 }],
 };
 const SETS_FOR_GUESTS = {
+  id: 'the-sets',
   slug: 'sets',
   name: { bg: 'Сетове', en: 'Sets' },
   servingSize: null,
-  items: [{ name: { bg: 'Booster Dose', en: 'Booster Dose' }, note: null, price: 1800 }],
+  items: [{ id: 'booster', name: { bg: 'Booster Dose', en: 'Booster Dose' }, note: null, price: 1800 }],
 };
 const GIN_FOR_GUESTS = {
+  id: 'the-gin',
   slug: 'gin',
   name: { bg: 'Джин', en: 'Gin' },
   servingSize: { bg: '50 ml', en: '50 ml' },
-  items: [{ name: { bg: 'Tanqueray', en: 'Tanqueray' }, note: null, price: 800 }],
+  items: [{ id: 'tanqueray', name: { bg: 'Tanqueray', en: 'Tanqueray' }, note: null, price: 800 }],
 };
 const WHISKY_FOR_GUESTS = {
+  id: 'the-whisky',
   slug: 'whisky',
   name: { bg: 'Шотландско уиски', en: 'Scotch whisky' },
   servingSize: { bg: '50 ml', en: '50 ml' },
   items: [
-    { name: { bg: 'Jura 10', en: 'Jura 10' }, note: null, price: 900 },
-    { name: { bg: 'Averna', en: 'Averna' }, note: null, price: null },
+    { id: 'jura', name: { bg: 'Jura 10', en: 'Jura 10' }, note: null, price: 900 },
+    { id: 'averna', name: { bg: 'Averna', en: 'Averna' }, note: null, price: null },
   ],
 };
 

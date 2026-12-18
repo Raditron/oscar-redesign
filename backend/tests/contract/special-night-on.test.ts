@@ -65,7 +65,7 @@ describe('GET /public/special-night', () => {
       banner: halloween.banner,
       menu: {
         ownGroups: [
-          { id: halloween.menu.ownGroups[0]!.id, name: { bg: 'Potions', en: 'Potions' }, servingSize: { bg: '50 ml', en: '50 ml' }, items: [{ name: { bg: 'Witch’s brew', en: 'Witch’s brew' }, note: null, price: 800 }] },
+          { id: halloween.menu.ownGroups[0]!.id, name: { bg: 'Potions', en: 'Potions' }, servingSize: { bg: '50 ml', en: '50 ml' }, items: [{ id: halloween.menu.ownGroups[0]!.items[0]!.id, name: { bg: 'Witch’s brew', en: 'Witch’s brew' }, note: null, price: 800 }] },
         ],
         signatureCocktails: [{ ...publicCocktails.find((c: { slug: string }) => c.slug === 'tarator'), price: 800 }],
         classicCocktails: [publicCocktails.find((c: { slug: string }) => c.slug === 'negroni')],

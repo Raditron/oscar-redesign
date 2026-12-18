@@ -10,6 +10,8 @@ import { photoJson, type PhotoJson } from '../photos/photo-json.ts';
  * the admin's.
  */
 export interface PublicCocktailJson {
+  /** Which Cocktail it is: what a happy hour's Discount override names it by (#65). */
+  readonly id: string;
   readonly slug: string;
   readonly name: string;
   /** A Signature cocktail (a photo card, and the one kind the carousel shows), or a Classic (a row of the classics list). */
@@ -33,13 +35,13 @@ export interface PublicCocktailJson {
 
 /** A Cocktail as the admin panel gets it: with its id, whether it is hidden, and its position. */
 export interface AdminCocktailJson extends PublicCocktailJson {
-  readonly id: string;
   readonly hidden: boolean;
   readonly position: number;
 }
 
 export function publicCocktailJson(cocktail: Cocktail): PublicCocktailJson {
   return {
+    id: cocktail.id,
     slug: cocktail.slug.toString(),
     name: cocktail.name,
     signature: cocktail.signature,
@@ -56,5 +58,5 @@ export function publicCocktailJson(cocktail: Cocktail): PublicCocktailJson {
 }
 
 export function adminCocktailJson(cocktail: Cocktail): AdminCocktailJson {
-  return { id: cocktail.id, ...publicCocktailJson(cocktail), hidden: cocktail.hidden, position: cocktail.position.value };
+  return { ...publicCocktailJson(cocktail), hidden: cocktail.hidden, position: cocktail.position.value };
 }

@@ -28,8 +28,9 @@ const NEGRONI_BEFORE_58 = {
   photo: null,
 };
 
-/** The Negroni as guests got it before #58, written out by hand: the same after it. */
+/** The Negroni as guests got it before #58, written out by hand: the same after it, but for the id #65 added. */
 const NEGRONI_FOR_GUESTS = {
+  id: 'the-negroni',
   slug: 'negroni',
   name: 'Negroni',
   signature: false,
@@ -70,7 +71,7 @@ describe('a backend started on a database from before #58', () => {
     const response = await api.get('/public/cocktails');
 
     expectStatus(response, 200);
-    expect(response.body).toEqual([NEGRONI_FOR_GUESTS, { ...NEGRONI_FOR_GUESTS, slug: 'daiquiri', baseSpirit: 'rum' }]);
+    expect(response.body).toEqual([NEGRONI_FOR_GUESTS, { ...NEGRONI_FOR_GUESTS, id: 'the-daiquiri', slug: 'daiquiri', baseSpirit: 'rum' }]);
   });
 
   it('serves a stored Cocktail on a base spirit the list doesn\'t have, too: a Cocktail\'s base is never checked as it is read', async () => {

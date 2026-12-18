@@ -9,6 +9,8 @@ import { publicSectionJson, type PublicSectionJson } from '../sections/section-j
 
 /** A Category as guests get it from GET /public/categories: its visible items only, in order. */
 export interface PublicCategoryJson {
+  /** Which Category it is: what a happy hour's Discount override names it by (#65). */
+  readonly id: string;
   readonly slug: string;
   readonly name: PlainLocalizedText;
   readonly servingSize: PlainLocalizedText | null;
@@ -28,6 +30,7 @@ export interface AdminCategoryJson extends Omit<PublicCategoryJson, 'items'> {
 
 export function publicCategoryJson(category: Category): PublicCategoryJson {
   return {
+    id: category.id,
     slug: category.slug.toString(),
     name: category.name.toPlain(),
     servingSize: category.servingSize?.toPlain() ?? null,
