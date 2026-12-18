@@ -443,7 +443,7 @@ test.describe('switching nights on and off in the admin panel', () => {
     await switchOn({ backend: privateBackend, night: halloween });
     await openNights({ page, backend: privateBackend });
 
-    for (const tab of ['Събития', 'Заведение', 'Категории', 'Коктейли', 'Специални вечери']) {
+    for (const tab of ['Събития', 'Заведение', 'Happy hour', 'Категории', 'Коктейли', 'Специални вечери']) {
       await page.getByRole('navigation', { name: 'Раздели' }).getByRole('link', { name: tab }).click();
       await expect(strip(page), tab).toBeVisible();
       await expect(strip(page), tab).toContainText('„Хелоуин“ е включена');

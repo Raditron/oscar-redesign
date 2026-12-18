@@ -11,7 +11,7 @@
    for the password again over what is on screen, and the call that was refused goes through once signed in, so nothing
    typed is lost.
 
-   The panel is a set of sections (Events, Venue, Categories, Cocktails, Special nights), one on screen at a time,
+   The panel is a set of sections (Events, Venue, Happy hour, Categories, Cocktails, Special nights), one on screen at a time,
    chosen in the nav. Cocktails keeps the base spirits too (#58), at its top: they are its cocktails' bases.
    Categories keeps the menu's Sections (#62) the same way: the parts of the menu its categories are in.
    Each section's code sits in its own slot near the end of this file, inside its own block { … }, and uses these
@@ -888,12 +888,11 @@
 
   /* ---------- the later sections: each edits only between its own markers, inside its own block ---------- */
 
-  // [#39 venue] the Venue section: opening hours, happy hour, contacts
+  // [#39 venue] the Venue section: opening hours and contacts (the happy hour has a section of its own since #67)
   {
     // (#48 added aria-busy on the form while it loads, so a test, or a screen reader, knows when the section is ready)
     /* One form for the bar's venue settings, as GET /admin/venue-settings gives them and PUT replaces them whole:
-       weeklySchedule { monday: { opensAt, closesAt } or null when closed, … }, happyHour { from, to, discountPercent },
-       contacts { reservationPhone, generalEmail, eventsEmail, eventsPhone, address { bg, en }, mapsUrl,
+       weeklySchedule { monday: { opensAt, closesAt } or null when closed, … }, contacts { reservationPhone, generalEmail, eventsEmail, eventsPhone, address { bg, en }, mapsUrl,
        instagramHandle, facebookUrl }. Each field is named by its path in that body, the way the backend names a field
        it refuses, so a refusal lands next to its field. */
     const form = $('#venue-form');
@@ -947,7 +946,7 @@
     }
 
     // What to say next to each field, by its name (the backend's). A day's own name is for a day that opens and
-    // closes at the same time; the happy hour's own, for one that starts before noon or doesn't start before it ends
+    // closes at the same time
     const FIELDS = {};
     const explainField = ({ name, text, input = field(name) }) => { FIELDS[name] = { input, message: text }; };
     DAYS.forEach(([key]) => {
@@ -955,20 +954,11 @@
       explainField({ name: `weeklySchedule.${key}.closesAt`, text: 'Напиши часа, в който затваря, например 03:00.' });
       explainField({ name: `weeklySchedule.${key}`, text: 'Отваря и затваря в един и същи час. Ако денят е почивен, отбележи „Затворено“.', input: field(`weeklySchedule.${key}.opensAt`) });
     });
-    explainField({ name: 'happyHour.from', text: 'Напиши кога започва, например 18:00.' });
-    explainField({ name: 'happyHour.to', text: 'Напиши кога свършва, например 20:00.' });
-    explainField({ name: 'happyHour', text: 'Happy hour започва в 12:00 или по-късно и свършва по-късно същата вечер, преди полунощ.', input: field('happyHour.from') });
-    explainField({ name: 'happyHour.discountPercent', text: 'Напиши отстъпката като цяло число от 1 до 100.' });
     explainField({ name: 'contacts.address', text: 'Напиши адреса на двата езика.', input: field('contacts.address.bg') });
     CONTACT_PATHS.forEach(path => explainField({ name: `contacts.${path}`, text: CONTACTS[path] }));
 
     const valueOf = name => field(name).value.trim();
     const isClosed = key => field(`weeklySchedule.${key}.closed`).checked;
-    // the discount as a whole number from 1 to 100, or undefined for anything else
-    const percent = () => {
-      const typed = valueOf('happyHour.discountPercent');
-      return /^\d{1,3}$/.test(typed) && +typed >= 1 && +typed <= 100 ? +typed : undefined;
-    };
 
     /** Put the venue settings in the form; null empties it (none saved yet, or signing out). */
     function showVenue(venue) {
@@ -981,9 +971,6 @@
         showClosed(key);
       });
       if (!venue) return;
-      field('happyHour.from').value = venue.happyHour.from;
-      field('happyHour.to').value = venue.happyHour.to;
-      field('happyHour.discountPercent').value = String(venue.happyHour.discountPercent);
       // 'address.bg' → venue.contacts.address.bg
       CONTACT_PATHS.forEach(path => { field(`contacts.${path}`).value = path.split('.').reduce((o, k) => o[k], venue.contacts); });
     }
@@ -1002,7 +989,6 @@
       const notAnAddress = name => !isAddress(valueOf(name)) && name;
       return [
         ...DAYS.flatMap(([key]) => (isClosed(key) ? [] : [empty(`weeklySchedule.${key}.opensAt`), empty(`weeklySchedule.${key}.closesAt`)])),
-        empty('happyHour.from'), empty('happyHour.to'), percent() === undefined && 'happyHour.discountPercent',
         ...CONTACT_PATHS.map(path => (path.startsWith('address.') ? notAnAddress : empty)(`contacts.${path}`))
       ].filter(Boolean);
     }
@@ -1017,7 +1003,6 @@
       });
       return {
         weeklySchedule: Object.fromEntries(DAYS.map(([key]) => [key, isClosed(key) ? null : times(key)])),
-        happyHour: { from: valueOf('happyHour.from'), to: valueOf('happyHour.to'), discountPercent: percent() },
         contacts
       };
     }
@@ -1073,6 +1058,411 @@
     registerSection({ id: 'venue', load: loadVenue, clear: clearVenue });
   }
   // [/#39 venue]
+
+  // [#67 happy hour] the Happy hour section: the switch, each weekday's window, the main percentage, the note, and a
+  // percentage per category and per drink
+  {
+    /* One form for GET /admin/happy-hour and PUT /admin/happy-hour, which replaces it whole:
+         { on, week: { monday: { from, to } or null for a night with none, … all seven },
+           discountPercent: 1–100, note: { bg, en } or null,
+           categories: { signature | classic | <a Category's id>: 0–100 }, drinks: { <a Cocktail's or an item's id>: 0–100 } }
+       Each field is named by its path in that body, the way the backend names a field it refuses (week.friday.from,
+       discountPercent, note.bg, categories.<id>, drinks.<id>), so a refusal lands next to its field. A percentage left
+       empty is no key: it follows the level above (a drink its category, a category the main one); 0 leaves it out.
+       The groups of drinks are drawn from the bar's menu as last loaded: GET /admin/sections, /admin/categories and
+       /admin/cocktails (every cocktail, hidden ones too, which keep their percentage). All of it is fetched when the
+       admin comes to this section (as they sign in, if the address names it), and the menu again each time they come
+       back, so a drink added meanwhile is there; what was typed stays. Nothing is fetched for a section that is never
+       opened. The soft warnings by a night
+       whose window falls where the bar is closed come from GET /admin/venue-settings: they never stop a save. */
+    const form = $('#happy-hour-form');
+    const said = $('#happy-hour-said');
+    const formErr = $('#happy-hour-form-err');
+    const onBox = $('#hh-on');
+    const mainBox = $('#hh-main');
+    const noteBox = { 'note.bg': $('#hh-note-bg'), 'note.en': $('#hh-note-en') };
+    const groupsBox = $('#hh-groups');
+    const DAYS = [['monday', 'Понеделник'], ['tuesday', 'Вторник'], ['wednesday', 'Сряда'], ['thursday', 'Четвъртък'],
+      ['friday', 'Петък'], ['saturday', 'Събота'], ['sunday', 'Неделя']];
+
+    const MAIN_SAYS = 'Напиши отстъпката като цяло число от 1 до 100.';
+    const OVERRIDE_SAYS = 'Напиши цяло число от 0 до 100 или остави празно. 0 = не участва.';
+    const WINDOW_SAYS = 'Началото трябва да е преди края. Час преди 12:00 е след полунощ: 18:00–20:00 и 23:00–01:00 са наред, 10:00–12:00 не е.';
+    const SAVED = 'Промените са запазени. Сайтът ги показва от следващото отваряне на страница.';
+
+    /* ---- the week ---- */
+    const dayBoxes = {};   // a weekday's key → { has, from, to, warn }
+
+    /** A weekday's row: its name, «Има happy hour», its two times (set aside while it has none), and a soft warning. */
+    function dayRow({ key, name }) {
+      const timeField = ({ part, label }) => {
+        const input = el('input');
+        Object.assign(input, { type: 'time', id: `hh-${key}-${part}`, name: `week.${key}.${part}` });
+        input.setAttribute('aria-describedby', `${input.id}-err`);
+        const caption = el('label', '', label);
+        caption.htmlFor = input.id;
+        return { input, field: el('div', 'ad-field', caption, input, Object.assign(el('p', 'ad-err'), { id: `${input.id}-err` })) };
+      };
+      const from = timeField({ part: 'from', label: 'От' });
+      const to = timeField({ part: 'to', label: 'До' });
+      const has = Object.assign(el('input'), { type: 'checkbox', id: `hh-${key}-has`, name: `week.${key}` });
+      const warn = Object.assign(el('p', 'ad-hint ad-hh-warn'), { id: `hh-${key}-warn` });
+      dayBoxes[key] = { has, from: from.input, to: to.input, warn };
+      has.addEventListener('change', () => { showHas(key); showWarning(key); });
+      [from.input, to.input].forEach(input => input.addEventListener('input', () => showWarning(key)));
+      const row = el('div', 'ad-day ad-hh-day',
+        Object.assign(el('span', 'ad-day-name', name), { id: `hh-day-${key}` }),
+        el('label', 'ad-check', has, ' Има happy hour'),
+        from.field, to.field, warn);
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-labelledby', `hh-day-${key}`);
+      row.setAttribute('aria-describedby', warn.id);
+      return row;
+    }
+    $('#hh-week').append(...DAYS.map(([key, name]) => dayRow({ key, name })));
+
+    // a night with no happy hour keeps its times as they were, out of use, so ticking it again brings them back
+    function showHas(key) {
+      const { has, from, to } = dayBoxes[key];
+      [from, to].forEach(input => { input.disabled = !has.checked; });
+    }
+
+    /* ---- the soft warning (#65 H3): a window where the bar is closed, or past its hours, is the Admin's to choose ---- */
+    let venueHours = null;   // the bar's weeklySchedule as last loaded, or null when it didn't load: no warnings then
+    // a time of a night on one scale: 12:00 and later is that evening, before 12:00 is after midnight (the next day)
+    const onTheNight = time => {
+      const [h, m] = time.split(':').map(Number);
+      const minutes = h * 60 + m;
+      return minutes < 12 * 60 ? minutes + 24 * 60 : minutes;
+    };
+    function warningFor(key) {
+      const { has, from, to } = dayBoxes[key];
+      if (!venueHours || !has.checked || !from.value || !to.value) return '';
+      const hours = venueHours[key];
+      const name = DAYS.find(([k]) => k === key)[1].toLowerCase();
+      if (!hours) return `Внимание: ${key === 'tuesday' ? 'във' : 'в'} ${name} заведението е затворено, затова сайтът няма да покаже този happy hour. Можеш да го запазиш все пак.`;
+      const [start, end] = [onTheNight(from.value), onTheNight(to.value)];
+      const [opens, closes] = [onTheNight(hours.opensAt), onTheNight(hours.closesAt)];
+      const open = `${hours.opensAt}–${hours.closesAt}`;
+      if (end <= opens || start >= closes) return `Внимание: happy hour е изцяло извън работното време (${open}), затова сайтът няма да го покаже. Можеш да го запазиш все пак.`;
+      if (start < opens || end > closes) return `Внимание: заведението работи ${open}. Сайтът ще покаже само частта от happy hour вътре в работното време.`;
+      return '';
+    }
+    function showWarning(key) { dayBoxes[key].warn.textContent = warningFor(key); }
+    const showWarnings = () => DAYS.forEach(([key]) => showWarning(key));
+
+    /* ---- percentages ---- */
+    // what is typed in a percentage box as a whole number from 0 to 100, or undefined (empty, or not one)
+    const wholePercent = text => (/^\d{1,3}$/.test(text.trim()) && +text.trim() <= 100 ? +text.trim() : undefined);
+    const isFilled = text => text.trim() !== '';
+    const mainPercent = () => { const n = wholePercent(mainBox.value); return n >= 1 ? n : undefined; };
+    // what a box that follows the level above says in its place: «50 — като горе»
+    const inherits = percent => (percent === undefined ? 'като горе' : `${percent === 0 ? 'не участва' : percent} — като горе`);
+
+    /* ---- the groups of drinks ---- */
+    const categoryText = new Map();   // a category key → what is typed in its box; kept while the groups are drawn again
+    const drinkText = new Map();      // a drink's id → the same
+    const openGroups = new Set();     // the keys of the groups folded open
+    let menu = null;                  // the groups, as last loaded: [{ key, name, section, drinks: [{ id, name, hidden }] }]
+    let ready = false;                // whether the form holds what the bar keeps (it is out of sight until then)
+    let loading = false;
+    let drawn = [];                   // each group as drawn: { key, box, input, meta, drinks: [{ id, input }] }
+
+    const nameIn = text => (text && typeof text === 'object' ? text.bg : text) || '';
+    const drinksWord = n => `${n} ${n === 1 ? 'напитка' : 'напитки'}`;
+
+    /** The groups in the menu's order from what the backend lists: the two cocktail groups, then each Section's categories. */
+    function menuFrom({ sections, categories, cocktails }) {
+      const cocktailGroup = (key, name, signature) => ({
+        key, name, section: null,
+        drinks: cocktails.filter(c => Boolean(c.signature) === signature).map(c => ({ id: c.id, name: nameIn(c.name), hidden: Boolean(c.hidden) }))
+      });
+      const categoryGroup = (c, section) => ({
+        key: c.id, name: nameIn(c.name), section,
+        drinks: (c.items || []).map(i => ({ id: i.id, name: nameIn(i.name), hidden: Boolean(i.hidden) }))
+      });
+      const known = new Set(sections.map(s => s.id));
+      return [
+        cocktailGroup('signature', 'Авторски коктейли', true),
+        cocktailGroup('classic', 'Класически коктейли', false),
+        ...sections.flatMap(s => categories.filter(c => c.section === s.id).map(c => categoryGroup(c, nameIn(s.name)))),
+        // a category whose Section is gone is off the menu, but keeps its percentages
+        ...categories.filter(c => !known.has(c.section)).map(c => categoryGroup(c, 'Без раздел'))
+      ];
+    }
+
+    /** One percentage box: a number or nothing, its error line under it, its words (`labelled`) read before the «%». */
+    function percentField({ id, labelledBy, text, onInput }) {
+      const input = el('input');
+      Object.assign(input, { id, value: text, autocomplete: 'off', inputMode: 'numeric' });
+      const unit = Object.assign(el('span', 'ad-hh-unit', '%'), { id: `${id}-unit` });
+      unit.setAttribute('aria-hidden', 'true');
+      input.setAttribute('aria-labelledby', `${labelledBy} ${unit.id}`);
+      input.setAttribute('aria-describedby', `${id}-err`);
+      input.addEventListener('input', () => onInput(input.value));
+      return { input, field: el('div', 'ad-field ad-hh-pct', input, unit, Object.assign(el('p', 'ad-err'), { id: `${id}-err` })) };
+    }
+
+    // what a group says under its name: how many drinks, and how many of them have a percentage of their own
+    function showMeta(group) {
+      const own = group.drinks.filter(d => isFilled(drinkText.get(d.id) || '')).length;
+      group.meta.textContent = `${drinksWord(group.drinks.length)}${own ? ` · ${own} със своя отстъпка` : ''}`;
+    }
+
+    function groupBox(group) {
+      const id = `hh-c-${group.key}`;
+      const panel = Object.assign(el('div', 'ad-hh-drinks'), { id: `hh-panel-${group.key}`, hidden: !openGroups.has(group.key) });
+      const name = Object.assign(el('span', 'ad-hh-name', group.name), { id: `${id}-name` });
+      const meta = el('span', 'ad-hh-meta');
+      const toggle = el('button', 'ad-hh-toggle', name, meta);
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', String(!panel.hidden));
+      toggle.setAttribute('aria-controls', panel.id);
+      toggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
+        openGroups[panel.hidden ? 'delete' : 'add'](group.key);
+      });
+      const own = percentField({
+        id, labelledBy: name.id, text: categoryText.get(group.key) || '',
+        onInput: text => { categoryText.set(group.key, text); showPlaceholders(); }
+      });
+      const drinks = group.drinks.map(drink => {
+        const dId = `hh-d-${drink.id}`;
+        const label = Object.assign(el('label', '', drink.hidden ? `${drink.name} ` : drink.name), { id: `${dId}-name`, htmlFor: dId });
+        if (drink.hidden) label.append(el('span', 'ad-hh-off', '(скрита)'));
+        const field = percentField({
+          id: dId, labelledBy: label.id, text: drinkText.get(drink.id) || '',
+          onInput: text => { drinkText.set(drink.id, text); showMeta(entry); showPlaceholders(); }
+        });
+        panel.append(el('div', 'ad-hh-drink', label, field.field));
+        return { id: drink.id, input: field.input };
+      });
+      if (!drinks.length) panel.append(el('p', 'ad-hint', 'В тази група още няма напитки.'));
+      const entry = { key: group.key, name: group.name, drinks: group.drinks, input: own.input, meta, drinkBoxes: drinks };
+      showMeta(entry);
+      const box = el('div', 'ad-hh-group', el('div', 'ad-hh-row', toggle, own.field), panel);
+      return { entry, box };
+    }
+
+    // each box says what it follows: a category the main percentage, a drink its category's own, else the main one
+    function showPlaceholders() {
+      const main = mainPercent();
+      drawn.forEach(group => {
+        const own = wholePercent(group.input.value);
+        group.input.placeholder = inherits(main);
+        group.drinkBoxes.forEach(drink => { drink.input.placeholder = inherits(own === undefined ? main : own); });
+      });
+    }
+
+    function drawGroups() {
+      drawn = [];
+      let section = null;
+      const parts = [];
+      (menu || []).forEach(group => {
+        if (group.section !== null && group.section !== section) {
+          parts.push(el('h2', 'ad-h4 ad-hh-section', group.section));
+        }
+        section = group.section;
+        const { entry, box } = groupBox(group);
+        drawn.push(entry);
+        parts.push(box);
+      });
+      groupsBox.replaceChildren(...parts);
+      showPlaceholders();
+    }
+    mainBox.addEventListener('input', showPlaceholders);
+
+    /* ---- the form ---- */
+    /** Put the happy hour in the form; null empties it (signing out). */
+    function showHappyHour(hh) {
+      form.reset();
+      onBox.checked = Boolean(hh) && hh.on;
+      DAYS.forEach(([key]) => {
+        const window = hh && hh.week[key];
+        const box = dayBoxes[key];
+        box.has.checked = Boolean(window);
+        box.from.value = window ? window.from : '';
+        box.to.value = window ? window.to : '';
+        showHas(key);
+      });
+      mainBox.value = hh ? String(hh.discountPercent) : '';
+      noteBox['note.bg'].value = hh && hh.note ? hh.note.bg : '';
+      noteBox['note.en'].value = hh && hh.note ? hh.note.en : '';
+      categoryText.clear();
+      drinkText.clear();
+      if (hh) {
+        Object.entries(hh.categories).forEach(([key, percent]) => categoryText.set(key, String(percent)));
+        Object.entries(hh.drinks).forEach(([key, percent]) => drinkText.set(key, String(percent)));
+      }
+      drawGroups();
+      showWarnings();
+    }
+
+    /** What the backend is sent, from what is typed (only once fieldsToFix() has found nothing wrong). */
+    function bodyFromForm() {
+      const typed = name => noteBox[name].value.trim();
+      const overrides = pairs => Object.fromEntries(pairs.filter(([, text]) => isFilled(text)).map(([key, text]) => [key, wholePercent(text)]));
+      return {
+        on: onBox.checked,
+        week: Object.fromEntries(DAYS.map(([key]) => {
+          const { has, from, to } = dayBoxes[key];
+          return [key, has.checked ? { from: from.value, to: to.value } : null];
+        })),
+        discountPercent: mainPercent(),
+        note: typed('note.bg') === '' && typed('note.en') === '' ? null : { bg: typed('note.bg'), en: typed('note.en') },
+        categories: overrides(drawn.map(g => [g.key, g.input.value])),
+        drinks: overrides(drawn.flatMap(g => g.drinkBoxes.map(d => [d.id, d.input.value])))
+      };
+    }
+
+    /** What to say next to each field, by its name (the backend's), for showFieldErrors; built as the groups are drawn. */
+    function explainFields() {
+      const fields = {
+        on: { input: onBox, message: 'Избери дали happy hour е включен.' },
+        discountPercent: { input: mainBox, message: MAIN_SAYS },
+        ...bilingualFields({
+          inputs: noteBox, name: 'note',
+          say: 'Напиши бележката на двата езика, до 200 знака на всеки, или я изтрий и от двата.',
+          sayEach: lang => `Напиши бележката ${lang}, до 200 знака, или я изтрий и от двата езика.`
+        })
+      };
+      // the backend refuses a note too long on `note` itself: the box with too much in it is the one to look at
+      if (noteBox['note.en'].value.trim().length > 200 && noteBox['note.bg'].value.trim().length <= 200) fields.note.input = noteBox['note.en'];
+      DAYS.forEach(([key]) => {
+        const { from, to } = dayBoxes[key];
+        fields[`week.${key}.from`] = { input: from, message: 'Напиши кога започва, например 18:00.' };
+        fields[`week.${key}.to`] = { input: to, message: 'Напиши кога свършва, например 20:00, или 01:00 за един през нощта.' };
+        fields[`week.${key}`] = { input: from, message: WINDOW_SAYS };
+      });
+      drawn.forEach(group => {
+        fields[`categories.${group.key}`] = { input: group.input, message: OVERRIDE_SAYS };
+        group.drinkBoxes.forEach(drink => { fields[`drinks.${drink.id}`] = { input: drink.input, message: OVERRIDE_SAYS }; });
+      });
+      return fields;
+    }
+
+    /** What is wrong without asking the backend, by the backend's names, in the form's order: so all of it is fixed in one pass. */
+    function fieldsToFix() {
+      const wrongOverride = text => isFilled(text) && wholePercent(text) === undefined;
+      return [
+        ...DAYS.flatMap(([key]) => {
+          const { has, from, to } = dayBoxes[key];
+          return has.checked ? [!from.value && `week.${key}.from`, !to.value && `week.${key}.to`] : [];
+        }),
+        mainPercent() === undefined && 'discountPercent',
+        missingHalf({ pair: { bg: noteBox['note.bg'].value, en: noteBox['note.en'].value }, prefix: 'note' }),
+        ...drawn.flatMap(g => [wrongOverride(g.input.value) && `categories.${g.key}`,
+          ...g.drinkBoxes.map(d => wrongOverride(d.input.value) && `drinks.${d.id}`)])
+      ].filter(Boolean);
+    }
+
+    // a wrong drink sits in a group that may be folded shut, where it can't take the focus: open that group first
+    function openGroupsOf(names) {
+      names.forEach(name => {
+        const group = name.startsWith('drinks.') && drawn.find(g => g.drinkBoxes.some(d => `drinks.${d.id}` === name));
+        if (!group) return;
+        const panel = $(`#hh-panel-${group.key}`);
+        panel.hidden = false;
+        openGroups.add(group.key);
+        panel.parentElement.querySelector('.ad-hh-toggle').setAttribute('aria-expanded', 'true');
+      });
+    }
+
+    function showWrong(names) {
+      openGroupsOf(names);
+      return showFieldErrors({ fields: explainFields(), names });
+    }
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      said.textContent = '';
+      clearMessages(form);
+      const toFix = fieldsToFix();
+      if (toFix.length) { showWrong(toFix); return; }
+      const res = await busy({ form, work: () => callAsAdmin({ method: 'PUT', path: '/admin/happy-hour', body: bodyFromForm() }) });
+      const formSays = text => { formErr.textContent = text; };
+      if (res.status === 200) {
+        showHappyHour(res.body);
+        said.textContent = SAVED;
+      } else if (codeOf(res) === 'VALIDATION_FAILED' && res.body.details) {
+        if (!showWrong(res.body.details.map(d => d.field))) formSays(`Не е запазено: ${failureReason(400)}`);
+      } else if (res.timedOut) {
+        // it may have been saved before the time ran out; what was typed stays for a second try
+        formSays('Сървърът не отговори навреме и не е ясно дали е запазено. Опитай пак: записът замества всичко наведнъж.');
+      } else {
+        formSays(`Не е запазено: ${failureReason(res.status)}`);
+      }
+    });
+
+    /* ---- loading ---- */
+    const fetchMenu = () => Promise.all([
+      callAsAdmin({ method: 'GET', path: '/admin/sections' }),
+      callAsAdmin({ method: 'GET', path: '/admin/categories' }),
+      callAsAdmin({ method: 'GET', path: '/admin/cocktails' }),
+      callAsAdmin({ method: 'GET', path: '/admin/venue-settings' })
+    ]);
+    const menuFromAnswers = ([sections, categories, cocktails]) => menuFrom({ sections: sections.body, categories: categories.body, cocktails: cocktails.body });
+
+    /** Fetch the happy hour and the menu it is drawn on, and show them. The form stays out of sight until it holds what the bar keeps. */
+    async function loadHappyHour() {
+      if (loading) return;
+      loading = true;
+      ready = false;
+      // out of sight until it holds what the bar keeps: what is typed before then would be written over, and a form
+      // left empty by a failed load would replace the bar's happy hour, and every percentage in it, with what is typed
+      form.hidden = true;
+      form.setAttribute('aria-busy', 'true');
+      const [happyHour, menuAnswers] = await Promise.all([callAsAdmin({ method: 'GET', path: '/admin/happy-hour' }), fetchMenu()]);
+      form.removeAttribute('aria-busy');
+      const failed = [happyHour, ...menuAnswers.slice(0, 3)].find(res => res.status !== 200);
+      $('#happy-hour-load-err').textContent = failed ? `Happy hour не се зареди: ${failureReason(failed.status)}` : '';
+      $('#happy-hour-retry').hidden = !failed;
+      form.hidden = Boolean(failed);
+      loading = false;
+      if (failed) return;
+      menu = menuFromAnswers(menuAnswers);
+      // the hours only warn: a bar whose hours didn't load gets no warnings, and can still save
+      venueHours = menuAnswers[3].status === 200 ? menuAnswers[3].body.weeklySchedule : null;
+      showHappyHour(happyHour.body);
+      said.textContent = '';
+      ready = true;
+    }
+
+    $('#happy-hour-retry button').addEventListener('click', loadHappyHour);
+
+    // Coming to this section: the first time (or after a load that failed) it is loaded; after that the menu and the
+    // hours may have changed since (a drink added, a closing time moved), so the groups are drawn again from the new
+    // menu and the warnings again, and everything typed stays
+    let refreshing = false;
+    addEventListener('hashchange', async () => {
+      if (location.hash !== '#happy-hour' || loading || refreshing) return;
+      if (!ready) { loadHappyHour(); return; }
+      refreshing = true;
+      const answers = await fetchMenu();
+      refreshing = false;
+      if (!ready || answers.slice(0, 3).some(res => res.status !== 200)) return;
+      const fresh = menuFromAnswers(answers);
+      if (JSON.stringify(fresh) !== JSON.stringify(menu)) { menu = fresh; drawGroups(); }
+      venueHours = answers[3].status === 200 ? answers[3].body.weeklySchedule : null;
+      showWarnings();
+    });
+
+    // Signing out: an empty form, no answer left on screen
+    function clearHappyHour() {
+      menu = null;
+      ready = false;
+      venueHours = null;
+      openGroups.clear();
+      showHappyHour(null);
+      clearMessages(form);
+      said.textContent = '';
+    }
+
+    // as they sign in, only when the address names this section: the others are fetched when it is chosen
+    registerSection({ id: 'happy-hour', load: () => (location.hash === '#happy-hour' ? loadHappyHour() : undefined), clear: clearHappyHour });
+  }
+  // [/#67 happy hour]
 
   // [#40 categories] the Categories section: the menu's Sections (#62), the categories in them, and their items
   {
