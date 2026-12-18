@@ -17,8 +17,8 @@ and none of the old site's files are renamed, moved or overwritten except the tw
   the admin panel too, and the backend keeps them in its database and serves them. See
   [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md).
 
-The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours, the happy
-hour and every contact, the home page's structured data with them), the cocktails and the rest of the menu. The
+The content comes from the backend (see #29): the Saturday gig list, the venue settings (the opening hours and every
+contact, the home page's structured data with them), the happy hour (its own read, `GET /public/happy-hour`, #65), the cocktails and the rest of the menu. The
 cocktails are the signature ones, each with its photo, and the classic ones, shown on the menu as a list of their own
 once the bar adds any. The rest of the menu is its Sections (#60), the shots, the sets and the spirits to start: the
 menu page draws each one after the cocktails, in the bar's order, under its name, as a List (its categories open) or
@@ -26,6 +26,23 @@ an Accordion (a fold for each category), with its chips in the category bar. Wit
 can't be had, the Sections are one "not available" note (the cocktails keep theirs), the category bar holds only the
 cocktails' chip, and a link to `#shots` or `#spirits` opens the page at the top (#60 accepts this: the Sections are
 all data now). And the special night that's on, if one is (#49).
+
+### The happy hour on the site
+
+The happy hour (#65, #68) is read from `GET /public/happy-hour`, not from the venue settings (their old `happyHour` is
+not read by the site any more). Its line (the big "−50%", then the days and times, then the note when there is one)
+stands in the hero slate and under the week on both home pages, and under the title on both menu pages, in the page's
+language. The days follow the data, open nights only, each night's window cut to that night's opening hours: «всяка
+вечер 18:00–20:00» / "every night 18:00–20:00" when every open night has the same window, else the days grouped by
+identical window, Monday first, three or more in a row as a range: «ср–пт 18:00–20:00 · сб 22:00–00:00» / "Wed–Fri
+18:00–20:00 · Sat 22:00–00:00". A window is read as a night's hours are: a time from 12:00 on is that evening, a time
+before 12:00 is after midnight, so 23:00–01:00 is one window, and it is on at 00:30 of the next calendar day (still that
+night, as the open-now line reads it). While tonight's window is on, the open-now lines say "Happy hour −40% · until
+01:00", and the week hatches each night with its own window. With the happy hour switched off, or with no window on any
+open night, the line, the hatch and the room the line held are gone (the line keeps its room only until the page's
+data has landed, so nothing moves while it loads). It is never shown on a special night's menu page, nor on the regular
+menu under it. The per-category and per-drink tags and the live prices on the menu are not built yet: the public menu
+reads carry no ids for the overrides to be matched with (see #68).
 
 ### The menu page during a special night
 

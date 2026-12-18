@@ -1,5 +1,7 @@
-// #39 The venue settings on the site and in the admin panel: the opening hours, the open-now lines, the happy hour and
-// every contact come from the backend (GET /public/venue-settings), on the four pages, in both languages. A test that
+// #39 The venue settings on the site and in the admin panel: the opening hours, the open-now lines and every contact
+// come from the backend (GET /public/venue-settings), on the four pages, in both languages (the happy hour has come from
+// its own read, GET /public/happy-hour, since #65; its tests are tests/66-happy-hour-site.spec.js's, the two here only
+// set it the way the admin does, PUT /admin/happy-hour). A test that
 // changes them does so on a backend of its own (the privateBackend fixture, tests/backend.js), through the admin API
 // or the panel, as the bar's staff would.
 const { test, expect, closedBackendUrl } = require('./backend');
@@ -10,6 +12,13 @@ async function changeVenue({ backend, change }) {
   const venue = await backend.callAsAdmin({ path: '/admin/venue-settings' });
   change(venue);
   return backend.callAsAdmin({ method: 'PUT', path: '/admin/venue-settings', body: venue });
+}
+
+/** Changes the happy hour `backend` holds (#65): change(happyHour) edits what it has in place, and it is saved whole, as the admin API takes it. */
+async function changeHappyHour({ backend, change }) {
+  const happyHour = await backend.callAsAdmin({ path: '/admin/happy-hour' });
+  change(happyHour);
+  return backend.callAsAdmin({ method: 'PUT', path: '/admin/happy-hour', body: happyHour });
 }
 
 const SLOGAN = 'allow yourself to be yourself.';
@@ -38,7 +47,10 @@ test.describe('the open-now lines follow the hours the bar keeps', () => {
 
 test.describe('the happy hour the bar keeps', () => {
   test('30% off from 19:00 to 21:00: every block says so, and so do the open-now lines while it is on', async ({ page, privateBackend }) => {
-    await changeVenue({ backend: privateBackend, change: v => { v.happyHour = { from: '19:00', to: '21:00', discountPercent: 30 }; } });
+    await changeHappyHour({ backend: privateBackend, change: h => {
+      for (const day of Object.keys(h.week)) h.week[day] = { from: '19:00', to: '21:00' };
+      h.discountPercent = 30;
+    } });
     const said = { bg: '−30% отстъпка Happy hour всяка вечер 19:00–21:00', en: '−30% off Happy hour every night 19:00–21:00' };
     for (const P of H.PAGES) {
       await H.openPage(page, P.path, { backend: privateBackend.url, now: '2026-11-16T22:00' });
@@ -115,7 +127,9 @@ test.describe('the week of hours is drawn from the hours the bar keeps', () => {
   test('Friday and Saturday until 02:00, happy hour 19:00–20:00: the axis ends at 02:00 and everything moves with it', async ({ page, privateBackend }) => {
     await changeVenue({ backend: privateBackend, change: v => {
       v.weeklySchedule.friday = v.weeklySchedule.saturday = { opensAt: '18:00', closesAt: '02:00' };
-      v.happyHour = { from: '19:00', to: '20:00', discountPercent: 50 };
+    } });
+    await changeHappyHour({ backend: privateBackend, change: h => {
+      for (const day of Object.keys(h.week)) h.week[day] = { from: '19:00', to: '20:00' };
     } });
     await H.openPage(page, '/en/index.html', { backend: privateBackend.url, now: '2026-11-20T23:00' });
     await H.waitUntilFilled(page.locator('#visit'));

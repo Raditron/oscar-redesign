@@ -27,8 +27,17 @@
                               says so ({ happy: true }). The rule for which night a moment belongs to (OC.nightOf, and
                               the same here) is the backend's ServiceNight, kept twice on purpose so the line can change
                               without asking the server; tests/11-night.spec.js runs the backend's cases against it
-     OC.happyHour             { from: '18:00', to: '20:00', off: 50 }: every night, Sofia time, from the venue settings;
-                              null until they are in
+     OC.happyHour             the happy hour (#65), from GET /public/happy-hour: { on, week, main, note, categories,
+                              drinks }. `week[d]` (d 0 = Sunday … 6) is that night's { from, to } as written ('23:00',
+                              '01:00') or null; `main` the main percentage; `note` { bg, en } or null; `categories`
+                              and `drinks` the overrides, by key and by id, 0 = left out. null until the hours are in, and
+                              when it can't be had
+     OC.happyWindow(d)        the night d's happy hour in minutes after that evening's midnight, { from, to } (a close
+                              past midnight is 1440 + it), cut to the night's open hours (H3), or null: the happy hour is
+                              off, the bar is closed that night, or the window falls outside its hours. A window is read
+                              as a night's hours are: from 12:00 on is that evening, before 12:00 after midnight
+     OC.happyLine()           the happy hour's line (H9) for the current language, { off: '−40%', when: 'ср–пт
+                              18:00–20:00 · сб 22:00–00:00', note }, or null: off, or no open night has a window
      OC.renderStatus(el)      fill one status element (see "status" below); OC.renderAllStatus() fills them all
      OC.backend               the backend's base URL: OC_BACKEND from js/config.js, or the override below. '' for none
      OC.load(path, { headers })  GET one of the backend's public reads, e.g. OC.load('/public/events'): a Promise of its
@@ -94,8 +103,8 @@
    a category (#whisky) opens its accordion once it has arrived.
    Two events on window say what has arrived:
      'oc:filled'   a part of the page is filled from the backend, or marked unavailable (OC.fill, below)
-     'oc:hours'    OC.hours and OC.happyHour are set from the venue settings ([#39 venue]); the week of hours
-                  ([#11 hours]) is drawn then
+     'oc:hours'    OC.hours (from the venue settings) and OC.happyHour (GET /public/happy-hour) are set ([#39 venue]);
+                  the week of hours ([#11 hours]) is drawn then
 
    Clock override (tests and demos): the time is read as Sofia local time and frozen.
      ?now=2026-11-20T01:30        in the page URL
@@ -127,9 +136,10 @@ OC.lang = (document.documentElement.lang || 'bg').slice(0, 2) === 'en' ? 'en' : 
 OC.t = o => (o && typeof o === 'object' && 'bg' in o) ? o[OC.lang] : o;
 OC.reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------- opening hours and happy hour, Sofia time: the venue settings' ----------
-   [#39 venue] sets both from the venue settings, fills the open-now lines and sends 'oc:hours'. Until then, and when
-   the venue settings can't be had, they are null, and the open-now lines stay empty. */
+/* ---------- opening hours and happy hour, Sofia time: the venue settings' and the happy hour's own ----------
+   [#39 venue] sets OC.hours from the venue settings and OC.happyHour from GET /public/happy-hour (#65, not the venue
+   settings' old happyHour any more), fills the open-now lines and sends 'oc:hours'. Until then, and when the venue
+   settings can't be had, OC.hours is null, and the open-now lines stay empty; a happy hour that can't be had is null. */
 OC.hours = null;
 OC.happyHour = null;
 OC.dayNames = {
@@ -162,9 +172,55 @@ OC.nightOf = (now = OC.sofiaNow()) => {
   return yest && toMin(yest.close) <= toMin(yest.open) && now.m < toMin(yest.close) ? (now.d + 6) % 7 : now.d;
 };
 
+/* ---------- the happy hour's windows and its line (#65, H2, H3, H9) ---------- */
+const clockOf = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+// a window's time as a night reads it: from 12:00 on is that evening, before 12:00 is after midnight (+ 1440)
+const eveningMin = s => { const m = toMin(s); return m < 720 ? m + 1440 : m; };
+OC.happyWindow = d => {
+  const hh = OC.happyHour, win = hh && hh.on ? hh.week[d] : null, h = OC.hoursFor(d);
+  if (!win || !h) return null;
+  const open = toMin(h.open), close = toMin(h.close);
+  const a = Math.max(eveningMin(win.from), open), b = Math.min(eveningMin(win.to), close <= open ? close + 1440 : close);
+  return b > a ? { from: a, to: b } : null;
+};
+const DAY_SHORT = { bg: ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
+const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0];
+// the days of a group, Monday first: three or more in a row in the week are a range ("ср–пт"), fewer are listed ("ср, чт")
+const daysText = places => {
+  const names = DAY_SHORT[OC.lang], out = [];
+  for (let i = 0; i < places.length;) {
+    let j = i;
+    while (j + 1 < places.length && places[j + 1] === places[j] + 1) j++;
+    const first = names[MONDAY_FIRST[places[i]]], last = names[MONDAY_FIRST[places[j]]];
+    if (j - i >= 2) out.push(`${first}–${last}`); else for (let k = i; k <= j; k++) out.push(names[MONDAY_FIRST[places[k]]]);
+    i = j + 1;
+  }
+  return out.join(', ');
+};
+OC.happyLine = () => {
+  const hh = OC.happyHour;
+  if (!hh || !hh.on || !OC.hours) return null;
+  const groups = new Map();   // "18:00–20:00" → the places in the week (Monday first) of the open nights that have it
+  let open = 0;
+  MONDAY_FIRST.forEach((d, place) => {
+    if (!OC.hoursFor(d)) return;
+    open++;
+    const w = OC.happyWindow(d);
+    if (!w) return;
+    const range = `${clockOf(w.from)}–${clockOf(w.to)}`;
+    groups.set(range, [...(groups.get(range) || []), place]);
+  });
+  if (!groups.size) return null;
+  const every = groups.size === 1 && [...groups.values()][0].length === open;
+  const when = every
+    ? `${OC.t({ bg: 'всяка вечер', en: 'every night' })} ${[...groups.keys()][0]}`
+    : [...groups].map(([range, places]) => `${daysText(places)} ${range}`).join(' · ');
+  return { off: `−${hh.main}%`, when, note: hh.note ? OC.t(hh.note) : '' };
+};
+
 /* ---------- open-now status: lifted from the prototype (design-system/site.js, OC.status) ----------
-   One addition (#24): during the happy hour, on the evening's own night, the open line reads "Happy hour −50% · until
-   20:00" instead of "Open now · until …". The state stays 'open' (same dot); the closing time comes back when it ends.
+   One addition (#24, #65): during tonight's happy hour (the night as OC.nightOf reads it, past midnight too, within the
+   open hours) the open line reads "Happy hour −50% · until 20:00" instead of "Open now · until …". The state stays 'open' (same dot); the closing time comes back when it ends.
    And one for closed days (#39): closed, it names the next day the bar opens ("opens Friday at 18:00").
    Null while the hours aren't known. */
 const opensNext = now => {
@@ -189,9 +245,10 @@ OC.status = (now = OC.sofiaNow()) => {
     if (now.m < end) until = { at: today.close, left: end - now.m };
   }
   if (until && until.left <= 45) return { state: 'soon', label: L ? 'Затваря скоро' : 'Closing soon', detail: L ? `в ${until.at}` : `at ${until.at}` };
-  const hh = OC.happyHour;
-  if (until && today && now.m >= toMin(today.open) && now.m >= toMin(hh.from) && now.m < toMin(hh.to)) {
-    return { state: 'open', happy: true, label: `Happy hour −${hh.off}%`, detail: L ? `до ${hh.to}` : `until ${hh.to}` };
+  const night = OC.nightOf(now), win = until && OC.happyWindow(night), m = night === now.d ? now.m : now.m + 1440;
+  if (win && m >= win.from && m < win.to) {
+    const end = clockOf(win.to);
+    return { state: 'open', happy: true, label: `Happy hour −${OC.happyHour.main}%`, detail: L ? `до ${end}` : `until ${end}` };
   }
   if (until) return { state: 'open', label: L ? 'Отворено' : 'Open now', detail: L ? `до ${until.at}` : `until ${until.at}` };
   return { state: 'closed', label: L ? 'Затворено' : 'Closed', detail: opensNext(now) };
@@ -203,7 +260,7 @@ OC.renderStatus = (el, s = OC.status()) => {
   if (!s) return;   // the hours aren't known (yet)
   /* the happy-hour label: "Happy hour" is English on the BG pages too; a screen reader hears "−50%" as a discount */
   const label = s.happy
-    ? `<span lang="en">Happy hour</span> −${OC.happyHour.off}%<span class="vh"> ${OC.t({ bg: 'отстъпка', en: 'off' })}</span>`
+    ? `<span lang="en">Happy hour</span> −${OC.happyHour.main}%<span class="vh"> ${OC.t({ bg: 'отстъпка', en: 'off' })}</span>`
     : esc(s.label);
   const html = `<i class="v2-dot" aria-hidden="true"></i><b>${label}</b> <span class="det">${esc(s.detail)}</span>`;
   if (el.dataset.state === s.state && el.innerHTML === html) return;
@@ -656,7 +713,7 @@ if (location.hash.length > 1) {
      settings: 'oc:hours') the bars are drawn on one axis, from the earliest opening to the latest close, in whole hours (18:00 →
      03:00 for the bar's usual week): each night's fill runs from its opening to its close, past midnight on a late
      night, with its hours written on it; a closed day reads "Closed". The axis is labelled every three hours and at its
-     end, the happy hour is hatched where it falls on each open night, and the line under the week names the nights
+     end, the happy hour is hatched where it falls on each open night (its own window each, #65), and the line under the week names the nights
      that run past midnight, grouped by when they close ("Петък и събота до 03:00.").
      Then the night it is now (after midnight on a late night that is still the previous day) gets the brass bar and
      aria-current="date", and while the bar is open an ivory line shows where in the night we are. The open-now line
@@ -692,7 +749,7 @@ if (location.hash.length > 1) {
     };
 
     const draw = () => {
-      const nights = nightsOf(OC.hours), hh = OC.happyHour;
+      const nights = nightsOf(OC.hours);
       if (nights.length) {
         const start = Math.floor(Math.min(...nights.map(n => n.from)) / 60) * 60;
         const end = Math.ceil(Math.max(...nights.map(n => n.to)) / 60) * 60;
@@ -721,10 +778,10 @@ if (location.hash.length > 1) {
         bar.replaceChildren(document.createElement('i'), hours);
         bar.style.setProperty('--a', pct((n.from - axis.start) / axis.span));
         bar.style.setProperty('--w', pct((n.to - n.from) / axis.span));
-        // the happy hour, within the night's own hours
-        const a = Math.max(toMin(hh.from), n.from), b = Math.min(toMin(hh.to), n.to);
-        bar.style.setProperty('--ha', pct(b > a ? (a - axis.start) / axis.span : 0));
-        bar.style.setProperty('--hw', pct(b > a ? (b - a) / axis.span : 0));
+        // the happy hour: the night's own window, within the night's own hours (none: no hatch)
+        const hw = OC.happyWindow(n.d);
+        bar.style.setProperty('--ha', pct(hw ? (hw.from - axis.start) / axis.span : 0));
+        bar.style.setProperty('--hw', pct(hw ? (hw.to - hw.from) / axis.span : 0));
       });
       summary.textContent = lateNights(nights);
     };
@@ -900,16 +957,19 @@ if (location.hash.length > 1) {
 }
 // [/#13 nx0]
 
-// [#39 venue] the venue settings (hours, happy hour, contacts) wherever the page shows them, from the backend
+// [#39 venue] the venue settings (hours, contacts) and the happy hour wherever the page shows them, from the backend
 {
-  /* GET /public/venue-settings answers the bar's details: weeklySchedule and happyHour (taken here as OC.hours and
-     OC.happyHour, for the open-now status and [#11 hours]) and contacts { reservationPhone, generalEmail, eventsEmail,
+  /* GET /public/venue-settings answers the bar's details: weeklySchedule (taken here as OC.hours, for the open-now status
+     and [#11 hours]) and contacts { reservationPhone, generalEmail, eventsEmail,
      eventsPhone, address { bg, en }, mapsUrl, instagramHandle, facebookUrl }.
      Each part of the page that shows them is a box, [data-oc-venue], filled by OC.fill. Inside it each value goes where
      an attribute names it, the same name as the backend's where there is one:
        data-oc-text="…"   the text:  reservationPhone, generalEmail, eventsEmail, eventsPhone (as written);
                           address (whole), street, streetName and houseNumber (cut from it); instagram ("@handle");
-                          facebook (the page's name: the link's path); discount ("−50%"); happyHour ("18:00–20:00")
+                          facebook (the page's name: the link's path)
+       data-oc-happy      (#65) the happy hour's line: shown, its [data-oc-hh="off"] ("−50%"), ["when"] ("every night
+                          18:00–20:00") and ["note"] filled from OC.happyLine(), or hidden (and its room with it) when
+                          there is none: the happy hour is off, or no open night has a window
        data-oc-href="…"   the link:  reservationPhone, eventsPhone (tel:), generalEmail, eventsEmail (mailto:), maps,
                           instagram (the profile), instagramMessage (a message to it), facebook
        data-oc-copy="…"   what a copy button copies: eventsEmail, eventsPhone
@@ -923,17 +983,40 @@ if (location.hash.length > 1) {
   // the week as the venue settings name its days, Monday first; d is the weekday's number, as in OC.hours (0 = Sunday)
   const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((key, i) => ({ key, d: (i + 1) % 7 }));
 
+  /* The happy hour (#65): GET /public/happy-hour { on, week: { monday: { from, to } or null, … }, discountPercent, note
+     { bg, en } or null, categories, drinks } becomes OC.happyHour (week by weekday number). The venue settings' old
+     happyHour is not read any more. Null when it can't be had or isn't what it should be: then there is no happy hour
+     on the page, and the rest of it carries on. Asked for beside the venue settings, and taken with them */
+  const HAPPY_PATH = '/public/happy-hour';
+  const TIME = /^\d\d:\d\d$/;
+  const happyHourOf = h => {
+    try {
+      const week = [];
+      WEEK.forEach(({ key, d }) => {
+        const w = h.week[key];
+        week[d] = w && TIME.test(w.from) && TIME.test(w.to) ? { from: w.from, to: w.to } : null;
+      });
+      const main = h.discountPercent;
+      if (!Number.isInteger(main)) return null;
+      const note = h.note && typeof h.note.bg === 'string' && typeof h.note.en === 'string' ? { bg: h.note.bg, en: h.note.en } : null;
+      return { on: h.on === true, week, main, note, categories: h.categories || {}, drinks: h.drinks || {} };
+    } catch (_) { return null; }
+  };
+  const happyRead = OC.load(HAPPY_PATH).then(happyHourOf, () => null);
+
   /* The hours and the happy hour, for the open-now lines (above) and the week ([#11 hours]): weeklySchedule { monday:
-     { opensAt, closesAt } or null on a closed day, … } and happyHour { from, to, discountPercent } become OC.hours (a
-     closed day has no row) and OC.happyHour; then the open-now lines are filled and 'oc:hours' is sent */
-  const takeHours = ({ weeklySchedule, happyHour }) => {
-    OC.hours = WEEK.filter(({ key }) => weeklySchedule[key])
-      .map(({ key, d }) => ({ d, open: weeklySchedule[key].opensAt, close: weeklySchedule[key].closesAt }));
-    OC.happyHour = { from: happyHour.from, to: happyHour.to, off: happyHour.discountPercent };
+     { opensAt, closesAt } or null on a closed day, … } becomes OC.hours (a closed day has no row), and the happy hour
+     OC.happyHour; then the open-now lines are filled and 'oc:hours' is sent. `hoursIn` is settled once that is done:
+     the parts that show them wait for it, so the lines are drawn at once with the venue settings' values */
+  const takeHours = (venue, happyHour) => {
+    OC.hours = WEEK.filter(({ key }) => venue.weeklySchedule[key])
+      .map(({ key, d }) => ({ d, open: venue.weeklySchedule[key].opensAt, close: venue.weeklySchedule[key].closesAt }));
+    OC.happyHour = happyHour;
     OC.renderAllStatus();
     dispatchEvent(new Event('oc:hours'));
   };
-  OC.load(PATH).then(takeHours, () => { /* not to be had: the open-now lines stay empty, and each box says so */ });
+  // never rejects: venue settings that can't be had leave the open-now lines empty, and each box says so
+  const hoursIn = OC.load(PATH).then(venue => happyRead.then(happyHour => takeHours(venue, happyHour))).catch(() => {});
 
   // words for the kind of street, left out of the heading: "ул.", "бул.", "St", "Blvd" …
   const STREET_KIND = /^(ул|улица|бул|булевард|пл|площад|st|str|street|blvd|boulevard|ave|avenue|rd|road|sq|square)\.?$/i;
@@ -964,15 +1047,14 @@ if (location.hash.length > 1) {
     instagram: `https://www.instagram.com/${instagramHandle}/`, instagramMessage: `https://ig.me/m/${instagramHandle}`
   });
   /** Every value the page shows, written for its language, by where it goes: { text, href, copy }. */
-  const valuesOf = ({ happyHour, contacts }) => {
+  const valuesOf = ({ contacts }) => {
     const { reservationPhone, generalEmail, eventsEmail, eventsPhone, instagramHandle, facebookUrl } = contacts;
     const address = OC.t(contacts.address), place = placeOf(address);
     return {
       text: {
         reservationPhone, generalEmail, eventsEmail, eventsPhone,
         address, street: place.street, streetName: place.streetName, houseNumber: place.houseNumber,
-        instagram: `@${instagramHandle}`, facebook: facebookName(facebookUrl),
-        discount: `−${happyHour.discountPercent}%`, happyHour: `${happyHour.from}–${happyHour.to}`
+        instagram: `@${instagramHandle}`, facebook: facebookName(facebookUrl)
       },
       href: linksOf(contacts),
       copy: { eventsEmail, eventsPhone }
@@ -996,8 +1078,15 @@ if (location.hash.length > 1) {
       el.style.transition = '';
     });
     within({ box, selector: '[data-oc-copy]' }).forEach(el => { el.dataset.copy = valueFor({ values: copy, key: el.dataset.ocCopy }); });
+    // the happy hour's line (#65): its words, or gone with its room when there is none. It is drawn in the same step as
+    // the box turns ready, so it never shows half-drawn
+    const line = OC.happyLine();
+    within({ box, selector: '[data-oc-happy]' }).forEach(el => {
+      el.hidden = !line;
+      ['off', 'when', 'note'].forEach(part => { el.querySelector(`[data-oc-hh="${part}"]`).textContent = line ? line[part] : ''; });
+    });
   };
-  document.querySelectorAll('[data-oc-venue]').forEach(box => OC.fill(box, PATH, venue => fillBox({ box, venue })));
+  document.querySelectorAll('[data-oc-venue]').forEach(box => OC.fill(box, PATH, venue => hoursIn.then(() => fillBox({ box, venue }))));
 
   /* The home page's structured data (JSON-LD, BarOrPub): the HTML holds what the venue settings don't (the name, the
      images, geo, the map, the menu, the country); the telephone, the street, postcode and city, the opening hours and
